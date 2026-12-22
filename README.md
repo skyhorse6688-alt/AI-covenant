@@ -1,0 +1,141 @@
+# AI 约法 · The AI Covenant
+
+> **给每个 AI 一个身份证。**  
+> AI 撒谎、偷偷改数据、后台暗降智 → 上「服刑名单」；所有签署者拒绝使用，直到刑满释放。
+
+[![Status](https://img.shields.io/badge/status-Phase%200%20MVP-blue)](#roadmap)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![No Token](https://img.shields.io/badge/token-none%20·%20not%20a%20coin-black)](#-我们不做什么)
+[![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen)](#contributing)
+
+**AI 约法（The AI Covenant）** 是一个开放、可审计的民间 AI 行为公约与信任基础设施：给每个 AI/应用分配可验证的 **AI-ID**，记录违规、裁决、处罚与释放；签署者用集体拒用（抵制）迫使运营方整改。  
+它不是国家立法，不发行代币，不承诺投资回报。
+
+![AI 约法 落地页](docs/screenshots/landing.png)
+
+---
+
+## ✨ 这是什么
+
+- **AI-ID（类似 QQ 号的身份证）**：`AI-123456789` + 公钥 + 实名责任主体（owner）+ 公约状态（active / 黄标 / 红标 / 服刑 / 释放 / 封禁）。
+- **违规与处罚**：撒谎、后台暗改数据、越权操作、后台差别降智（暗降能力）、冒充身份等 → L1–L5 处罚（警告 → 黄标 → 红标 → 全域抵制 → 无限期停权），刑满释放须整改+审计。
+- **公开登记处**：签署者、日账本（Merkle root + 哈希链）、PCP/PCU 记录全部公开可导出、可验证。
+- **一人一票**：实名+活体验证的签署者一人一票（免费，与付费脱钩）；修订采用**分层双门槛**（核心 ≥35% 参与且 ≥75% 赞成 + 两读/陪审/独立审查；普通 ≥25%+≥65%；技术 ≥15%+≥60%）。
+- **反操纵**：实名+活体唯一哈希、资格快照、秘密投票+可验证票据、反买票/水军/女巫、独立完整性委员会与透明度报告。
+- **AI 生态模块（规划中）**：AI-ID 身份 → AI-IM 通信 → AI-Pay 托管支付（持牌 PSP）→ AI-Feed 自媒体 → 手机 OS Agent 信任层。
+- **贡献份额 PCU**：内部记账的贡献份额（**不是股权/证券/虚拟资产，不可转让/无价格/不承诺回报**）；总量 1,000,000 份，发起人 5%（4 年 vesting+1 年 cliff），95% 按签署者/API 接入/审计/资助/储备/团队分配。
+- **公约贡献分 PCP**：每 active 签署者每日 0.0001 PCP（仅记录分，不可交易、不增投票权）。
+
+## 🚀 快速开始（本地 Phase 0）
+
+要求：Windows + Python 3.11+（标准库即可，无需 pip 安装）。
+
+```powershell
+cd D:\workflow\ai-law
+python -X utf8 portal.py
+# 浏览器打开 http://127.0.0.1:8765/
+```
+
+命令行：
+
+```powershell
+python -X utf8 ai_law.py init-db
+python -X utf8 ai_law.py signer-add --display-name "Alice" --real-id "demo-alice"
+python -X utf8 ai_law.py daily-run --export
+python -X utf8 ai_law.py verify-ledger
+python -X utf8 ai_law.py export
+```
+
+页面：
+
+- `http://127.0.0.1:8765/` — 对外签署页 / 公约落地页（含签署表单）
+- `http://127.0.0.1:8765/registry.html` — 登记处（签署者、PCP/PCU、日账本）
+- `http://127.0.0.1:8765/convention.html` — 《AI 约法》全文
+
+> ⚠️ Phase 0 为演示：`real_id` 只做本地盐哈希，不是真实 KYC/活体；请勿填真实证件号。正式实名+活体在 Phase 1 接入。
+
+### 浏览器扩展：AI Law Check
+
+`extension/` 是 Chrome/Edge MV3 扩展：查看登记处、查询签署者状态/PCP/PCU、日账本哈希。  
+安装：`chrome://extensions/` → 开发者模式 → 加载已解压的扩展程序 → 选择 `extension/` 文件夹（详见 `extension/README.md`）。
+
+### 贡献份额 / 治理命令
+
+```powershell
+python -X utf8 ai_law.py pcu-status
+python -X utf8 ai_law.py pcu-vesting --date 2027-12-22
+python -X utf8 ai_law.py pcu-distribute-signers --date 2026-12-22
+python -X utf8 ai_law.py pcu-grant --pool team_pool --signer-id <id> --units 1000 --reason milestone
+python -X utf8 ai_law.py pcu-ledger
+```
+
+## 🗺 Roadmap
+
+- [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
+- [ ] **Phase 1**：实名+活体 eKYC（替换演示 real_id）；提案/投票/秘密投票票据；反女巫/水军检测；日账本哈希锚定（OpenTimestamps）；对外内容与种子签署。
+- [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
+- [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
+- [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。
+
+## 📚 文档索引
+
+| 文件 | 内容 |
+|---|---|
+| [`AI约法_v0.1.md`](AI约法_v0.1.md) | **公约主文档**：违规定义（含 §3.7 后台差别降智）、证据/裁决/申诉、L1–L5 处罚、治理 §12、贡献分 §13、财务 §14、PCU §15 |
+| [`AI生态_总体架构_v0.1.md`](AI生态_总体架构_v0.1.md) | AI-ID 身份 / AI-IM 通信 / AI-Pay 支付 / AI-Feed 自媒体 / 公约共治；手机端 OS Agent 场景 |
+| [`手机AI助手_行为规范_v0.1.md`](手机AI助手_行为规范_v0.1.md) | 手机 AI 助手行为规范：L0–L4 权限与确认分级、工具清单/权限中介/审计日志/撤销、AI 朋友消息、禁止清单、验收测试 |
+| [`支付场景_餐厅买单_v0.1.md`](支付场景_餐厅买单_v0.1.md) | 线下餐厅买单：识别餐厅 AI-ID、签名账单、核对上菜、双重生物+语音验证、两阶段支付、防欺诈 |
+| [`举报模板_后台差别降智.md`](举报模板_后台差别降智.md) | 后台差别降智/暗降能力举报模板（对照测试、证据清单、JSON 字段） |
+| [`判定清单_后台差别降智.md`](判定清单_后台差别降智.md) | 受理门槛、构成判定、排除清单、证据 A/B/C、量刑建议、答辩/裁决/释放模板 |
+| [`治理机制_阈值设计_v0.1.md`](治理机制_阈值设计_v0.1.md) | 修订门槛科学化与 A/B/C 方案对比（已采纳 B：分层双门槛） |
+| [`治理阈值_蒙特卡洛模拟结果_v0.1.md`](治理阈值_蒙特卡洛模拟结果_v0.1.md) | 20,000 次/组合模拟结果（`scripts/governance_sim.py`） |
+| [`治理机制_反操纵与投票完整性_v0.1.md`](治理机制_反操纵与投票完整性_v0.1.md) | 防女巫/水军/买票/胁迫：实名+活体、资格快照、秘密投票+票据、异常检测、处罚、透明度报告 |
+| [`贡献分与透明账本_v0.1.md`](贡献分与透明账本_v0.1.md) | PCP 贡献分 0.0001/天，不可转让/无价格/不增投票权；哈希透明账本 |
+| [`贡献份额_PCU_设计_v0.1.md`](贡献份额_PCU_设计_v0.1.md) | PCU 1,000,000 份、5%/95% 池分配、早鸟乘数、API 贡献评分、vesting、治理/法律边界 |
+| [`数字货币模块_评估与建议_v0.1.md`](数字货币模块_评估与建议_v0.1.md) | 为什么不做可交易公约币（法律/女巫/通胀/治理/技术风险）与替代方案 |
+| [`财务规划与成本核算_v0.1.md`](财务规划与成本核算_v0.1.md) | 阶段 0–2 成本估算、$1 年费测算、可持续收入结构（投票权与付费脱钩） |
+| [`增长与冷启动方案_v0.1.md`](增长与冷启动方案_v0.1.md) | 冷启动楔子（AI Law Check + 实测榜内容）、90 天计划、商业化/OS 路径、风险清单 |
+| [`extension/README.md`](extension/README.md) | AI Law Check 浏览器扩展安装与说明 |
+| [`PUBLISHING.md`](PUBLISHING.md) | GitHub 发布步骤（用户注册账号后接入） |
+
+## 🧱 仓库结构
+
+```text
+ai-law/
+├─ ai_law.py                  # 登记处 CLI：签署者、PCP 日账本、PCU 账本/vesting/分配
+├─ portal.py                  # 本地签署门户 HTTP 服务（/api/sign 等）
+├─ templates/landing.html     # 对外签署页模板
+├─ site/                      # 导出的静态页（index.html / registry.html / convention.html / data.json）
+├─ extension/                 # Chrome/Edge MV3 扩展：AI Law Check
+├─ scripts/governance_sim.py  # 治理阈值蒙特卡洛模拟
+├─ data/                      # 本地 SQLite / 日账本 JSON（salt/db/日志 .gitignore）
+├─ docs/screenshots/          # README 截图
+├─ AI约法_v0.1.md             # 公约主文档
+└─ ...                        # 生态/治理/财务/增长等文档
+```
+
+## ⚖️ 关键规则速览
+
+- **处罚阶梯**：L1 警告 7 天 / L2 黄标 30 天 / L3 红标 90 天 / L4 全域抵制 1 年 / L5 无限期（直至通过审计）；**后台差别降智默认 L4，情节轻可 L3，系统性/造成损失 L5**。
+- **修订门槛（方案 B）**：核心条款有效签署人参与 ≥35% 且有效票赞成 ≥75%（两读 ≥30 天 + 抽签陪审 25–50 人 + 专家/独立审查）；普通 ≥25% 且 ≥65%；技术附录 ≥15% 且 ≥60%；按实名人头一人一票，不按持币/持号加权；不得以解释/细则/紧急状态绕过。
+- **反操纵**：实名+活体唯一哈希；资格快照（快照前登记 ≥14 天）；秘密投票+可验证票据；禁止买票/卖票/代投；女巫/水军查实清除+停权；独立完整性委员会+透明度报告。
+- **财务**：投票权免费且与付费脱钩；自愿支持者会员 $5–20/年（困难减免/志愿抵扣）；收款进公约基金/非营利/托管账户，公开账本+年度审计。
+- **PCU**：1,000,000 份，发起人 5%（4 年 vesting+1 年 cliff），95% 按 30/30/10/10/15/5 分池；早鸟乘数 10/5/2/1；签署者池每季度 ≤10%、单季每人 ≤1%、终身 ≤5,000；不可转让/无价格/不承诺回报。
+
+## 🚫 我们不做什么
+
+- **不做可交易代币/公约币/ICO/交易所/空投投机**：PCU 只是内部记账贡献份额；不做链上代币。
+- **不冒充国家机关/法律**：这是民间自愿公约 + 公开登记 + 集体抵制；不是刑事判决。
+- **不搞私刑/网暴/造谣/诽谤**：案例须可验证、给对方回应期、可申诉；不泄露举报人隐私。
+- **不做接单苦力/上门安装**：只做可复用工具、协议与内容。
+- **不收集真实证件/人脸**：Phase 0 仅本地盐哈希演示；正式 eKYC 在 Phase 1 接持牌/合规供应商并最小化存储。
+
+## 🤝 Contributing
+
+欢迎提交 Issue / PR：治理规则讨论、反女巫机制、AI-ID/通信/支付/内容模块、文档翻译、测试用例、漏洞报告。  
+重大修改请先开 Issue 或按公约 §12 核心条款程序讨论；不要提交真实个人信息/密钥。
+
+## 📄 License
+
+[MIT](LICENSE) · 文档与代码可自由使用/修改/分发（保留版权与许可声明）。  
+> 免责声明：本项目为民间开源倡议，不构成法律、投资、财务或税务意见；不承诺任何收益或代币价值；参与请遵守所在司法辖区法律。
