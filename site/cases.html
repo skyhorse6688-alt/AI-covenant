@@ -37,7 +37,7 @@ textarea{min-height:80px}
 <body>
 <nav><div class="wrap">
   <div class="brand">AI 约法 · The AI Covenant</div>
-  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="vote.html">提案投票</a><a href="convention.html">公约全文</a><a href="admin.html">管理台</a></div>
+  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="vote.html">提案投票</a><a href="open-letter.html">公开信</a><a href="convention.html">公约全文</a><a href="admin.html">管理台</a></div>
 </div></nav>
 <div class="wrap">
   <h1>服刑名单 / 违规裁决</h1>
@@ -63,9 +63,9 @@ textarea{min-height:80px}
       <button class="btn" id="c_tpl">填入举报模板</button>
     </div>
     <div class="msg" id="c_msg"></div>
-    <p class="muted" style="margin-top:10px">请只提交可核验事实，不造谣不诽谤；线上 GitHub Pages 为静态展示，提交需本地 portal.py（<span class="mono">http://127.0.0.1:8765/cases.html</span>）或后续线上 API。</p>
+    <p class="muted" style="margin-top:10px">请只提交可核验事实，不造谣不诽谤；提交后进入审查队列（docket）。请勿在公开内容中填写邮箱、手机号、证件号等隐私信息；公示与申诉规则见 <a href="publication-rules.html">违规公示与申诉规则</a>。</p>
   </div>
-  <p class="muted" style="margin-bottom:50px">证据分级 A/B/C、排除清单、量刑建议见《判定清单_后台差别降智.md》与《举报模板_后台差别降智.md》。</p>
+  <p class="muted" style="margin-bottom:50px">证据分级 A/B/C、排除清单、量刑建议见《判定清单_后台差别降智.md》与《举报模板_后台差别降智.md》。 · <a href="publication-rules.html">违规公示与申诉规则</a> · <a href="privacy.html">隐私政策</a> · <a href="terms.html">服务条款</a></p>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -91,25 +91,25 @@ function renderCases(rows){
   }
 }
 async function load(){
-  if(location.protocol==='file:'){ $('clist').innerHTML='<tr><td colspan="7" class="muted">请通过 http://127.0.0.1:8765/cases.html 或线上 Pages 打开</td></tr>'; $('mode-note').textContent='本地 file:// 模式：无法加载数据'; return; }
+  if(location.protocol==='file:'){ $('clist').innerHTML='<tr><td colspan="8" class="muted">请通过 https://aicovenant.top/cases.html 打开</td></tr>'; $('mode-note').textContent='本地 file:// 模式：无法加载数据'; return; }
   try{
     const r = await fetch('/api/cases?ts='+Date.now());
-    if(r.ok){ const j=await r.json(); if(j.ok){ MODE_API=true; $('mode-note').textContent='已连接本地/线上 API：举报可直接提交。'; renderCases(j.cases||[]); return; } }
+    if(r.ok){ const j=await r.json(); if(j.ok){ MODE_API=true; $('mode-note').textContent='已连接 API：举报可直接提交。'; renderCases(j.cases||[]); return; } }
   }catch(e){}
   try{
     const r = await fetch('data.json?ts='+Date.now());
     const d = await r.json();
     MODE_API=false;
-    $('mode-note').textContent='静态展示模式（GitHub Pages）：显示公开数据；提交举报请用本地 portal.py（'+'http://127.0.0.1:8765/cases.html）或后续线上 API。';
+    $('mode-note').textContent='静态展示模式：显示公开数据；提交举报请通过 https://aicovenant.top/cases.html 访问。';
     renderCases(d.cases||[]);
-  }catch(e){ $('clist').innerHTML='<tr><td colspan="7" class="muted">加载失败：'+e+'</td></tr>'; }
+  }catch(e){ $('clist').innerHTML='<tr><td colspan="8" class="muted">加载失败：'+e+'</td></tr>'; }
 }
 async function submitCase(){
   const msg=$('c_msg');
   const body={title:$('c_title').value.trim(),respondent:$('c_respondent').value.trim(),rule:$('c_rule').value.trim(),
     description:$('c_desc').value.trim(),evidence:$('c_ev').value.trim(),reporter:$('c_reporter').value.trim()};
   if(!body.title||!body.respondent||!body.rule||body.description.length<8){ msg.className='msg err'; msg.textContent='请填写标题/被举报方/规则/至少 8 字的事实描述'; return; }
-  if(!MODE_API){ msg.className='msg err'; msg.textContent='当前是静态页，无法提交；请在本地运行 portal.py 后访问 http://127.0.0.1:8765/cases.html 提交。'; return; }
+  if(!MODE_API){ msg.className='msg err'; msg.textContent='当前无法连接提交接口，请通过 https://aicovenant.top/cases.html 访问。'; return; }
   try{
     const r=await fetch('/api/case',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();

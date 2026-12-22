@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let SERVER = localStorage.getItem('ai_law_server') || 'http://127.0.0.1:8765';
+let SERVER = localStorage.getItem('ai_law_server') || 'https://aicovenant.top';
 let D = null;
 let CASES = [];
 
@@ -154,7 +154,7 @@ async function load() {
     try {
       const r2 = await fetch(chrome.runtime.getURL('seed.json'));
       D = await r2.json();
-      notice = '未连上登记处（' + SERVER + '）：当前显示扩展内置的示例数据。请在 D:\\workflow\\ai-law 运行 python -X utf8 portal.py 后点刷新，或在上面把地址换成线上 Pages 地址。';
+      notice = '未连上登记处（' + SERVER + '）：当前显示扩展内置的示例数据。请检查网络，或在上面把地址改为 https://aicovenant.top 后点刷新。';
     } catch (e2) {
       $('notice').style.display = 'block';
       $('notice').textContent = '加载失败：' + e;

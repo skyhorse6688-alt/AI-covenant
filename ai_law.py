@@ -464,7 +464,7 @@ def cmd_daily_run(args) -> None:
     ledger_obj["created_at"] = now
     ledger_obj["entries"] = entries
     ledger_obj["merkle_leaves_scheme"] = "sha256(signer_id:balance_after) sorted by signer_id; pair hash a||b"
-    ledger_obj["anchor"] = {"method": None, "ref": None, "note": "Phase 0 未锚定；Phase 1 接 OpenTimestamps/公开链时间戳（只哈希，不发币）"}
+    ledger_obj["anchor"] = {"method": None, "ref": None, "note": "尚未锚定；可用 anchor-ledger --method ots 提交 OpenTimestamps（只哈希，不发币）"}
     con.execute(
         "INSERT INTO daily_ledger(date, signer_count, pcp_issued_units, signer_merkle_root, votes_tally_hash, rulings_hash, prev_hash, ledger_hash, anchor_method, anchor_ref, created_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -1813,7 +1813,8 @@ def cmd_anchor_ledger(args) -> None:
         ref = f"ots:{ots['ots_path']} sha256={ots['file_sha256']}"
         extra = {"ots": ots}
     obj.setdefault("anchor", {})
-    obj["anchor"].update({"method": method, "ref": ref, "anchored_at": now})
+    obj["anchor"].update({"method": method, "ref": ref, "anchored_at": now,
+                          "note": "外部锚定（OpenTimestamps/公开引用；只哈希，不发币）" if method == "ots" else "外部锚定引用（只哈希，不发币）"})
     if extra:
         obj["anchor"].update(extra)
     p.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -1910,7 +1911,7 @@ def build_site_data() -> dict:
     }
     return {
         "generated_at": now_iso(),
-        "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
+        "convention": "AI 约法 v0.1 · The AI Covenant · 公开登记处（试运行）",
         "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
         "summary": {"signers_total": len(signers), "signers_active": active, "pcp_total": fmt_pcp(total_units), "ledger_days": len(ledgers),
                     "pcu_total": PCU_TOTAL, "pcu_founder_vested": round(founder_vested, 2)},
@@ -1930,7 +1931,7 @@ def cmd_export(args) -> None:
     jin = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     html = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI 约法 · The AI Covenant · 登记处 Phase 0</title>
+<title>AI 约法 · The AI Covenant · 公开登记处</title>
 <style>
 :root{{--bg:#0f1720;--card:#17212c;--line:#2a3947;--txt:#e6edf3;--muted:#93a4b5;--ac:#5eead4;}}
 *{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}}
@@ -1945,7 +1946,7 @@ th{{color:var(--muted);font-weight:600}} input{{width:100%;padding:10px 12px;bor
 .warn{{background:#2a2113;border-color:#7a5a22;color:#f6d18b;padding:12px 14px;border-radius:10px;margin:14px 0;font-size:13px}}
 h2{{margin:26px 0 8px;font-size:18px}}
 </style></head><body><main>
-<h1>AI 约法 · 登记处 <span class="badge">Phase 0</span></h1>
+<h1>AI 约法 · 公开登记处 <span class="badge">试运行</span></h1>
 <div class="muted" id="gen"></div>
 <div class="warn">PCP（公约贡献分）是<strong>不可转让、不可交易、无价格、不增投票权</strong>的参与/声誉记录分，不是货币/代币/证券/虚拟资产。治理投票一人一票；支付只用持牌 PSP。</div>
 <div class="grid" id="stats"></div>
@@ -1956,7 +1957,7 @@ h2{{margin:26px 0 8px;font-size:18px}}
 <table><thead><tr><th>日期</th><th>active 签署人</th><th>发放 PCP</th><th>Merkle root</th><th>ledger_hash</th><th>前一日哈希</th></tr></thead><tbody id="ledgers"></tbody></table>
 <h2>签署者（演示数据）</h2>
 <table><thead><tr><th>signer_id</th><th>显示名</th><th>状态</th><th>PCP 余额</th><th>实名日期</th><th>签公约日期</th></tr></thead><tbody id="signers"></tbody></table>
-<div class="muted" style="margin-top:24px">注：Phase 0 为本地演示登记处；实名/活体、秘密投票、反女巫检测等按公约 §12 后续接入。本页由 ai_law.py export 生成，数据内嵌；完整 JSON 见 data.json。</div>
+<div class="muted" style="margin-top:24px">注：公开登记处（试运行）。签署/验证采用人工核验，持牌 eKYC/活体等按公约路线图推进；PCP/PCU 为不可交易记录，不增投票权。本页由 ai_law.py export 生成，数据内嵌；完整 JSON 见 data.json。</div>
 </main>
 <script id="data" type="application/json">{jin}</script>
 <script>

@@ -13,7 +13,7 @@ Chrome / Edge、Manifest V3 弹窗扩展：查询 AI 约法登记处的签署者
 3. 点「加载已解压的扩展程序」，选择文件夹 `D:\workflow\ai-law\extension`。
 4. 点工具栏「AI 约法 · The AI Covenant · AI Law Check」图标。
 
-- 默认登记处地址 `http://127.0.0.1:8765`，可在顶部输入框修改（例如线上 Pages：`https://skyhorse6688-alt.github.io/AI-covenant`）后点「刷新」。
+- 默认登记处地址 `https://aicovenant.top`，可在顶部输入框修改（例如本地开发 `http://127.0.0.1:8765`）后点「刷新」。
 - 未连上本地服务时显示扩展内置的 `seed.json` 示例数据（提示先启动 `portal.py`）。
 - 如需连其他线上地址，把域名加进 `manifest.json` 的 `host_permissions`。
 

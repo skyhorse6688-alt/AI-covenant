@@ -128,6 +128,15 @@ class Handler(SimpleHTTPRequestHandler):
         raw = self.rfile.read(min(length, limit)).decode("utf-8", "replace")
         return json.loads(raw or "{}")
 
+    def _export_site(self) -> None:
+        try:
+            ai_law.cmd_export(None)
+        except Exception as e:
+            try:
+                ai_law.log("portal export error: " + repr(e))
+            except Exception:
+                pass
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
         if path == "/":
@@ -338,6 +347,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self._record_event(con, "vote", signer_id, str(pid))
                 con.commit()
                 con.close()
+                self._export_site()
                 ai_law.log(f"portal vote OK: proposal={pid} signer={signer_id} choice={choice}")
                 return self._json(200, {"ok": True, "proposal_id": pid, "choice": choice, "ballot_code": ballot,
                                         "receipt_hash": receipt, "cast_at": cast_at})
@@ -375,6 +385,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self._record_event(con, "case", reporter, str(cid))
                 con.commit()
                 con.close()
+                self._export_site()
                 ai_law.log(f"portal case opened: #{cid} {title[:40]}")
                 return self._json(200, {"ok": True, "case_id": cid, "status": "docket"})
         except Exception as e:
@@ -445,6 +456,7 @@ class Handler(SimpleHTTPRequestHandler):
                     ai_law._case_event(con, case_id, actor, "evidence_grade", f"{grade}: {note}")
                     out = {"status": st, "evidence_grade": grade}
                 con.commit(); con.close()
+                self._export_site()
                 ai_law.log(f"portal admin case action: #{case_id} {action} by {actor}")
                 return self._json(200, {"ok": True, "case_id": case_id, "action": action, **out})
         except Exception as e:
@@ -484,6 +496,7 @@ class Handler(SimpleHTTPRequestHandler):
                     con.execute("UPDATE signers SET verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
                                 (r["method"], f"req#{rid}:{r['evidence'] or ''}", note, now, r["signer_id"]))
                 con.commit(); con.close()
+                self._export_site()
                 ai_law.log(f"portal admin verify review: req#{rid} {status} by {reviewer}")
                 return self._json(200, {"ok": True, "request_id": rid, "status": status,
                                         "signer_id": r["signer_id"], "method": r["method"]})

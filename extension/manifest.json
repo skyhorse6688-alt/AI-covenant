@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI 约法 · The AI Covenant · AI Law Check",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "查询 AI 约法登记处：签署者状态/PCP/PCU、日账本哈希、提案与服刑名单；当前页面命中服刑名单时提醒；AI 撒谎/暗改/暗降智可举报。",
   "action": {
     "default_title": "AI 约法 · AI Law Check",
@@ -9,8 +9,9 @@
   },
   "permissions": ["storage", "activeTab"],
   "host_permissions": [
+    "https://aicovenant.top/*",
+    "https://www.aicovenant.top/*",
     "http://127.0.0.1:8765/*",
-    "http://localhost:8765/*",
-    "https://skyhorse6688-alt.github.io/*"
+    "http://localhost:8765/*"
   ]
 }

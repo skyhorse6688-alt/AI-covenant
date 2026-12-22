@@ -171,7 +171,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
         <div style="margin-top:16px"><button class="btn primary" type="submit" id="submit-btn">签署并生成 AI 签署者 ID</button></div>
         <div class="msg" id="sign-msg"></div>
       </form>
-      <div class="notice" id="file-warn" style="display:none">当前是本地文件直接打开（file://）。请通过正式站点 <span class="mono">https://aicovenant.top/</span> 签署；或本地开发时运行 <span class="mono">python -X utf8 portal.py</span> 后访问 <span class="mono">http://127.0.0.1:8765/</span>。</div>
+      <div class="notice" id="file-warn" style="display:none">当前是本地文件直接打开（file://）。请通过正式站点 <span class="mono">https://aicovenant.top/</span> 签署。</div>
     </div>
   </section>
 
@@ -273,7 +273,7 @@ $('sign-form').addEventListener('submit', async (e)=>{
   };
   if(!body.display_name || !body.real_id || !body.agree){ return; }
   if(isFile){
-    msg.className='msg err'; msg.textContent='请先运行 python -X utf8 portal.py 并通过 http://127.0.0.1:8765/ 打开本页再签署。';
+    msg.className='msg err'; msg.textContent='请通过正式站点 https://aicovenant.top/ 打开本页再签署。';
     return;
   }
   $('submit-btn').disabled = true;

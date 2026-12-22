@@ -42,12 +42,12 @@ input,select{width:100%;padding:10px 12px;border-radius:9px;border:1px solid var
 <body>
 <nav><div class="wrap">
   <div class="brand">AI 约法 · The AI Covenant</div>
-  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="convention.html">公约全文</a></div>
+  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="cases.html">服刑名单</a><a href="open-letter.html">公开信</a><a href="convention.html">公约全文</a><a href="admin.html">管理台</a></div>
 </div></nav>
 <div class="wrap">
   <h1>提案与秘密投票</h1>
-  <p class="muted">Phase 1 MVP：快照资格（snapshot 前登记 ≥14 天）、一人一票、随机 ballot_code 验票。公开只显示总票数，不公开谁投了什么。</p>
-  <div class="notice">本页需通过本地服务打开：<span class="mono">python -X utf8 portal.py</span> → <span class="mono">http://127.0.0.1:8765/vote.html</span>；直接双击 file:// 无法调用投票 API。</div>
+  <p class="muted">提案与秘密投票：快照资格（snapshot 前登记 ≥14 天）、一人一票、随机 ballot_code 验票。公开只显示总票数，不公开谁投了什么。</p>
+  <div class="notice">请通过正式站点 <span class="mono">https://aicovenant.top/vote.html</span> 打开；直接双击 file:// 无法调用投票 API。投票前需先成为签署者并通过资格快照。</div>
 
   <h2>提案列表</h2>
   <div class="card">
@@ -88,7 +88,7 @@ input,select{width:100%;padding:10px 12px;border-radius:9px;border:1px solid var
 const $ = id => document.getElementById(id);
 const isFile = location.protocol === 'file:';
 async function loadProposals(){
-  if(isFile){ $('plist').innerHTML='<tr><td colspan="7" class="muted">请通过 http://127.0.0.1:8765/vote.html 打开</td></tr>'; return; }
+  if(isFile){ $('plist').innerHTML='<tr><td colspan="7" class="muted">请通过 https://aicovenant.top/vote.html 打开</td></tr>'; return; }
   let rows = [], today = '', apiOk = false;
   try{
     const r = await fetch('/api/proposals?ts='+Date.now());
@@ -101,7 +101,7 @@ async function loadProposals(){
       const d = await r2.json();
       rows = d.proposals || [];
       $('notice') || null;
-      document.querySelector('.notice').textContent = '静态展示模式（GitHub Pages）：显示公开提案；投票/验票请在本地运行 portal.py 后访问 http://127.0.0.1:8765/vote.html（或后续线上 API）。';
+      document.querySelector('.notice').textContent = '静态展示模式：显示公开提案；投票/验票请通过 https://aicovenant.top/vote.html 访问。';
     }catch(e2){
       $('plist').innerHTML='<tr><td colspan="7" class="muted">加载失败：'+e2+'</td></tr>'; return;
     }
