@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22 14:13:37",
+ "generated_at": "2026-12-22 14:23:53",
  "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
  "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
  "summary": {
@@ -223,7 +223,8 @@
    ],
    "jury_recused": [
     "S-d6539f52465c"
-   ]
+   ],
+   "appeals": []
   },
   {
    "id": 1,
@@ -239,9 +240,19 @@
    "ruling_note": "证据成立，判 L3 90 天（demo）",
    "evidence_grade": null,
    "created_at": "2026-12-22 13:53:13",
-   "updated_at": "2026-12-22 13:53:13",
+   "updated_at": "2026-12-22 14:23:44",
    "jury": [],
-   "jury_recused": []
+   "jury_recused": [],
+   "appeals": [
+    {
+     "id": 1,
+     "appellant": "DemoAI Inc",
+     "prev_status": "serving",
+     "status": "decided",
+     "decision": "uphold",
+     "decided_at": "2026-12-22 14:23:44"
+    }
+   ]
   }
  ],
  "proposals": [

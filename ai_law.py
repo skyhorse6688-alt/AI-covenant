@@ -214,6 +214,27 @@ def init_db() -> None:
             created_at TEXT NOT NULL,
             updated_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS signer_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            signer_id TEXT NOT NULL,
+            at TEXT NOT NULL,
+            actor TEXT,
+            action TEXT NOT NULL,
+            note TEXT
+        );
+        CREATE TABLE IF NOT EXISTS case_appeals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            case_id INTEGER NOT NULL,
+            appellant TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            prev_status TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            decision TEXT,
+            decided_by TEXT,
+            decision_note TEXT,
+            created_at TEXT NOT NULL,
+            decided_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS cases (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
@@ -324,15 +345,33 @@ def cmd_signer_add(args) -> None:
 
 
 def cmd_signer_status(args) -> None:
+    init_db()
     con = connect()
+    old = con.execute("SELECT status FROM signers WHERE signer_id=?", (args.signer_id,)).fetchone()
     cur = con.execute("UPDATE signers SET status=?, updated_at=? WHERE signer_id=?",
                       (args.status, now_iso(), args.signer_id))
-    con.commit()
     if cur.rowcount == 0:
+        con.close()
         print("ERROR: signer not found")
         sys.exit(2)
+    con.execute("INSERT INTO signer_events(signer_id, at, actor, action, note) VALUES(?,?,?,?,?)",
+                (args.signer_id, now_iso(), getattr(args, "actor", "") or "admin", "status_change",
+                 f"{old['status'] if old else '?'} -> {args.status} :: {getattr(args, 'note', '') or ''}"))
+    con.commit()
     con.close()
     print(f"OK {args.signer_id} -> {args.status}")
+
+
+def cmd_signer_events(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT signer_id, at, actor, action, note FROM signer_events WHERE signer_id=? ORDER BY id DESC", (args.signer_id,)).fetchall()
+    con.close()
+    if not rows:
+        print("(no events)")
+        return
+    for r in rows:
+        print(f"{r['at']} [{r['action']}] by {r['actor'] or '-'}: {r['note'] or ''}")
 
 
 def cmd_list(args) -> None:
@@ -1049,8 +1088,11 @@ def cmd_case_show(args) -> None:
     jury = [dict(x) for x in con.execute(
         "SELECT signer_id, selected_at, recused, conflict_note, declared_at FROM jury_assignments WHERE case_id=? ORDER BY id",
         (args.case_id,)).fetchall()]
+    appeals = [dict(x) for x in con.execute(
+        "SELECT id, appellant, reason, prev_status, status, decision, decided_by, decision_note, created_at, decided_at FROM case_appeals WHERE case_id=? ORDER BY id",
+        (args.case_id,)).fetchall()]
     con.close()
-    out = dict(r); out["events"] = ev; out["jury_assignments"] = jury
+    out = dict(r); out["events"] = ev; out["jury_assignments"] = jury; out["appeals"] = appeals
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
 
@@ -1111,6 +1153,74 @@ def cmd_case_release(args) -> None:
     _case_event(con, args.case_id, args.actor, "released", args.note or "")
     con.commit(); con.close()
     print(json.dumps({"ok": True, "case_id": args.case_id, "status": "released", "release_date": today}, ensure_ascii=False))
+
+
+def cmd_case_appeal(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT id, status FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not r:
+        print("ERROR: case not found"); con.close(); sys.exit(2)
+    if r["status"] not in ("serving", "dismissed", "released"):
+        print(f"ERROR: case status {r['status']} cannot be appealed now"); con.close(); sys.exit(2)
+    pending = con.execute("SELECT id FROM case_appeals WHERE case_id=? AND status='pending'", (args.case_id,)).fetchone()
+    if pending:
+        print(f"ERROR: case already has pending appeal #{pending['id']}"); con.close(); sys.exit(2)
+    now = now_iso()
+    prev_status = r["status"]
+    cur = con.execute(
+        "INSERT INTO case_appeals(case_id, appellant, reason, prev_status, status, created_at) VALUES(?,?,?,?,'pending',?)",
+        (args.case_id, args.appellant, args.reason, prev_status, now))
+    aid = cur.lastrowid
+    con.execute("UPDATE cases SET status='appealed', updated_at=? WHERE id=?", (now, args.case_id))
+    _case_event(con, args.case_id, args.appellant, "appealed", f"appeal#{aid} (prev={prev_status}) {args.reason}")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "appeal_id": aid, "case_id": args.case_id, "status": "pending",
+                      "case_status": "appealed", "prev_status": prev_status}, ensure_ascii=False))
+
+
+def cmd_case_appeal_decide(args) -> None:
+    init_db()
+    con = connect()
+    a = con.execute("SELECT * FROM case_appeals WHERE id=?", (args.appeal_id,)).fetchone()
+    if not a:
+        print("ERROR: appeal not found"); con.close(); sys.exit(2)
+    if a["status"] != "pending":
+        print(f"ERROR: appeal already {a['status']}"); con.close(); sys.exit(2)
+    if args.decision not in ("uphold", "overturn", "remand"):
+        print("ERROR: decision must uphold|overturn|remand"); con.close(); sys.exit(2)
+    now = now_iso()
+    con.execute("UPDATE case_appeals SET status='decided', decision=?, decided_by=?, decision_note=?, decided_at=? WHERE id=?",
+                (args.decision, args.decided_by, args.note or "", now, args.appeal_id))
+    if args.decision == "uphold":
+        new_status = a["prev_status"] or "serving"
+        note = f"appeal#{a['id']} upheld -> {new_status}"
+    elif args.decision == "overturn":
+        new_status = "dismissed"
+        note = f"appeal#{a['id']} overturned -> dismissed"
+    else:  # remand
+        new_status = "docket"
+        note = f"appeal#{a['id']} remanded -> docket (re-hearing)"
+    con.execute("UPDATE cases SET status=?, updated_at=? WHERE id=?", (new_status, now, a["case_id"]))
+    if args.decision == "remand":
+        con.execute("DELETE FROM jury_assignments WHERE case_id=?", (a["case_id"],))
+        con.execute("UPDATE cases SET panel=NULL WHERE id=?", (a["case_id"],))
+    _case_event(con, a["case_id"], args.decided_by, "appeal_" + args.decision, f"{note} :: {args.note or ''}")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "appeal_id": args.appeal_id, "case_id": a["case_id"],
+                      "decision": args.decision, "case_status": new_status}, ensure_ascii=False))
+
+
+def cmd_case_appeal_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT id, case_id, appellant, reason, prev_status, status, decision, decided_by, decision_note, created_at, decided_at FROM case_appeals WHERE case_id=? ORDER BY id", (args.case_id,)).fetchall()
+    con.close()
+    if not rows:
+        print("(no appeals)")
+        return
+    for r in rows:
+        print(f"appeal#{r['id']} case#{r['case_id']} by {r['appellant']} status={r['status']} decision={r['decision'] or '-'} (prev={r['prev_status']}) {r['reason']}")
 
 
 # ---------------------------------------------------------------- Phase 1：陪审团抽签 / 锚定
@@ -1298,6 +1408,7 @@ def build_site_data() -> dict:
     for c in cases:
         c["jury"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=0 ORDER BY id", (c["id"],)).fetchall()]
         c["jury_recused"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=1 ORDER BY id", (c["id"],)).fetchall()]
+        c["appeals"] = [dict(x) for x in con.execute("SELECT id, appellant, prev_status, status, decision, decided_at FROM case_appeals WHERE case_id=? ORDER BY id", (c["id"],)).fetchall()]
     proposals = []
     for pre in con.execute("SELECT id,title,tier,text,snapshot_date,voting_start,voting_end,status FROM proposals ORDER BY id DESC").fetchall():
         item = dict(pre)
@@ -1478,7 +1589,13 @@ def main():
     p = sub.add_parser("signer-status")
     p.add_argument("signer_id")
     p.add_argument("status", choices=["active", "yellow", "red", "suspended", "released", "revoked"])
+    p.add_argument("--actor", default="")
+    p.add_argument("--note", default="")
     p.set_defaults(func=cmd_signer_status)
+
+    p = sub.add_parser("signer-events")
+    p.add_argument("signer_id")
+    p.set_defaults(func=cmd_signer_events)
 
     p = sub.add_parser("list")
     p.set_defaults(func=cmd_list)
@@ -1665,6 +1782,23 @@ def main():
     p.add_argument("--reviewer", default="")
     p.add_argument("--note", default="")
     p.set_defaults(func=cmd_case_evidence)
+
+    p = sub.add_parser("case-appeal")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--appellant", required=True)
+    p.add_argument("--reason", required=True)
+    p.set_defaults(func=cmd_case_appeal)
+
+    p = sub.add_parser("case-appeal-decide")
+    p.add_argument("--appeal-id", type=int, required=True)
+    p.add_argument("--decision", required=True, choices=["uphold", "overturn", "remand"])
+    p.add_argument("--by", dest="decided_by", required=True)
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_case_appeal_decide)
+
+    p = sub.add_parser("case-appeal-list")
+    p.add_argument("--case-id", type=int, required=True)
+    p.set_defaults(func=cmd_case_appeal_list)
 
     p = sub.add_parser("ekyc-start")
     p.add_argument("--signer-id", required=True)

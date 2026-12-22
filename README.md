@@ -127,13 +127,15 @@ python -X utf8 ai_law.py case-release --case-id 1 --actor "panel" --note "..."
 - API（portal.py）：`GET /api/cases`、`POST /api/case`；页面 `cases.html` 展示公开案件 + 举报表单；GitHub Pages 静态模式会回退读取 `data.json`（提交需本地 portal 或后续线上 API）。
 - 陪审团抽签：`jury-draw --case-id N --size 3 --min-days 14 [--seed 42] [--force]`；`jury-list --case-id N`（从 active 且登记满 min-days 的签署者随机抽取；抽签结果写入 jury_assignments 与 case_events）。
 - 陪审员回避/替换：`jury-declare --case-id N --signer-id S-... --status clear|recused --note "原因"`（回避后自动从 cases.panel 移除）；`jury-replace --case-id N --signer-id S-... --min-days 14 [--seed 42]`（仅可替换已 recused 的成员，从合格池中排除现任陪审与举报人后补抽）。
+- 申诉/复审：`case-appeal --case-id N --appellant "谁" --reason "..."`（仅 serving/dismissed/released 可申诉，案件状态变 appealed，同一案件同时只允许 1 条 pending）；`case-appeal-list --case-id N`；`case-appeal-decide --appeal-id N --decision uphold|overturn|remand --by "复审小组" --note "..."`（uphold 恢复原判状态 / overturn 改判 dismissed / remand 发回 docket 重审并清空陪审团）。事件全部写入 `case_events`。
+- 签署者状态变更留痕：`signer-status <id> <status> --actor <谁> --note "<原因>"` 会写入 `signer_events`；`signer-events <id>` 查看历史。
 - 证据分级工具：`evidence-grade --accounts 2 --repeats 3 --metadata --blind-review [--public-claim] [--upsell]` 输出 A/B/C 建议与补证清单；`case-evidence --case-id N --grade A|B|C --reviewer ... --note ...` 把分级写入案件（显示在名单）。
 - 日账本锚定：`anchor-ledger --date YYYY-MM-DD --method github|ots|local --ref <commit/说明>`（写入 daily_ledger.anchor_* 与 `data/anchors.jsonl`；不改变 ledger_hash，verify-ledger 仍校验 OK；OpenTimestamps 日历需要网络，当前记录锚定引用）。
 
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；日账本锚定记录；**AI Law Check 扩展 v0.2**（案件/服刑名单查询、当前页命中服刑名单红色警示、举报入口）；**对外内容草稿 3 篇**（`对外内容草稿_3篇_v0.1.md`）。待做：对接真实持牌 eKYC 供应商、OpenTimestamps 真实外部锚定（日历网络待通）、种子签署与首批实测内容。
+- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；日账本锚定记录；申诉/复审（case-appeal / case-appeal-decide）；签署者状态变更留痕（signer-events）；**AI Law Check 扩展 v0.2**（案件/服刑名单查询、当前页命中服刑名单红色警示、举报入口）；**对外内容草稿 3 篇**（`对外内容草稿_3篇_v0.1.md`）。待做：对接真实持牌 eKYC 供应商、OpenTimestamps 真实外部锚定（日历网络待通）、种子签署与首批实测内容。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。
