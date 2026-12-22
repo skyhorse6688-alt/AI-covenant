@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22 13:53:31",
+ "generated_at": "2026-12-22 14:01:44",
  "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
  "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
  "summary": {
@@ -91,9 +91,10 @@
    "created_at": "2026-12-22 09:51:52",
    "merkle_leaves_scheme": "sha256(signer_id:balance_after) sorted by signer_id; pair hash a||b",
    "anchor": {
-    "method": null,
-    "ref": null,
-    "note": "Phase 0 未锚定；Phase 1 接 OpenTimestamps/公开链时间戳（只哈希，不发币）"
+    "method": "github",
+    "ref": "commit:95033a5 (demo)",
+    "note": "Phase 0 未锚定；Phase 1 接 OpenTimestamps/公开链时间戳（只哈希，不发币）",
+    "anchored_at": "2026-12-22 14:01:32"
    }
   }
  ],
@@ -210,10 +211,15 @@
    "sanction_start": null,
    "sanction_end": null,
    "release_date": null,
-   "panel": null,
+   "panel": "S-19e5c6570521,S-d6539f52465c,S-4394862c168c",
    "ruling_note": null,
    "created_at": "2026-12-22 13:53:23",
-   "updated_at": "2026-12-22 13:53:23"
+   "updated_at": "2026-12-22 14:01:31",
+   "jury": [
+    "S-19e5c6570521",
+    "S-d6539f52465c",
+    "S-4394862c168c"
+   ]
   },
   {
    "id": 1,
@@ -228,7 +234,8 @@
    "panel": "陪审甲,陪审乙,陪审丙",
    "ruling_note": "证据成立，判 L3 90 天（demo）",
    "created_at": "2026-12-22 13:53:13",
-   "updated_at": "2026-12-22 13:53:13"
+   "updated_at": "2026-12-22 13:53:13",
+   "jury": []
   }
  ],
  "proposals": [

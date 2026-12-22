@@ -23,8 +23,9 @@
  ],
  "merkle_leaves_scheme": "sha256(signer_id:balance_after) sorted by signer_id; pair hash a||b",
  "anchor": {
-  "method": null,
-  "ref": null,
-  "note": "Phase 0 未锚定；Phase 1 接 OpenTimestamps/公开链时间戳（只哈希，不发币）"
+  "method": "github",
+  "ref": "commit:95033a5 (demo)",
+  "note": "Phase 0 未锚定；Phase 1 接 OpenTimestamps/公开链时间戳（只哈希，不发币）",
+  "anchored_at": "2026-12-22 14:01:32"
  }
 }

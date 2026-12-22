@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import html as html_lib
 import json
+import random
 import secrets
 import sqlite3
 import sys
@@ -227,6 +228,13 @@ def init_db() -> None:
             actor TEXT,
             action TEXT NOT NULL,
             note TEXT
+        );
+        CREATE TABLE IF NOT EXISTS jury_assignments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            case_id INTEGER NOT NULL,
+            signer_id TEXT NOT NULL,
+            selected_at TEXT NOT NULL,
+            UNIQUE(case_id, signer_id)
         );
         """
     )
@@ -1013,6 +1021,77 @@ def cmd_case_release(args) -> None:
     print(json.dumps({"ok": True, "case_id": args.case_id, "status": "released", "release_date": today}, ensure_ascii=False))
 
 
+# ---------------------------------------------------------------- Phase 1：陪审团抽签 / 锚定
+def cmd_jury_draw(args) -> None:
+    init_db()
+    con = connect()
+    case = con.execute("SELECT id, status, reporter FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not case:
+        print("ERROR: case not found"); sys.exit(2)
+    if case["status"] in ("released", "dismissed", "serving"):
+        print(f"ERROR: case status {case['status']} does not accept jury draw"); sys.exit(2)
+    existing = con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=?", (args.case_id,)).fetchall()
+    if existing and not args.force:
+        print("ERROR: case already has jury (use --force to redraw)"); sys.exit(2)
+    if args.force:
+        con.execute("DELETE FROM jury_assignments WHERE case_id=?", (args.case_id,))
+    cutoff = (_date.today() - timedelta(days=args.min_days)).isoformat()
+    pool = [r["signer_id"] for r in con.execute(
+        "SELECT signer_id FROM signers WHERE status='active' AND signed_convention_at IS NOT NULL AND signed_convention_at <= ? ORDER BY signer_id",
+        (cutoff,)).fetchall()]
+    # 避免与举报人/既有陪审冲突（如果 reporter 恰好是 signer_id 也排除）
+    pool = [s for s in pool if s != (case["reporter"] or "")]
+    if not pool:
+        print(f"ERROR: no eligible signers for jury (need active & signed <= {cutoff}; try --min-days 0 in demo)")
+        con.close(); sys.exit(2)
+    size = min(args.size, len(pool))
+    rng = random.Random(args.seed) if args.seed is not None else random.SystemRandom()
+    picked = rng.sample(pool, size)
+    now = now_iso()
+    for sid in picked:
+        con.execute("INSERT INTO jury_assignments(case_id, signer_id, selected_at) VALUES(?,?,?)", (args.case_id, sid, now))
+    con.execute("UPDATE cases SET panel=?, updated_at=? WHERE id=?", (",".join(picked), now, args.case_id))
+    _case_event(con, args.case_id, "jury-draw", "jury_selected", f"pool={len(pool)} picked={','.join(picked)} (min_days={args.min_days})")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "eligible_pool": len(pool), "jury": picked,
+                      "size_requested": args.size, "min_days": args.min_days, "seed": args.seed}, ensure_ascii=False))
+
+
+def cmd_jury_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute(
+        "SELECT j.case_id, j.signer_id, j.selected_at, s.display_name, s.status, s.verify_level "
+        "FROM jury_assignments j LEFT JOIN signers s ON s.signer_id=j.signer_id WHERE j.case_id=? ORDER BY j.id",
+        (args.case_id,)).fetchall()
+    con.close()
+    for r in rows:
+        print(f"case#{r['case_id']} jury={r['signer_id']} {r['display_name'] or ''} status={r['status'] or '?'} verify={r['verify_level'] or '?'} selected={r['selected_at']}")
+
+
+def cmd_anchor_ledger(args) -> None:
+    init_db()
+    con = connect()
+    p = LEDGER_DIR / f"{args.date}.json"
+    if not p.exists():
+        print("ERROR: ledger day not found; run daily-run first"); con.close(); sys.exit(2)
+    obj = json.loads(p.read_text(encoding="utf-8"))
+    now = now_iso()
+    method = args.method or "local"
+    ref = args.ref or ""
+    obj.setdefault("anchor", {})
+    obj["anchor"].update({"method": method, "ref": ref, "anchored_at": now})
+    p.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
+    con.execute("UPDATE daily_ledger SET anchor_method=?, anchor_ref=? WHERE date=?", (method, ref, args.date))
+    con.commit(); con.close()
+    # append anchor log
+    DATA.mkdir(parents=True, exist_ok=True)
+    rec = {"date": args.date, "ledger_hash": obj.get("ledger_hash"), "method": method, "ref": ref, "anchored_at": now}
+    with open(DATA / "anchors.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    print(json.dumps({"ok": True, **rec}, ensure_ascii=False))
+
+
 def build_site_data() -> dict:
     init_db()
     con = connect()
@@ -1029,6 +1108,8 @@ def build_site_data() -> dict:
     pcu_accounts = [dict(r) for r in con.execute("SELECT account, kind, units, note FROM pcu_accounts ORDER BY units DESC").fetchall()]
     pcu_ledger = [dict(r) for r in con.execute("SELECT date, epoch, pool, account, units, reason, note FROM pcu_ledger ORDER BY id DESC LIMIT 80").fetchall()]
     cases = [dict(r) for r in con.execute("SELECT id,title,respondent,rule,status,sanction_level,sanction_start,sanction_end,release_date,panel,ruling_note,created_at,updated_at FROM cases ORDER BY id DESC").fetchall()]
+    for c in cases:
+        c["jury"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? ORDER BY id", (c["id"],)).fetchall()]
     proposals = []
     for pre in con.execute("SELECT id,title,tier,text,snapshot_date,voting_start,voting_end,status FROM proposals ORDER BY id DESC").fetchall():
         item = dict(pre)
@@ -1348,6 +1429,24 @@ def main():
     p.add_argument("--actor", default="panel")
     p.add_argument("--note", default="")
     p.set_defaults(func=cmd_case_release)
+
+    p = sub.add_parser("jury-draw")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--size", type=int, default=3)
+    p.add_argument("--min-days", type=int, default=14)
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_jury_draw)
+
+    p = sub.add_parser("jury-list")
+    p.add_argument("--case-id", type=int, required=True)
+    p.set_defaults(func=cmd_jury_list)
+
+    p = sub.add_parser("anchor-ledger")
+    p.add_argument("--date", required=True)
+    p.add_argument("--method", default="local")
+    p.add_argument("--ref", default="")
+    p.set_defaults(func=cmd_anchor_ledger)
 
     args = ap.parse_args()
     if args.cmd == "init-db":
