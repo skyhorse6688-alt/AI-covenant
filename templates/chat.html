@@ -84,12 +84,18 @@
       <button class="btn primary" id="login_btn">进入聊天</button>
     </div>
     <div class="msg" id="login_msg"></div>
-    <div class="chat-note">内测阶段：消息明文存储在服务器用于投递，请勿发送敏感隐私/密码；如有滥用可举报。</div>
+    <div class="chat-note">🔒 端到端加密（E2EE）：消息在浏览器端用 ECDH P-256 + AES-256-GCM 加密后发送，服务器只存密文与公钥，无法读取正文。私钥仅保存在当前浏览器 localStorage，请用聊天窗口「导出密钥」备份；清除缓存或换设备会导致历史加密消息无法解密。</div>
   </div>
 
   <div class="chat-shell" id="shell">
     <aside class="chat-side">
-      <div class="chat-me">我：<b id="me_name">-</b><br><span class="id" id="me_id">-</span></div>
+      <div class="chat-me">我：<b id="me_name">-</b><br><span class="id" id="me_id">-</span>
+      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn" id="export_key_btn" type="button" style="padding:3px 8px;font-size:11px;min-height:26px">导出密钥</button>
+        <label class="btn" style="margin:0;padding:3px 8px;font-size:11px;min-height:26px;display:inline-flex;align-items:center">导入密钥<input id="import_key_file" type="file" accept="application/json,.json" style="display:none"></label>
+      </div>
+      <div class="id" style="margin-top:3px" id="e2e_status">🔒 端到端加密</div>
+    </div>
       <div class="chat-tabs">
         <button id="tab_dm" class="active" type="button">单聊</button>
         <button id="tab_group" type="button">群聊</button>
@@ -129,10 +135,11 @@
     <div class="msg" id="group_msg"></div>
   </div>
 </div>
+<script src="e2ee.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let AUTH = {sid: '', sec: ''};
-let ME = null, CONTACTS = [], GROUPS = [], PEER = null, TAB = 'dm', TIMER = null, sending = false;
+let ME = null, CONTACTS = [], GROUPS = [], PEER = null, PEER_MEMBERS = [], TAB = 'dm', TIMER = null, sending = false;
 
 function getCred(){ try{ return JSON.parse(sessionStorage.getItem('aic_chat_auth') || 'null'); }catch(e){ return null; } }
 function saveCred(c){ sessionStorage.setItem('aic_chat_auth', JSON.stringify(c)); }
@@ -152,6 +159,7 @@ async function login(sid, sec, silent){
     $('me_id').textContent = ME.signer_id;
     CONTACTS = j.contacts || [];
     switchTab('dm');
+    try{ await AICrypto.init(AUTH.sid, AUTH.sec); $('e2e_status').textContent = '🔒 端到端加密已启用'; }catch(e){ $('e2e_status').textContent = '⚠️ 加密初始化失败，将使用明文'; }
     renderContacts(); renderGroups();
     await refreshGroups();
     startPolling();
@@ -203,7 +211,7 @@ function renderGroups(){
     box.append(div);
   }
 }
-function renderMessages(msgs, isGroup){
+async function renderMessages(msgs, isGroup){
   const box = $('messages'); box.innerHTML='';
   if(!msgs || !msgs.length){ box.innerHTML='<div class="chat-empty">还没有消息，打个招呼吧</div>'; return; }
   for(const m of msgs){
@@ -213,7 +221,14 @@ function renderMessages(msgs, isGroup){
       const who = m.from_name || m.from_signer;
       row.append(Object.assign(document.createElement('div'), {className:'msg-sender', textContent:who}));
     }
-    row.append(Object.assign(document.createElement('div'), {className:'bubble', textContent:m.body}));
+    let text = m.body;
+    if(m.encrypted && m.enc_payload){
+      try{
+        if(isGroup){ text = await AICrypto.decryptGroup(m.from_signer, m.enc_payload); }
+        else { const peerSid = m.from_signer === AUTH.sid ? (PEER ? PEER.signer_id : '') : m.from_signer; text = await AICrypto.decryptDm(peerSid, m.enc_payload); }
+      }catch(e){ text = '🔒 [无法解密：缺少对方公钥或本机私钥/密钥不匹配]'; }
+    }
+    row.append(Object.assign(document.createElement('div'), {className:'bubble', textContent:text}));
     row.append(Object.assign(document.createElement('div'), {className:'msg-time', textContent:(m.created_at || '').slice(5,16)}));
     box.append(row);
   }
@@ -221,6 +236,7 @@ function renderMessages(msgs, isGroup){
 }
 async function openChat(peer){
   PEER = {...peer, type:'dm'}; switchTab('dm');
+  try{ await AICrypto.refreshKeys(); }catch(e){}
   $('shell').classList.add('mobile-chat');
   $('peer_name').textContent = peer.display_name || peer.signer_id;
   $('peer_id').textContent = peer.signer_id + ' · ' + peer.status;
@@ -230,6 +246,7 @@ async function openChat(peer){
 }
 async function openGroup(group){
   PEER = {...group, type:'group'}; switchTab('group');
+  try{ await AICrypto.refreshKeys(); }catch(e){}
   $('shell').classList.add('mobile-chat');
   $('peer_name').textContent = '👥 ' + (group.name || group.group_id);
   $('peer_id').textContent = group.group_id + ' · ' + (group.member_count || '?') + ' 人';
@@ -241,14 +258,14 @@ async function loadThread(){
   if(!PEER || PEER.type !== 'dm') return;
   try{
     const j = await apiGet('/api/chat/thread?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec)+'&with='+encodeURIComponent(PEER.signer_id));
-    if(j.ok){ renderMessages(j.messages || [], false); } else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
+    if(j.ok){ await renderMessages(j.messages || [], false); } else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
   }catch(e){}
 }
 async function loadGroupThread(){
   if(!PEER || PEER.type !== 'group') return;
   try{
     const j = await apiGet('/api/chat/group/thread?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec)+'&group_id='+encodeURIComponent(PEER.group_id));
-    if(j.ok){ renderMessages(j.messages || [], true); if(j.group){ $('peer_name').textContent = '👥 ' + j.group.name; } if(j.members){ $('peer_id').textContent = PEER.group_id + ' · ' + j.members.length + ' 人'; } }
+    if(j.ok){ if(j.members){ PEER_MEMBERS = j.members.map(x => x.signer_id); } await renderMessages(j.messages || [], true); if(j.group){ $('peer_name').textContent = '👥 ' + j.group.name; } if(j.members){ $('peer_id').textContent = PEER.group_id + ' · ' + j.members.length + ' 人'; } }
     else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
   }catch(e){}
 }
@@ -274,9 +291,23 @@ async function send(){
   try{
     let j;
     if(PEER.type === 'group'){
-      j = await apiPost('/api/chat/group/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, group_id:PEER.group_id, body:text});
+      let enc = null;
+      try{ if(PEER_MEMBERS.length) enc = await AICrypto.encryptGroup(PEER_MEMBERS, text); }catch(e){ enc = null; }
+      if(enc){
+        j = await apiPost('/api/chat/group/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, group_id:PEER.group_id, encrypted:enc});
+      }else{
+        if(!confirm('群内部分成员尚未注册加密公钥，将明文发送（建议他们打开网页版一次生成密钥）。继续？')) return;
+        j = await apiPost('/api/chat/group/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, group_id:PEER.group_id, body:text});
+      }
     }else{
-      j = await apiPost('/api/chat/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, to:PEER.signer_id, body:text});
+      let enc = null;
+      try{ if(AICrypto.hasKey(PEER.signer_id)) enc = await AICrypto.encryptDm(PEER.signer_id, text); }catch(e){ enc = null; }
+      if(enc){
+        j = await apiPost('/api/chat/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, to:PEER.signer_id, encrypted:enc});
+      }else{
+        if(!confirm('对方尚未注册加密公钥，将明文发送（建议对方打开网页版一次生成密钥）。继续？')) return;
+        j = await apiPost('/api/chat/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, to:PEER.signer_id, body:text});
+      }
     }
     if(j.ok){ ta.value=''; if(PEER.type === 'group'){ await loadGroupThread(); refreshGroups(); } else { await loadThread(); refreshContacts(); } }
     else { alert('发送失败：'+(j.error||'未知错误')); }
@@ -349,6 +380,24 @@ $('compose').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shift
 $('send_btn').onclick = send;
 $('logout_btn').onclick = logout;
 $('back_btn').onclick = () => { $('shell').classList.remove('mobile-chat'); };
+$('export_key_btn').onclick = () => {
+  try{
+    const data = AICrypto.exportKey();
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'ai-covenant-e2e-key-' + AUTH.sid + '.json'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  }catch(e){ alert('导出失败：'+e); }
+};
+$('import_key_file').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0]; if(!f) return;
+  try{
+    const obj = JSON.parse(await f.text());
+    await AICrypto.importKey(AUTH.sid, obj);
+    alert('密钥已导入，页面将重新加载以解密历史消息');
+    location.reload();
+  }catch(e){ alert('导入失败：'+e); }
+});
 const saved = getCred();
 if(saved && saved.sid && saved.sec){ login(saved.sid, saved.sec, true).then(ok => { if(!ok) showLogin('登录已过期，请重新输入 signer_secret', false); }); }
 </script>

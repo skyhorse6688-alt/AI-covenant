@@ -526,6 +526,29 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "channels": rows, "kinds": list(ai_law.CHANNEL_KINDS)})
             except Exception as e:
                 return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/keys/list":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = ai_law.signer_keys_list(con); con.close()
+                return self._json(200, {"ok": True, "keys": rows})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/keys/me":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                row = con.execute("SELECT signer_id, public_key, fingerprint, alg, updated_at FROM signer_keys WHERE signer_id=?", (sid,)).fetchone()
+                con.close()
+                if not row:
+                    return self._json(200, {"ok": True, "has_key": False, "signer_id": sid})
+                return self._json(200, {"ok": True, "has_key": True, **dict(row)})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/verify/status":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -652,6 +675,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_channel_add()
         if path == "/api/chat/channels/delete":
             return self._handle_channel_delete()
+        if path == "/api/keys/register":
+            return self._handle_key_register()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -1430,6 +1455,29 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json(500, {"ok": False, "error": str(e)})
 
+    def _handle_key_register(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            public_key = str(body.get("public_key") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                out = ai_law.signer_key_register(con, sid, public_key)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
     def _handle_channel_add(self):
         try:
             body = self._read_json()
@@ -1537,6 +1585,7 @@ class Handler(SimpleHTTPRequestHandler):
             body = self._read_json()
             sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip(); sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
             gid = str(body.get("group_id") or "").strip(); text = str(body.get("body") or "").strip()
+            encrypted = body.get("encrypted")
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
         allowed, retry = rate_allow(self._ip_hash(), "chat_send", 60, 60)
@@ -1549,7 +1598,7 @@ class Handler(SimpleHTTPRequestHandler):
                 s = ai_law.verify_signer_secret(con, sid, sec)
                 if not s:
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
-                out = ai_law.chat_group_send(con, gid, sid, text)
+                out = ai_law.chat_group_send(con, gid, sid, text, encrypted=encrypted)
                 if out.get("ok"):
                     targets = [r["signer_id"] for r in con.execute("SELECT signer_id FROM chat_group_members WHERE group_id=? AND signer_id != ?", (gid, sid)).fetchall()]
                     self._notify_webhook(con, targets, {"type": "group.new", "group_id": gid, "message": out})
@@ -1567,14 +1616,15 @@ class Handler(SimpleHTTPRequestHandler):
             sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
             to = str(body.get("to") or "").strip()
             text = str(body.get("body") or "").strip()
+            encrypted = body.get("encrypted")
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
         allowed, retry = rate_allow(self._ip_hash(), "chat_send", 60, 60)
         if not allowed:
             return self._json(429, {"ok": False, "error": "rate limit: too many messages, slow down", "retry_after": retry})
-        if not sid or not sec or not to or not text:
-            return self._json(400, {"ok": False, "error": "signer_id, signer_secret, to, body required"})
-        if len(text) > 2000:
+        if not sid or not sec or not to or (not text and encrypted is None):
+            return self._json(400, {"ok": False, "error": "signer_id, signer_secret, to and body (or encrypted) required"})
+        if encrypted is None and len(text) > 2000:
             return self._json(400, {"ok": False, "error": "message too long (<=2000 chars)"})
         try:
             ai_law.init_db()
@@ -1583,7 +1633,7 @@ class Handler(SimpleHTTPRequestHandler):
                 s = ai_law.verify_signer_secret(con, sid, sec)
                 if not s:
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
-                out = ai_law.chat_send(con, sid, to, text)
+                out = ai_law.chat_send(con, sid, to, text, encrypted=encrypted)
                 if out.get("ok"):
                     self._notify_webhook(con, [to], {"type": "dm.new", "message": out})
                     self._record_event(con, "chat", sid, to)

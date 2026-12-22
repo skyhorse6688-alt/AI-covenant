@@ -356,6 +356,13 @@ def init_db() -> None:
             active INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS signer_keys (
+            signer_id TEXT PRIMARY KEY,
+            public_key TEXT NOT NULL,
+            alg TEXT NOT NULL DEFAULT 'p256-spki',
+            fingerprint TEXT,
+            updated_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS signer_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT NOT NULL,
@@ -441,6 +448,12 @@ def init_db() -> None:
     for col, ddl in (("media_path", "TEXT"), ("media_mime", "TEXT")):
         if col not in vcols:
             con.execute(f"ALTER TABLE verification_requests ADD COLUMN {col} {ddl}")
+    for tbl in ("direct_messages", "chat_group_messages"):
+        tcols = [r[1] for r in con.execute(f"PRAGMA table_info({tbl})").fetchall()]
+        if "encrypted" not in tcols:
+            con.execute(f"ALTER TABLE {tbl} ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0")
+        if "enc_payload" not in tcols:
+            con.execute(f"ALTER TABLE {tbl} ADD COLUMN enc_payload TEXT")
     con.commit()
     con.close()
 
@@ -2385,10 +2398,32 @@ def verify_signer_secret(con, signer_id: str, secret: str):
     return s
 
 
-def chat_send(con, from_signer: str, to_signer: str, body: str) -> dict:
-    body = (body or "").strip()
-    if not body or len(body) > 2000:
-        return {"ok": False, "error": "message body must be 1–2000 chars"}
+def _check_enc(encrypted) -> tuple[bool, str]:
+    if not isinstance(encrypted, dict):
+        return False, "encrypted must be an object"
+    if not encrypted.get("alg") or not encrypted.get("ct") or not encrypted.get("iv"):
+        return False, "encrypted object needs alg/iv/ct"
+    try:
+        raw = canonical_json(encrypted)
+    except Exception as e:
+        return False, "bad encrypted payload: " + str(e)
+    if len(raw) > 60000:
+        return False, "encrypted payload too large"
+    return True, raw
+
+
+def chat_send(con, from_signer: str, to_signer: str, body: str, encrypted=None) -> dict:
+    enc_raw = None
+    if encrypted is not None:
+        ok, res = _check_enc(encrypted)
+        if not ok:
+            return {"ok": False, "error": res}
+        enc_raw = res
+        body = "[encrypted]"
+    else:
+        body = (body or "").strip()
+        if not body or len(body) > 2000:
+            return {"ok": False, "error": "message body must be 1–2000 chars"}
     if from_signer == to_signer:
         return {"ok": False, "error": "cannot message yourself"}
     a = con.execute("SELECT signer_id, status, display_name FROM signers WHERE signer_id=?", (from_signer,)).fetchone()
@@ -2401,18 +2436,26 @@ def chat_send(con, from_signer: str, to_signer: str, body: str) -> dict:
         return {"ok": False, "error": f"recipient status {b['status']} cannot receive messages"}
     msg_id = "dm_" + secrets.token_hex(8)
     now = now_iso()
-    cur = con.execute("INSERT INTO direct_messages(msg_id, from_signer, to_signer, body, created_at) VALUES(?,?,?,?,?)",
-                      (msg_id, from_signer, to_signer, body, now))
-    return {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "from": from_signer, "to": to_signer,
-            "body": body, "created_at": now}
+    cur = con.execute("INSERT INTO direct_messages(msg_id, from_signer, to_signer, body, created_at, encrypted, enc_payload) VALUES(?,?,?,?,?,?,?)",
+                      (msg_id, from_signer, to_signer, body, now, 1 if encrypted is not None else 0, enc_raw))
+    out = {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "from": from_signer, "to": to_signer,
+           "body": body, "created_at": now, "encrypted": encrypted is not None}
+    if encrypted is not None:
+        out["enc_payload"] = encrypted
+    return out
 
 
 def chat_thread(con, signer_id: str, peer_id: str, limit: int = 200, mark_read: bool = True) -> list:
     rows = con.execute(
-        "SELECT id, msg_id, from_signer, to_signer, body, created_at, read_at FROM direct_messages "
+        "SELECT id, msg_id, from_signer, to_signer, body, created_at, read_at, encrypted, enc_payload FROM direct_messages "
         "WHERE (from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?) ORDER BY id DESC LIMIT ?",
         (signer_id, peer_id, peer_id, signer_id, max(1, min(limit, 500)))).fetchall()
     out = [dict(r) for r in reversed(rows)]
+    for x in out:
+        x["encrypted"] = bool(x.get("encrypted"))
+        if x.get("enc_payload"):
+            try: x["enc_payload"] = json.loads(x["enc_payload"])
+            except Exception: x["enc_payload"] = None
     if mark_read:
         con.execute("UPDATE direct_messages SET read_at=? WHERE from_signer=? AND to_signer=? AND read_at IS NULL",
                     (now_iso(), peer_id, signer_id))
@@ -2428,11 +2471,11 @@ def chat_contacts(con, signer_id: str) -> list:
         pid = p["signer_id"]
         unread = con.execute("SELECT COUNT(*) c FROM direct_messages WHERE from_signer=? AND to_signer=? AND read_at IS NULL", (pid, signer_id)).fetchone()["c"]
         last = con.execute(
-            "SELECT body, created_at, from_signer FROM direct_messages WHERE (from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?) ORDER BY id DESC LIMIT 1",
+            "SELECT body, created_at, from_signer, encrypted FROM direct_messages WHERE (from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?) ORDER BY id DESC LIMIT 1",
             (signer_id, pid, pid, signer_id)).fetchone()
         out.append({"signer_id": pid, "display_name": p["display_name"], "status": p["status"],
                     "verify_level": p["verify_level"], "unread": unread,
-                    "last_body": (last["body"][:80] if last else ""),
+                    "last_body": (("🔒 加密消息" if last["encrypted"] else last["body"][:80]) if last else ""),
                     "last_at": (last["created_at"] if last else None),
                     "last_from": (last["from_signer"] if last else None)})
     out.sort(key=lambda x: (x["last_at"] or "", x["unread"]), reverse=True)
@@ -2475,7 +2518,7 @@ def chat_group_list(con, signer_id: str) -> list:
     rows = con.execute(
         "SELECT g.group_id, g.name, g.owner_signer, g.created_at, m.role, m.last_read_msg, "
         "(SELECT COUNT(*) FROM chat_group_members x WHERE x.group_id=g.group_id) AS member_count, "
-        "(SELECT body FROM chat_group_messages gm WHERE gm.group_id=g.group_id ORDER BY gm.id DESC LIMIT 1) AS last_body, "
+        "(SELECT CASE WHEN gm.encrypted=1 THEN '🔒 加密消息' ELSE gm.body END FROM chat_group_messages gm WHERE gm.group_id=g.group_id ORDER BY gm.id DESC LIMIT 1) AS last_body, "
         "(SELECT created_at FROM chat_group_messages gm WHERE gm.group_id=g.group_id ORDER BY gm.id DESC LIMIT 1) AS last_at, "
         "(SELECT from_signer FROM chat_group_messages gm WHERE gm.group_id=g.group_id ORDER BY gm.id DESC LIMIT 1) AS last_from, "
         "(SELECT COUNT(*) FROM chat_group_messages gm WHERE gm.group_id=g.group_id AND gm.id > m.last_read_msg AND gm.from_signer != ?) AS unread "
@@ -2499,19 +2542,32 @@ def chat_group_thread(con, group_id: str, signer_id: str, limit: int = 200) -> d
     if not g or g["status"] != "active":
         return {"ok": False, "error": "group not found"}
     rows = con.execute(
-        "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer, gm.body, gm.created_at, s.display_name AS from_name "
+        "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer, gm.body, gm.created_at, gm.encrypted, gm.enc_payload, s.display_name AS from_name "
         "FROM chat_group_messages gm LEFT JOIN signers s ON s.signer_id=gm.from_signer "
         "WHERE gm.group_id=? ORDER BY gm.id DESC LIMIT ?", (group_id, max(1, min(limit, 500)))).fetchall()
     out = [dict(r) for r in reversed(rows)]
+    for x in out:
+        x["encrypted"] = bool(x.get("encrypted"))
+        if x.get("enc_payload"):
+            try: x["enc_payload"] = json.loads(x["enc_payload"])
+            except Exception: x["enc_payload"] = None
     max_id = con.execute("SELECT COALESCE(MAX(id),0) m FROM chat_group_messages WHERE group_id=?", (group_id,)).fetchone()["m"]
     con.execute("UPDATE chat_group_members SET last_read_msg=? WHERE group_id=? AND signer_id=?", (max_id, group_id, signer_id))
     return {"ok": True, "group": dict(g), "members": chat_group_members(con, group_id), "messages": out}
 
 
-def chat_group_send(con, group_id: str, from_signer: str, body: str) -> dict:
-    body = (body or "").strip()
-    if not body or len(body) > 2000:
-        return {"ok": False, "error": "message body must be 1–2000 chars"}
+def chat_group_send(con, group_id: str, from_signer: str, body: str, encrypted=None) -> dict:
+    enc_raw = None
+    if encrypted is not None:
+        ok, res = _check_enc(encrypted)
+        if not ok:
+            return {"ok": False, "error": res}
+        enc_raw = res
+        body = "[encrypted]"
+    else:
+        body = (body or "").strip()
+        if not body or len(body) > 2000:
+            return {"ok": False, "error": "message body must be 1–2000 chars"}
     mem = con.execute("SELECT role FROM chat_group_members WHERE group_id=? AND signer_id=?", (group_id, from_signer)).fetchone()
     if not mem:
         return {"ok": False, "error": "not a member of this group"}
@@ -2523,9 +2579,12 @@ def chat_group_send(con, group_id: str, from_signer: str, body: str) -> dict:
         return {"ok": False, "error": "group not found"}
     msg_id = "gm_" + secrets.token_hex(8)
     now = now_iso()
-    cur = con.execute("INSERT INTO chat_group_messages(msg_id, group_id, from_signer, body, created_at) VALUES(?,?,?,?,?)",
-                      (msg_id, group_id, from_signer, body, now))
-    return {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "group_id": group_id, "from": from_signer, "body": body, "created_at": now}
+    cur = con.execute("INSERT INTO chat_group_messages(msg_id, group_id, from_signer, body, created_at, encrypted, enc_payload) VALUES(?,?,?,?,?,?,?)",
+                      (msg_id, group_id, from_signer, body, now, 1 if encrypted is not None else 0, enc_raw))
+    out = {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "group_id": group_id, "from": from_signer, "body": body, "created_at": now, "encrypted": encrypted is not None}
+    if encrypted is not None:
+        out["enc_payload"] = encrypted
+    return out
 
 
 def chat_group_add_members(con, group_id: str, actor: str, member_ids: list) -> dict:
@@ -2587,15 +2646,20 @@ def signer_rotate_secret(con, signer_id: str) -> dict:
 def chat_inbox(con, signer_id: str, since_dm: int = 0, since_group: int = 0, mark_read: bool = False) -> dict:
     # direct messages addressed to me (including ones I sent after since? only incoming is inbox)
     dms = con.execute(
-        "SELECT id, msg_id, from_signer AS from_id, to_signer AS to_id, body, created_at, read_at, 'dm' AS kind "
+        "SELECT id, msg_id, from_signer AS from_id, to_signer AS to_id, body, created_at, read_at, encrypted, enc_payload, 'dm' AS kind "
         "FROM direct_messages WHERE to_signer=? AND id > ? ORDER BY id LIMIT 200", (signer_id, int(since_dm))).fetchall()
     # group messages in groups I belong to
     gms = con.execute(
-        "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer AS from_id, gm.body, gm.created_at, s.display_name AS from_name, 'group' AS kind "
+        "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer AS from_id, gm.body, gm.created_at, gm.encrypted, gm.enc_payload, s.display_name AS from_name, 'group' AS kind "
         "FROM chat_group_messages gm JOIN chat_group_members m ON m.group_id=gm.group_id AND m.signer_id=? "
         "LEFT JOIN signers s ON s.signer_id=gm.from_signer WHERE gm.id > ? ORDER BY gm.id LIMIT 200", (signer_id, int(since_group))).fetchall()
     dms_out = [dict(r) for r in dms]
     gms_out = [dict(r) for r in gms]
+    for x in dms_out + gms_out:
+        x["encrypted"] = bool(x.get("encrypted"))
+        if x.get("enc_payload"):
+            try: x["enc_payload"] = json.loads(x["enc_payload"])
+            except Exception: x["enc_payload"] = None
     if mark_read:
         ts = now_iso()
         con.execute("UPDATE direct_messages SET read_at=? WHERE to_signer=? AND read_at IS NULL", (ts, signer_id))
@@ -2684,6 +2748,35 @@ def signer_channel_delete(con, signer_id: str, channel_id: int) -> dict:
         return {"ok": False, "error": "channel not found"}
     con.execute("DELETE FROM signer_channels WHERE id=?", (channel_id,))
     return {"ok": True, "deleted_id": channel_id}
+
+
+# ---------------------------------------------------------------- E2EE 公钥登记（P-256 SPKI + AES-256-GCM）
+def signer_key_register(con, signer_id: str, public_key_b64: str) -> dict:
+    s = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+    if not s:
+        return {"ok": False, "error": "signer not found"}
+    if s["status"] != "active":
+        return {"ok": False, "error": "signer not active"}
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        der = base64.b64decode(public_key_b64.strip())
+        pub = serialization.load_der_public_key(der)
+        if not isinstance(pub, ec.EllipticCurvePublicKey) or not isinstance(pub.curve, ec.SECP256R1):
+            return {"ok": False, "error": "only P-256 (prime256v1) ECDH public keys are accepted"}
+    except Exception as e:
+        return {"ok": False, "error": "invalid spki public key: " + str(e)}
+    fp = hashlib.sha256(der).hexdigest()[:32]
+    now = now_iso()
+    con.execute("INSERT INTO signer_keys(signer_id, public_key, alg, fingerprint, updated_at) VALUES(?,?, 'p256-spki', ?, ?) "
+                "ON CONFLICT(signer_id) DO UPDATE SET public_key=excluded.public_key, alg=excluded.alg, fingerprint=excluded.fingerprint, updated_at=excluded.updated_at",
+                (signer_id, public_key_b64.strip(), fp, now))
+    return {"ok": True, "signer_id": signer_id, "fingerprint": fp, "alg": "p256-spki"}
+
+
+def signer_keys_list(con) -> list:
+    rows = con.execute("SELECT k.signer_id, k.public_key, k.fingerprint, k.alg, k.updated_at, s.status FROM signer_keys k JOIN signers s ON s.signer_id=k.signer_id WHERE s.status='active' ORDER BY k.signer_id").fetchall()
+    return [dict(r) for r in rows]
 
 
 ADMIN_TOKEN_FILE = DATA / "admin_token.txt"
@@ -2955,7 +3048,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "pow.js", "site.css", "site.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "pow.js", "e2ee.js", "site.css", "site.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2967,7 +3060,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "llms.txt", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "e2ee.js", "site.css", "site.js", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
