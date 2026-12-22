@@ -2021,6 +2021,7 @@ $('q').addEventListener('input', () => {{
         ("隐私政策_v0.1.md", "privacy.html", "AI 约法 · 隐私政策"),
         ("服务条款与免责声明_v0.1.md", "terms.html", "AI 约法 · 服务条款与免责声明"),
         ("违规公示与申诉规则_v0.1.md", "publication-rules.html", "AI 约法 · 违规公示与申诉规则"),
+        ("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信"),
     ]
     for md_name, out_name, title in legal_pages:
         lp = BASE / md_name
