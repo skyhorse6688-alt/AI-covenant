@@ -160,7 +160,9 @@ event = json.loads(raw)
   </ul>
 
   <h2>6.5 Skills 信任层接口（原型）</h2>
-  <p>配套草案：<a href="skills-charter.html">《AI 约法》补充条款 · Skills 信任层 v0.1</a>；生态展示：<a href="ecosystem.html">ecosystem.html 第 6 节</a>。</p>
+  <p>配套草案：<a href="skills-charter.html">《AI 约法》补充条款 · Skills 信任层 v0.1</a>；生态展示：<a href="ecosystem.html">ecosystem.html 第 6 节</a>；全球推荐榜：<a href="skills.html">skills.html</a>。</p>
+  <div class="endpoint"><span class="tag">GET</span><span class="m">/api/skills/ranking</span></div>
+  <p class="muted" style="margin:0 0 8px">每日更新的全球 Skills / 应用推荐榜（<b>我们为签署者找好用的 Skills，已替你先筛过一遍</b>）。多来源：<b>GitHub</b>（分类沿用 GitHub topics）· <b>腾讯 SkillHub</b>（含 WorkBuddy 应用超市同源）· <b>ClawHub</b> · <b>OpenCode 社区</b>；只含功能说明与来源链接，不存储代码。返回 <code>updated_at</code>、<code>criteria</code>、<code>sources[]</code>、<code>categories[]</code>、<code>board[]</code>（多来源混合推荐 Top 90）与 <code>items[]</code>（含 source/heat/stars/downloads/installs/language/topics/updated_at/category/badges/is_skill）。</p>
   <div class="endpoint"><span class="tag">GET</span><span class="m">/api/skills</span></div>
   <p class="muted" style="margin:0 0 8px">列出已登记 Skill（含权限声明、级别、清单指纹、状态、吊销原因）及权限分级目录 <code>permission_catalog</code>；<code>?active=1</code> 只看可用。</p>
   <div class="endpoint"><span class="tag">POST</span><span class="m">/api/skills/register</span><span class="p">{ "name":"发票报销汇总", "version":"0.1.0", "description":"…", "permissions":["read_data","local_action"], "endpoint":"…" }</span></div>

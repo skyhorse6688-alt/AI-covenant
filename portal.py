@@ -414,6 +414,16 @@ class Handler(SimpleHTTPRequestHandler):
                                         "today": _date.today().isoformat()})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/skills/ranking":
+            try:
+                fp = ai_law.DATA / "skills_ranking.json"
+                if not fp.exists():
+                    return self._json(200, {"ok": False, "error": "ranking not generated yet", "items": [], "categories": []})
+                data = json.loads(fp.read_text(encoding="utf-8"))
+                data["ok"] = True
+                return self._json(200, data)
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/skills":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

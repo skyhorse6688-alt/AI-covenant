@@ -94,7 +94,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px sol
   </div>
 
   <h2>6. Skills 信任层（原型）</h2>
-  <p class="muted">当手机 = 操作系统 + AI、功能按需从网络调取 Skills 时：每个 Skill 要有唯一 ID、发布者、版本、清单指纹、<b>权限声明（L0–L4）</b>，可暂停/吊销并公示。草案：<a href="skills-charter.html">《AI 约法》补充条款 · Skills 信任层 v0.1</a></p>
+  <p class="muted">当手机 = 操作系统 + AI、功能按需从网络调取 Skills 时：每个 Skill 要有唯一 ID、发布者、版本、清单指纹、<b>权限声明（L0–L4）</b>，可暂停/吊销并公示。草案：<a href="skills-charter.html">《AI 约法》补充条款 · Skills 信任层 v0.1</a> · 全球 Skills 推荐榜：<a href="skills.html">skills.html（每日更新）</a></p>
   <div class="card"><table><thead><tr><th>Skill-ID</th><th>名称 / 版本</th><th>发布者</th><th>权限声明</th><th>清单指纹</th><th>状态</th></tr></thead><tbody id="skill_body"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody></table></div>
   <p class="muted">权限分级：<span class="perm l0">L0 只读/通知</span> <span class="perm l1">L1 本地可逆</span> <span class="perm l2">L2 对外发消息需确认</span> <span class="perm l3">L3 支付/发布/删除需二次验证</span> <span class="perm l4">L4 禁止（冒充人类/绕过确认）</span>。登记：<code>POST /api/skills/register</code>（active 签署者）；吊销：<code>POST /api/skills/revoke</code>（管理员）；查询：<code>GET /api/skills</code>。</p>
 </div>
