@@ -1,0 +1,837 @@
+# -*- coding: utf-8 -*-
+"""ai_law.py — AI 约法登记处 Phase 0（本地 SQLite + 日账本 Merkle + 静态查询页）
+
+命令：
+  python -X utf8 ai_law.py init-db
+  python -X utf8 ai_law.py signer-add --display-name "Alice" --real-id "demo-alice" [--status active]
+  python -X utf8 ai_law.py signer-status <signer_id> <status>   # active/yellow/red/suspended/released/revoked
+  python -X utf8 ai_law.py daily-run [--date YYYY-MM-DD] [--export] [--force]
+  python -X utf8 ai_law.py export
+  python -X utf8 ai_law.py verify-ledger [--date YYYY-MM-DD]
+  python -X utf8 ai_law.py list
+
+规则：PCP 1 unit = 0.0001 PCP；仅 status=active 的签署者每日 +1 unit（=0.0001 PCP）。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html as html_lib
+import json
+import secrets
+import sqlite3
+import sys
+from datetime import date as _date, datetime, timedelta
+from pathlib import Path
+
+BASE = Path(r"D:\workflow\ai-law")
+DATA = BASE / "data"
+LEDGER_DIR = DATA / "ledger"
+SITE = BASE / "site"
+DB = DATA / "registry.db"
+SALT_FILE = DATA / "salt.txt"
+LOG_FILE = DATA / "daily.log"
+SITE_DATA = SITE / "data.json"
+SITE_HTML = SITE / "index.html"
+
+PCP_UNIT = 1  # 1 unit = 0.0001 PCP
+UNITS_PER_PCP = 10000
+EMPTY_SHA = hashlib.sha256(b"").hexdigest()
+
+# ---- PCU 贡献份额（2026-12-22 全部确认，写进公约 §15）----
+PCU_TOTAL = 1_000_000
+PCU_FOUNDER = 50_000
+PCU_POOLS = {
+    "signer_pool": 285_000,
+    "api_pool": 285_000,
+    "audit_pool": 95_000,
+    "patron_pool": 95_000,
+    "treasury_pool": 142_500,
+    "team_pool": 47_500,
+}
+PCU_POOL_LABELS = {
+    "signer_pool": "签署者参与池",
+    "api_pool": "API/服务接入池",
+    "audit_pool": "审计/陪审/安全/社区池",
+    "patron_pool": "资助/捐赠致谢池",
+    "treasury_pool": "生态储备/未来贡献池",
+    "team_pool": "核心贡献团队池",
+    "founder": "发起人",
+}
+PCU_EPOCH_DAYS = 90
+PCU_QUARTER_RELEASE_RATIO = 0.10  # 每季度释放签署者池 <=10%
+PCU_ANNUAL_CAP = 114_000          # 4 个 epoch 周期上限（全年 <=40%）
+PCU_SIGNER_PER_EPOCH_CAP_RATIO = 0.01  # 单期每人 <= 当季释放 1%
+PCU_SIGNER_LIFETIME_CAP = 5_000   # 单人终身从签署者池 <= 总盘 0.5%
+PCU_TEAM_INDIVIDUAL_CAP = 10_000  # 团队池个人上限 1% 总盘
+
+
+def now_iso() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def log(msg: str) -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    with open(LOG_FILE, "a", encoding="utf-8") as f:
+        f.write(f"[{now_iso()}] {msg}\n")
+
+
+def get_salt() -> str:
+    DATA.mkdir(parents=True, exist_ok=True)
+    if SALT_FILE.exists():
+        return SALT_FILE.read_text(encoding="utf-8").strip()
+    s = secrets.token_hex(16)
+    SALT_FILE.write_text(s, encoding="utf-8")
+    return s
+
+
+def connect() -> sqlite3.Connection:
+    DATA.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DB)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def init_db() -> None:
+    con = connect()
+    con.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS signers (
+            signer_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            verified_at TEXT,
+            signed_convention_at TEXT,
+            pcp_units INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS pcp_ledger (
+            date TEXT NOT NULL,
+            signer_id TEXT NOT NULL,
+            units INTEGER NOT NULL,
+            balance_after INTEGER NOT NULL,
+            PRIMARY KEY (date, signer_id)
+        );
+        CREATE TABLE IF NOT EXISTS daily_ledger (
+            date TEXT PRIMARY KEY,
+            signer_count INTEGER NOT NULL,
+            pcp_issued_units INTEGER NOT NULL,
+            signer_merkle_root TEXT NOT NULL,
+            votes_tally_hash TEXT NOT NULL,
+            rulings_hash TEXT NOT NULL,
+            prev_hash TEXT NOT NULL,
+            ledger_hash TEXT NOT NULL,
+            anchor_method TEXT,
+            anchor_ref TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pcu_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        );
+        CREATE TABLE IF NOT EXISTS pcu_accounts (
+            account TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            units REAL NOT NULL DEFAULT 0,
+            note TEXT
+        );
+        CREATE TABLE IF NOT EXISTS pcu_ledger (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date TEXT NOT NULL,
+            epoch TEXT,
+            pool TEXT NOT NULL,
+            account TEXT NOT NULL,
+            units REAL NOT NULL,
+            reason TEXT,
+            note TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pcu_allocations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            epoch TEXT NOT NULL,
+            pool TEXT NOT NULL,
+            date TEXT NOT NULL,
+            units REAL NOT NULL,
+            meta TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(epoch, pool)
+        );
+        """
+    )
+    cols = [r[1] for r in con.execute("PRAGMA table_info(signers)").fetchall()]
+    if "pcu_units" not in cols:
+        con.execute("ALTER TABLE signers ADD COLUMN pcu_units REAL NOT NULL DEFAULT 0")
+    con.commit()
+    con.close()
+
+
+def fmt_pcp(units: int) -> str:
+    return f"{units / UNITS_PER_PCP:.4f}"
+
+
+def sha256_hex(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def merkle_root(leaves: list[str]) -> str:
+    """leaves 为已排序的 hex 字符串；空树返回 sha256('')。"""
+    if not leaves:
+        return EMPTY_SHA
+    layer = [bytes.fromhex(x) for x in leaves]
+    while len(layer) > 1:
+        nxt = []
+        for i in range(0, len(layer), 2):
+            a = layer[i]
+            b = layer[i + 1] if i + 1 < len(layer) else a
+            nxt.append(hashlib.sha256(a + b).digest())
+        layer = nxt
+    return layer[0].hex()
+
+
+def ledger_content_hash(obj: dict) -> str:
+    core = {k: obj.get(k) for k in (
+        "date", "signer_count", "pcp_issued_units", "signer_merkle_root",
+        "votes_tally_hash", "rulings_hash", "prev_hash",
+    )}
+    s = json.dumps(core, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def cmd_signer_add(args) -> None:
+    con = connect()
+    if args.real_id:
+        signer_id = "S-" + sha256_hex(get_salt() + ":" + args.real_id)[:12]
+    else:
+        signer_id = "S-" + secrets.token_hex(6)
+    now = now_iso()
+    verified = args.verified_at or _date.today().isoformat()
+    signed = args.signed_at or _date.today().isoformat()
+    try:
+        con.execute(
+            "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,0,?,?)",
+            (signer_id, args.display_name, args.status, verified, signed, now, now),
+        )
+        con.commit()
+    except sqlite3.IntegrityError:
+        print(f"ERROR: signer already exists: {signer_id}")
+        sys.exit(2)
+    con.close()
+    print(json.dumps({"signer_id": signer_id, "display_name": args.display_name, "status": args.status,
+                      "verified_at": verified, "signed_convention_at": signed}, ensure_ascii=False))
+
+
+def cmd_signer_status(args) -> None:
+    con = connect()
+    cur = con.execute("UPDATE signers SET status=?, updated_at=? WHERE signer_id=?",
+                      (args.status, now_iso(), args.signer_id))
+    con.commit()
+    if cur.rowcount == 0:
+        print("ERROR: signer not found")
+        sys.exit(2)
+    con.close()
+    print(f"OK {args.signer_id} -> {args.status}")
+
+
+def cmd_list(args) -> None:
+    con = connect()
+    rows = con.execute("SELECT signer_id, display_name, status, verified_at, signed_convention_at, pcp_units FROM signers ORDER BY created_at, signer_id").fetchall()
+    con.close()
+    for r in rows:
+        print(f"{r['signer_id']}  {r['display_name']:<16}  {r['status']:<10}  PCP {fmt_pcp(r['pcp_units'])}  verified {r['verified_at']}  signed {r['signed_convention_at']}")
+
+
+def cmd_daily_run(args) -> None:
+    init_db()
+    date = args.date or _date.today().isoformat()
+    try:
+        _date.fromisoformat(date)
+    except Exception:
+        print("ERROR: bad --date, need YYYY-MM-DD")
+        sys.exit(2)
+    LEDGER_DIR.mkdir(parents=True, exist_ok=True)
+    con = connect()
+    exists = con.execute("SELECT * FROM daily_ledger WHERE date=?", (date,)).fetchone()
+    if exists and not args.force:
+        msg = f"daily-run {date}: already done (ledger_hash={exists['ledger_hash'][:12]}), skip"
+        print(msg)
+        log(msg)
+        con.close()
+        return
+    if exists and args.force:
+        log(f"daily-run {date}: --force 重跑会覆盖日账本（不推荐）")
+        con.execute("DELETE FROM daily_ledger WHERE date=?", (date,))
+        con.execute("DELETE FROM pcp_ledger WHERE date=?", (date,))
+
+    # 防止重跑重复加分：若 pcp_ledger 已有该日，先报错
+    dup = con.execute("SELECT COUNT(*) c FROM pcp_ledger WHERE date=?", (date,)).fetchone()["c"]
+    if dup:
+        print(f"ERROR: pcp_ledger already has rows for {date}; refuse to double-accrue")
+        sys.exit(2)
+
+    active = con.execute("SELECT signer_id, pcp_units FROM signers WHERE status='active' ORDER BY signer_id").fetchall()
+    entries = []
+    total_units = 0
+    now = now_iso()
+    for s in active:
+        new_bal = int(s["pcp_units"]) + PCP_UNIT
+        con.execute("UPDATE signers SET pcp_units=?, updated_at=? WHERE signer_id=?", (new_bal, now, s["signer_id"]))
+        con.execute("INSERT INTO pcp_ledger(date, signer_id, units, balance_after) VALUES(?,?,?,?)",
+                    (date, s["signer_id"], PCP_UNIT, new_bal))
+        entries.append({"signer_id": s["signer_id"], "units": PCP_UNIT, "balance_after": new_bal})
+        total_units += PCP_UNIT
+
+    # 计算 Merkle root：leaves 来自 active signers 的 signer_id:balance_after（已按 signer_id 排序）
+    leaves = sorted(sha256_hex(f"{e['signer_id']}:{e['balance_after']}") for e in entries)
+    root = merkle_root(leaves)
+
+    prev = con.execute("SELECT ledger_hash FROM daily_ledger WHERE date < ? ORDER BY date DESC LIMIT 1", (date,)).fetchone()
+    prev_hash = prev["ledger_hash"] if prev else "GENESIS"
+    votes_hash = EMPTY_SHA  # Phase 0：尚无投票模块；占位（空值哈希）
+    rulings_hash = EMPTY_SHA
+    ledger_obj = {
+        "date": date,
+        "signer_count": len(entries),
+        "pcp_issued_units": total_units,
+        "pcp_issued": fmt_pcp(total_units),
+        "signer_merkle_root": root,
+        "votes_tally_hash": votes_hash,
+        "rulings_hash": rulings_hash,
+        "prev_hash": prev_hash,
+    }
+    lh = ledger_content_hash(ledger_obj)
+    ledger_obj["ledger_hash"] = lh
+    ledger_obj["created_at"] = now
+    ledger_obj["entries"] = entries
+    ledger_obj["merkle_leaves_scheme"] = "sha256(signer_id:balance_after) sorted by signer_id; pair hash a||b"
+    ledger_obj["anchor"] = {"method": None, "ref": None, "note": "Phase 0 未锚定；Phase 1 接 OpenTimestamps/公开链时间戳（只哈希，不发币）"}
+    con.execute(
+        "INSERT INTO daily_ledger(date, signer_count, pcp_issued_units, signer_merkle_root, votes_tally_hash, rulings_hash, prev_hash, ledger_hash, anchor_method, anchor_ref, created_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (date, len(entries), total_units, root, votes_hash, rulings_hash, prev_hash, lh, None, None, now),
+    )
+    con.commit()
+    con.close()
+
+    lp = LEDGER_DIR / f"{date}.json"
+    lp.write_text(json.dumps(ledger_obj, ensure_ascii=False, indent=1), encoding="utf-8")
+    msg = f"daily-run {date}: active={len(entries)} issued={fmt_pcp(total_units)} PCP root={root[:16]}… ledger_hash={lh[:16]}… saved={lp}"
+    print(msg)
+    log(msg)
+    if args.export:
+        cmd_export(args)
+
+
+def cmd_verify_ledger(args) -> None:
+    files = sorted(LEDGER_DIR.glob("*.json"))
+    if args.date:
+        files = [p for p in files if p.stem == args.date]
+    if not files:
+        print("no ledger files")
+        sys.exit(2)
+    prev = "GENESIS"
+    ok_all = True
+    for p in files:
+        obj = json.loads(p.read_text(encoding="utf-8"))
+        content_hash = ledger_content_hash(obj)
+        ok_hash = (content_hash == obj.get("ledger_hash"))
+        entries = obj.get("entries") or []
+        leaves = sorted(sha256_hex(f"{e['signer_id']}:{e['balance_after']}") for e in entries)
+        root = merkle_root(leaves)
+        ok_root = (root == obj.get("signer_merkle_root"))
+        ok_prev = (obj.get("prev_hash") == prev)
+        ok_entries = (len(entries) == obj.get("signer_count") and sum(e.get("units", 0) for e in entries) == obj.get("pcp_issued_units"))
+        ok = ok_hash and ok_root and ok_prev and ok_entries
+        ok_all = ok_all and ok
+        print(f"{'OK ' if ok else 'BAD'} {p.stem}  hash={'OK' if ok_hash else 'BAD'} root={'OK' if ok_root else 'BAD'} prev={'OK' if ok_prev else 'BAD'} entries={'OK' if ok_entries else 'BAD'}")
+        prev = obj.get("ledger_hash")
+    sys.exit(0 if ok_all else 1)
+
+
+# ---------------------------------------------------------------- PCU 贡献份额
+def pcu_t0(con) -> str:
+    row = con.execute("SELECT value FROM pcu_meta WHERE key='t0'").fetchone()
+    if row and row["value"]:
+        return row["value"]
+    row = con.execute("SELECT MIN(date) d FROM daily_ledger").fetchone()
+    t0 = row["d"] if row and row["d"] else _date.today().isoformat()
+    con.execute("INSERT OR REPLACE INTO pcu_meta(key,value) VALUES('t0',?)", (t0,))
+    con.commit()
+    return t0
+
+
+def pcu_early_mult(day: int) -> int:
+    if day <= 30:
+        return 10
+    if day <= 90:
+        return 5
+    if day <= 180:
+        return 2
+    return 1
+
+
+def pcu_epoch_info(date_s: str, t0_s: str):
+    d = _date.fromisoformat(date_s)
+    t0 = _date.fromisoformat(t0_s)
+    off = (d - t0).days
+    if off < 0:
+        raise ValueError("date before T0")
+    idx = off // PCU_EPOCH_DAYS + 1
+    start = t0 + timedelta(days=(idx - 1) * PCU_EPOCH_DAYS)
+    end = start + timedelta(days=PCU_EPOCH_DAYS - 1)
+    return f"E{idx}", start.isoformat(), end.isoformat(), idx
+
+
+def pcu_founder_vested(date_s: str, t0_s: str) -> float:
+    d = _date.fromisoformat(date_s)
+    t0 = _date.fromisoformat(t0_s)
+    months = (d.year - t0.year) * 12 + (d.month - t0.month) - (1 if d.day < t0.day else 0)
+    if months < 12:
+        return 0.0
+    if months >= 48:
+        return float(PCU_FOUNDER)
+    cliff = PCU_FOUNDER * 0.25
+    monthly = (PCU_FOUNDER * 0.75) / 36.0
+    return round(cliff + (months - 12) * monthly, 4)
+
+
+def pcu_pool_released(con, pool: str) -> float:
+    row = con.execute("SELECT COALESCE(SUM(units),0) s FROM pcu_ledger WHERE pool=?", (pool,)).fetchone()
+    return round(float(row["s"] or 0), 4)
+
+
+def pcu_cycle_used(con, epoch_idx: int, pool: str = "signer_pool") -> float:
+    c = (epoch_idx - 1) // 4 + 1
+    rows = con.execute("SELECT epoch, units FROM pcu_allocations WHERE pool=?", (pool,)).fetchall()
+    total = 0.0
+    for r in rows:
+        try:
+            i = int(str(r["epoch"]).lstrip("E"))
+        except Exception:
+            continue
+        if (i - 1) // 4 + 1 == c:
+            total += float(r["units"] or 0)
+    return round(total, 4)
+
+
+def cmd_pcu_status(args) -> None:
+    init_db()
+    con = connect()
+    t0 = pcu_t0(con)
+    asof = args.date or _date.today().isoformat()
+    fv = pcu_founder_vested(asof, t0)
+    print(f"PCU total={PCU_TOTAL:,}  Founder={PCU_FOUNDER:,}  vested={fv:,.2f}  unvested={PCU_FOUNDER - fv:,.2f}  T0={t0}  as_of={asof}")
+    for pool, budget in PCU_POOLS.items():
+        rel = pcu_pool_released(con, pool)
+        print(f"  {pool:<14} {PCU_POOL_LABELS[pool]:<16} budget={budget:>10,.0f}  released={rel:>10,.2f}  remaining={budget - rel:>10,.2f}")
+    s_pcu = con.execute("SELECT COALESCE(SUM(pcu_units),0) s FROM signers").fetchone()["s"]
+    a_pcu = con.execute("SELECT COALESCE(SUM(units),0) s FROM pcu_accounts").fetchone()["s"]
+    print(f"  signers.pcu total={float(s_pcu):,.2f}  external accounts total={float(a_pcu):,.2f}")
+    con.close()
+
+
+def cmd_pcu_vesting(args) -> None:
+    init_db()
+    con = connect()
+    t0 = pcu_t0(con)
+    con.close()
+    asof = args.date or _date.today().isoformat()
+    v = pcu_founder_vested(asof, t0)
+    print(json.dumps({"t0": t0, "as_of": asof, "founder_total": PCU_FOUNDER,
+                      "vested": round(v, 2), "unvested": round(PCU_FOUNDER - v, 2)}, ensure_ascii=False))
+
+
+def cmd_pcu_distribute_signers(args) -> None:
+    init_db()
+    con = connect()
+    t0 = pcu_t0(con)
+    date_s = args.date or _date.today().isoformat()
+    epoch, start, end, idx = pcu_epoch_info(date_s, t0)
+    if args.force:
+        old = con.execute("SELECT units FROM pcu_allocations WHERE epoch=? AND pool='signer_pool'", (epoch,)).fetchone()
+        if old:
+            rows = con.execute("SELECT account, units FROM pcu_ledger WHERE pool='signer_pool' AND epoch=?", (epoch,)).fetchall()
+            for r in rows:
+                con.execute("UPDATE signers SET pcu_units=MAX(0, pcu_units-?) WHERE signer_id=?", (r["units"], r["account"]))
+                con.execute("DELETE FROM pcu_ledger WHERE pool='signer_pool' AND epoch=? AND account=?", (epoch, r["account"]))
+            con.execute("DELETE FROM pcu_allocations WHERE epoch=? AND pool='signer_pool'", (epoch,))
+            con.commit()
+    existing = con.execute("SELECT * FROM pcu_allocations WHERE epoch=? AND pool='signer_pool'", (epoch,)).fetchone()
+    if existing and not args.force:
+        print(f"signer_pool {epoch} already allocated ({existing['units']} PCU); skip")
+        con.close()
+        return
+    budget = PCU_POOLS["signer_pool"]
+    remaining_pool = budget - pcu_pool_released(con, "signer_pool")
+    rel = float(args.amount) if args.amount is not None else round(budget * PCU_QUARTER_RELEASE_RATIO, 4)
+    rel = min(rel, remaining_pool)
+    used_cycle = pcu_cycle_used(con, idx, "signer_pool")
+    allowance = max(0.0, PCU_ANNUAL_CAP - used_cycle)
+    if rel > allowance:
+        print(f"WARN: 4-epoch cycle cap {PCU_ANNUAL_CAP:,.0f} reached; release reduced {rel:,.2f} -> {allowance:,.2f}")
+        rel = allowance
+    if rel <= 1e-9:
+        print("nothing to release (pool exhausted or cycle cap); skip")
+        con.close()
+        return
+    rows = con.execute(
+        "SELECT l.date, l.signer_id, l.units FROM pcp_ledger l JOIN signers s ON s.signer_id=l.signer_id "
+        "WHERE s.status='active' AND l.date>=? AND l.date<=?", (start, min(date_s, end))).fetchall()
+    weights = {}
+    t0d = _date.fromisoformat(t0)
+    for r in rows:
+        d = _date.fromisoformat(r["date"])
+        day = (d - t0d).days + 1
+        w = float(r["units"]) * pcu_early_mult(day)
+        weights[r["signer_id"]] = weights.get(r["signer_id"], 0.0) + w
+    weights = {k: v for k, v in weights.items() if v > 0}
+    if not weights:
+        print(f"no active signer PCP in {epoch} ({start}~{end}); skip")
+        con.close()
+        return
+    per_epoch_cap = rel * PCU_SIGNER_PER_EPOCH_CAP_RATIO
+    prior = {}
+    for s in weights:
+        row = con.execute("SELECT COALESCE(SUM(units),0) s FROM pcu_ledger WHERE pool='signer_pool' AND account=?", (s,)).fetchone()
+        prior[s] = float(row["s"] or 0)
+    caps = {s: max(0.0, min(per_epoch_cap, PCU_SIGNER_LIFETIME_CAP - prior[s])) for s in weights}
+    alloc = {s: 0.0 for s in weights}
+    remaining = rel
+    participants = {s: w for s, w in weights.items() if caps[s] > 1e-9}
+    while remaining > 1e-6 and participants:
+        tw = sum(participants.values())
+        if tw <= 0:
+            break
+        capped = [s for s, w in participants.items() if remaining * w / tw >= caps[s] - alloc[s] - 1e-9]
+        if not capped:
+            for s, w in participants.items():
+                alloc[s] += remaining * w / tw
+            remaining = 0.0
+            break
+        for s in capped:
+            room = caps[s] - alloc[s]
+            alloc[s] += room
+            remaining -= room
+            del participants[s]
+    now = now_iso()
+    allocated_total = 0.0
+    for s, a in alloc.items():
+        a = round(a, 4)
+        if a <= 0:
+            continue
+        con.execute("UPDATE signers SET pcu_units=ROUND(COALESCE(pcu_units,0)+?, 4), updated_at=? WHERE signer_id=?", (a, now, s))
+        con.execute(
+            "INSERT INTO pcu_ledger(date,epoch,pool,account,units,reason,note,created_at) VALUES(?,?,?,?,?,?,?,?)",
+            (date_s, epoch, "signer_pool", s, a, "signer_epoch", f"{epoch} weighted_pcp={weights[s]:.4f}", now),
+        )
+        allocated_total += a
+    allocated_total = round(allocated_total, 4)
+    leftover = round(rel - allocated_total, 4)
+    meta = {
+        "epoch": epoch, "window": f"{start}~{end}", "release_authorized": rel,
+        "allocated": allocated_total, "leftover_unallocated": leftover,
+        "weighted_pcp_total": round(sum(weights.values()), 4),
+        "eligible_signers": len(weights), "per_epoch_cap": round(per_epoch_cap, 4),
+        "early_multiplier": "day1-30 x10; 31-90 x5; 91-180 x2; 181+ x1",
+        "t0": t0, "as_of": date_s,
+    }
+    con.execute("INSERT INTO pcu_allocations(epoch,pool,date,units,meta,created_at) VALUES(?,?,?,?,?,?)",
+                (epoch, "signer_pool", date_s, allocated_total, json.dumps(meta, ensure_ascii=False), now))
+    con.commit()
+    con.close()
+    print(f"signer_pool {epoch} ({start}~{end}): release={rel:,.2f} eligible={len(weights)} allocated={allocated_total:,.4f} leftover={leftover:,.4f} per_epoch_cap={per_epoch_cap:,.4f}")
+    print(json.dumps(meta, ensure_ascii=False))
+
+
+def cmd_pcu_grant(args) -> None:
+    init_db()
+    con = connect()
+    date_s = args.date or _date.today().isoformat()
+    pool = args.pool
+    if pool not in PCU_POOLS:
+        print("ERROR: bad pool")
+        sys.exit(2)
+    units = round(float(args.units), 4)
+    if units <= 0:
+        print("ERROR: units must > 0")
+        sys.exit(2)
+    budget = PCU_POOLS[pool]
+    remaining = budget - pcu_pool_released(con, pool)
+    if units > remaining + 1e-9:
+        print(f"ERROR: pool {pool} remaining {remaining:,.4f} < grant {units:,.4f}")
+        sys.exit(2)
+    now = now_iso()
+    account = args.account
+    kind = args.kind or "external"
+    if args.signer_id:
+        row = con.execute("SELECT signer_id FROM signers WHERE signer_id=?", (args.signer_id,)).fetchone()
+        if not row:
+            print("ERROR: signer not found")
+            sys.exit(2)
+        account = args.signer_id
+        kind = "signer"
+        if pool == "team_pool":
+            used = con.execute("SELECT COALESCE(SUM(units),0) s FROM pcu_ledger WHERE pool='team_pool' AND account=?", (account,)).fetchone()["s"]
+            if float(used) + units > PCU_TEAM_INDIVIDUAL_CAP + 1e-9:
+                print(f"ERROR: team pool individual cap {PCU_TEAM_INDIVIDUAL_CAP:,} exceeded for {account} (used {used})")
+                sys.exit(2)
+        con.execute("UPDATE signers SET pcu_units=ROUND(COALESCE(pcu_units,0)+?, 4), updated_at=? WHERE signer_id=?", (units, now, account))
+    else:
+        if not account:
+            print("ERROR: need --signer-id or --account")
+            sys.exit(2)
+        row = con.execute("SELECT units FROM pcu_accounts WHERE account=?", (account,)).fetchone()
+        if row:
+            con.execute("UPDATE pcu_accounts SET units=ROUND(units+?,4) WHERE account=?", (units, account))
+        else:
+            con.execute("INSERT INTO pcu_accounts(account,kind,units,note) VALUES(?,?,?,?)", (account, kind, units, args.note or ""))
+    con.execute(
+        "INSERT INTO pcu_ledger(date,epoch,pool,account,units,reason,note,created_at) VALUES(?,?,?,?,?,?,?,?)",
+        (date_s, "", pool, account, units, args.reason or "manual_grant", args.note or "", now),
+    )
+    con.commit()
+    con.close()
+    print(f"OK grant {units:,.4f} PCU from {pool} -> {account} ({kind}) reason={args.reason or 'manual_grant'}")
+
+
+def cmd_pcu_ledger_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT date,epoch,pool,account,units,reason,note FROM pcu_ledger ORDER BY id DESC LIMIT ?", (args.limit,)).fetchall()
+    con.close()
+    print("date | epoch | pool | account | units | reason | note")
+    for r in rows:
+        print(f"{r['date']} | {r['epoch']} | {r['pool']} | {r['account']} | {float(r['units']):,.4f} | {r['reason']} | {r['note']}")
+
+
+def build_site_data() -> dict:
+    init_db()
+    con = connect()
+    signers = [dict(r) for r in con.execute(
+        "SELECT signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, pcu_units, created_at FROM signers ORDER BY created_at, signer_id").fetchall()]
+    t0 = pcu_t0(con)
+    today = _date.today().isoformat()
+    founder_vested = pcu_founder_vested(today, t0)
+    pools = []
+    for k, budget in PCU_POOLS.items():
+        rel = pcu_pool_released(con, k)
+        pools.append({"pool": k, "label": PCU_POOL_LABELS[k], "budget": budget,
+                      "released": rel, "remaining": round(budget - rel, 4)})
+    pcu_accounts = [dict(r) for r in con.execute("SELECT account, kind, units, note FROM pcu_accounts ORDER BY units DESC").fetchall()]
+    pcu_ledger = [dict(r) for r in con.execute("SELECT date, epoch, pool, account, units, reason, note FROM pcu_ledger ORDER BY id DESC LIMIT 80").fetchall()]
+    con.close()
+    ledgers = []
+    for p in sorted(LEDGER_DIR.glob("*.json")):
+        o = json.loads(p.read_text(encoding="utf-8"))
+        ledgers.append({
+            "date": o.get("date"), "signer_count": o.get("signer_count"),
+            "pcp_issued": o.get("pcp_issued"), "pcp_issued_units": o.get("pcp_issued_units"),
+            "signer_merkle_root": o.get("signer_merkle_root"),
+            "votes_tally_hash": o.get("votes_tally_hash"),
+            "rulings_hash": o.get("rulings_hash"),
+            "prev_hash": o.get("prev_hash"), "ledger_hash": o.get("ledger_hash"),
+            "created_at": o.get("created_at"),
+            "merkle_leaves_scheme": o.get("merkle_leaves_scheme"),
+            "anchor": o.get("anchor"),
+        })
+    total_units = sum(int(s["pcp_units"]) for s in signers)
+    active = sum(1 for s in signers if s["status"] == "active")
+    for s in signers:
+        s["pcp"] = fmt_pcp(int(s["pcp_units"]))
+        s["pcu"] = round(float(s.get("pcu_units") or 0), 4)
+    pcu = {
+        "t0": t0,
+        "as_of": today,
+        "total": PCU_TOTAL,
+        "founder": {"allocation": PCU_FOUNDER, "vested": round(founder_vested, 2),
+                    "unvested": round(PCU_FOUNDER - founder_vested, 2),
+                    "rule": "4 年 vesting + 1 年 cliff：第 12 月归属 25%（12,500），第 13–48 月每月 1/48（≈1,041.67）"},
+        "pools": pools,
+        "accounts": pcu_accounts,
+        "ledger": pcu_ledger,
+        "rules": "PCU 为不可转让内部记账贡献份额（非股权/证券/虚拟资产，无价格/无分红/不承诺回报）；投票仍一人一票，PCU 不增投票权；早鸟乘数 10/5/2/1；签署者池季度 ≤10%、单人单季 ≤1%、终身 ≤5,000；发起人 5%（4y/1y cliff）；95% 池 30/30/10/10/15/5",
+    }
+    return {
+        "generated_at": now_iso(),
+        "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
+        "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
+        "summary": {"signers_total": len(signers), "signers_active": active, "pcp_total": fmt_pcp(total_units), "ledger_days": len(ledgers),
+                    "pcu_total": PCU_TOTAL, "pcu_founder_vested": round(founder_vested, 2)},
+        "signers": signers,
+        "ledgers": ledgers,
+        "pcu": pcu,
+        "notes": ["PCP 仅为参与/声誉记录分，不是货币/代币/证券/虚拟资产", "治理投票一人一票，PCP/PCU 不影响投票权重", "支付走持牌 PSP，不使用 PCP/PCU", "PCU 不可转让、无价格、不承诺回报"],
+    }
+
+
+def cmd_export(args) -> None:
+    SITE.mkdir(parents=True, exist_ok=True)
+    data = build_site_data()
+    SITE_DATA.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    jin = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    html = f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · The AI Covenant · 登记处 Phase 0</title>
+<style>
+:root{{--bg:#0f1720;--card:#17212c;--line:#2a3947;--txt:#e6edf3;--muted:#93a4b5;--ac:#5eead4;}}
+*{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}}
+main{{max-width:1100px;margin:0 auto;padding:28px 18px 60px}}
+h1{{font-size:26px;margin:0 0 6px}} .muted{{color:var(--muted);font-size:13px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:18px 0}}
+.card{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}}
+.big{{font-size:26px;font-weight:700;color:var(--ac)}} .mono{{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}}
+table{{width:100%;border-collapse:collapse;font-size:13px}} th,td{{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}}
+th{{color:var(--muted);font-weight:600}} input{{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0c141c;color:var(--txt);margin:8px 0 12px}}
+.badge{{display:inline-block;padding:2px 8px;border-radius:99px;background:#253447;font-size:12px}}
+.warn{{background:#2a2113;border-color:#7a5a22;color:#f6d18b;padding:12px 14px;border-radius:10px;margin:14px 0;font-size:13px}}
+h2{{margin:26px 0 8px;font-size:18px}}
+</style></head><body><main>
+<h1>AI 约法 · 登记处 <span class="badge">Phase 0</span></h1>
+<div class="muted" id="gen"></div>
+<div class="warn">PCP（公约贡献分）是<strong>不可转让、不可交易、无价格、不增投票权</strong>的参与/声誉记录分，不是货币/代币/证券/虚拟资产。治理投票一人一票；支付只用持牌 PSP。</div>
+<div class="grid" id="stats"></div>
+<h2>查询签署者（输入 signer_id 或名字）</h2>
+<input id="q" placeholder="例如：S-xxxxxxxxxxxx / Alice" autocomplete="off">
+<div id="qres" class="card muted">输入后显示签署者状态与 PCP 余额；支持空格分隔多个关键词。</div>
+<h2>日账本（只追加 / 哈希链）</h2>
+<table><thead><tr><th>日期</th><th>active 签署人</th><th>发放 PCP</th><th>Merkle root</th><th>ledger_hash</th><th>前一日哈希</th></tr></thead><tbody id="ledgers"></tbody></table>
+<h2>签署者（演示数据）</h2>
+<table><thead><tr><th>signer_id</th><th>显示名</th><th>状态</th><th>PCP 余额</th><th>实名日期</th><th>签公约日期</th></tr></thead><tbody id="signers"></tbody></table>
+<div class="muted" style="margin-top:24px">注：Phase 0 为本地演示登记处；实名/活体、秘密投票、反女巫检测等按公约 §12 后续接入。本页由 ai_law.py export 生成，数据内嵌；完整 JSON 见 data.json。</div>
+</main>
+<script id="data" type="application/json">{jin}</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (t, c, x) => {{ const e=document.createElement(t); if(c)e.className=c; if(x!==undefined)e.textContent=x; return e; }};
+const fmt = s => (s||'').slice(0,16) + ((s||'').length>16?'…':'');
+$('gen').textContent = '生成时间：' + D.generated_at + ' · ' + D.convention;
+const stats = [['总签署者', D.summary.signers_total], ['active', D.summary.signers_active], ['PCP 总发放', D.summary.pcp_total], ['账本天数', D.summary.ledger_days]];
+for (const [k,v] of stats) {{ const c=el('div','card'); c.append(el('div','muted',k), el('div','big',String(v))); $('stats').append(c); }}
+for (const l of D.ledgers) {{
+  const tr=el('tr');
+  tr.append(el('td','',l.date), el('td','',String(l.signer_count)), el('td','',l.pcp_issued), el('td','mono',fmt(l.signer_merkle_root)), el('td','mono',fmt(l.ledger_hash)), el('td','mono',fmt(l.prev_hash)));
+  $('ledgers').append(tr);
+}}
+if (!D.ledgers.length) $('ledgers').append(el('tr')).append(el('td','muted','暂无账本'));
+for (const s of D.signers) {{
+  const tr=el('tr');
+  tr.append(el('td','mono',s.signer_id), el('td','',s.display_name), el('td','',s.status), el('td','',s.pcp), el('td','',s.verified_at||''), el('td','',s.signed_convention_at||''));
+  $('signers').append(tr);
+}}
+$('q').addEventListener('input', () => {{
+  const kw = $('q').value.trim().toLowerCase();
+  const box = $('qres'); box.innerHTML=''; box.className='card';
+  if(!kw) {{ box.textContent='输入后显示签署者状态与 PCP 余额；支持空格分隔多个关键词。'; box.className='card muted'; return; }}
+  const terms = kw.split(/\\s+/);
+  const hits = D.signers.filter(s => terms.every(t => (s.signer_id+' '+s.display_name+' '+s.status).toLowerCase().includes(t)));
+  if(!hits.length) {{ box.textContent='未找到匹配的签署者'; box.className='card muted'; return; }}
+  for (const s of hits) {{
+    const div=el('div'); div.style.marginBottom='8px';
+    div.append(el('strong','',s.display_name||''), document.createTextNode(' · '), el('span','mono',s.signer_id), document.createTextNode(' · '+s.status+' · PCP '+s.pcp+' · 实名 '+s.verified_at+' · 签公约 '+s.signed_convention_at));
+    box.append(div);
+  }}
+}});
+</script></body></html>"""
+    registry_path = SITE / "registry.html"
+    registry_path.write_text(html, encoding="utf-8")
+    # landing page (templates/landing.html)
+    tpl = BASE / "templates" / "landing.html"
+    if tpl.exists():
+        landing = tpl.read_text(encoding="utf-8").replace("__DATA_JSON__", jin)
+        SITE_HTML.write_text(landing, encoding="utf-8")
+    else:
+        SITE_HTML.write_text(html, encoding="utf-8")
+    # convention.html from markdown
+    md_path = BASE / "AI约法_v0.1.md"
+    if md_path.exists():
+        md_text = md_path.read_text(encoding="utf-8")
+        conv_html = (
+            '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>AI 约法 v0.1 · The AI Covenant · 全文</title>'
+            '<style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}'
+            '.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} '
+            'pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap">'
+            '<p><a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a></p>'
+            f'<pre>{html_lib.escape(md_text)}</pre></div></body></html>'
+        )
+        (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
+    print(f"exported: {SITE_HTML} + {registry_path}  (signers={data['summary']['signers_total']}, ledgers={data['summary']['ledger_days']})")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="AI 约法登记处 Phase 0")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("init-db")
+
+    p = sub.add_parser("signer-add")
+    p.add_argument("--display-name", required=True)
+    p.add_argument("--real-id", default="", help="演示用真实身份标识（会加盐哈希，不存原文）")
+    p.add_argument("--status", default="active", choices=["active", "yellow", "red", "suspended", "released", "revoked"])
+    p.add_argument("--verified-at", default="")
+    p.add_argument("--signed-at", default="")
+    p.set_defaults(func=cmd_signer_add)
+
+    p = sub.add_parser("signer-status")
+    p.add_argument("signer_id")
+    p.add_argument("status", choices=["active", "yellow", "red", "suspended", "released", "revoked"])
+    p.set_defaults(func=cmd_signer_status)
+
+    p = sub.add_parser("list")
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("daily-run")
+    p.add_argument("--date", default="")
+    p.add_argument("--export", action="store_true")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_daily_run)
+
+    p = sub.add_parser("export")
+    p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("verify-ledger")
+    p.add_argument("--date", default="")
+    p.set_defaults(func=cmd_verify_ledger)
+
+    p = sub.add_parser("pcu-status")
+    p.add_argument("--date", default="")
+    p.set_defaults(func=cmd_pcu_status)
+
+    p = sub.add_parser("pcu-vesting")
+    p.add_argument("--date", default="")
+    p.set_defaults(func=cmd_pcu_vesting)
+
+    p = sub.add_parser("pcu-distribute-signers")
+    p.add_argument("--date", default="")
+    p.add_argument("--amount", type=float, default=None)
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_pcu_distribute_signers)
+
+    p = sub.add_parser("pcu-grant")
+    p.add_argument("--pool", required=True)
+    p.add_argument("--signer-id", default="")
+    p.add_argument("--account", default="")
+    p.add_argument("--kind", default="external")
+    p.add_argument("--units", type=float, required=True)
+    p.add_argument("--reason", default="manual_grant")
+    p.add_argument("--note", default="")
+    p.add_argument("--date", default="")
+    p.set_defaults(func=cmd_pcu_grant)
+
+    p = sub.add_parser("pcu-ledger")
+    p.add_argument("--limit", type=int, default=30)
+    p.set_defaults(func=cmd_pcu_ledger_list)
+
+    args = ap.parse_args()
+    if args.cmd == "init-db":
+        init_db()
+        print("init-db OK")
+    else:
+        args.func(args)
+
+
+if __name__ == "__main__":
+    main()

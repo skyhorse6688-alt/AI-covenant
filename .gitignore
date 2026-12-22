@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+node_modules/
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+data/registry.db
+data/registry.db-journal
+data/salt.txt
+data/daily.log

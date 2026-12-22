@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "AI 约法 · The AI Covenant · AI Law Check",
+  "version": "0.1.0",
+  "description": "查询 AI 约法登记处：签署者状态/PCP/PCU、日账本哈希；AI 撒谎/暗改/暗降智可举报。",
+  "action": {
+    "default_title": "AI 约法 · AI Law Check",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "http://localhost:8765/*"
+  ]
+}

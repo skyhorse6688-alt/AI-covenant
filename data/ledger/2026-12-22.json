@@ -1,0 +1,30 @@
+{
+ "date": "2026-12-22",
+ "signer_count": 2,
+ "pcp_issued_units": 2,
+ "pcp_issued": "0.0002",
+ "signer_merkle_root": "9157a183f84b6455b766ed894f9c8500f9c99c6d037c5b6d29eb6a818560dc00",
+ "votes_tally_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "rulings_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "prev_hash": "GENESIS",
+ "ledger_hash": "629d2803f6704d8a429c14744c9775b375a53862b7433be2e8cbb34ec172afc3",
+ "created_at": "2026-12-22 09:51:52",
+ "entries": [
+  {
+   "signer_id": "S-4394862c168c",
+   "units": 1,
+   "balance_after": 1
+  },
+  {
+   "signer_id": "S-d6539f52465c",
+   "units": 1,
+   "balance_after": 1
+  }
+ ],
+ "merkle_leaves_scheme": "sha256(signer_id:balance_after) sorted by signer_id; pair hash a||b",
+ "anchor": {
+  "method": null,
+  "ref": null,
+  "note": "Phase 0 未锚定；Phase 1 接 OpenTimestamps/公开链时间戳（只哈希，不发币）"
+ }
+}

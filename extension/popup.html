@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+:root{--bg:#0b1118;--card:#121c26;--card2:#172533;--line:#263747;--txt:#e8eef5;--muted:#93a4b5;--ac:#5eead4;--ac2:#93c5fd;--warn:#f6d18b;}
+*{box-sizing:border-box}
+body{margin:0;width:380px;max-height:580px;overflow-y:auto;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.5}
+header{padding:12px 14px;border-bottom:1px solid var(--line);background:#0e1823}
+h1{font-size:16px;margin:0}
+.sub{color:var(--muted);font-size:11px;margin-top:2px}
+.wrap{padding:12px 14px}
+.row{display:flex;gap:6px;align-items:center;margin:8px 0}
+input{flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:#0b141d;color:var(--txt);font-size:12px}
+button{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;font-size:12px}
+button.primary{background:var(--ac);color:#05201b;border-color:var(--ac);font-weight:600}
+button:hover{filter:brightness(1.08)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+.stat .k{font-size:10px;color:var(--muted)}
+.stat .v{font-size:17px;font-weight:700;color:var(--ac)}
+.notice{background:#211b10;border:1px solid #6d5520;color:var(--warn);border-radius:8px;padding:7px 9px;font-size:11px;margin:8px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin:8px 0}
+.title{font-weight:600;font-size:12px;margin-bottom:4px}
+.muted{color:var(--muted);font-size:11px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:10px;word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:11px}
+td,th{padding:4px 3px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:600}
+.pill{display:inline-block;padding:1px 6px;border-radius:99px;background:#1d3140;font-size:10px}
+.status-suspended,.status-red,.status-revoked,.status-banned{color:#ff9b9b}
+.status-active{color:var(--ac)}
+a{color:var(--ac2)}
+.footer{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 约法 <span class="muted" style="font-weight:400">The AI Covenant</span></h1>
+  <div class="sub">AI Law Check · Phase 0 · 查登记处 / 签署者 / 日账本</div>
+</header>
+<div class="wrap">
+  <div class="row">
+    <input id="server" value="http://127.0.0.1:8765" title="登记处地址">
+    <button id="refresh">刷新</button>
+  </div>
+  <div id="notice" class="notice" style="display:none"></div>
+  <div class="stats">
+    <div class="stat"><div class="k">总签署者 / active</div><div class="v" id="s-signers">-</div></div>
+    <div class="stat"><div class="k">日账本天数</div><div class="v" id="s-days">-</div></div>
+    <div class="stat"><div class="k">PCP 总发放（记录分）</div><div class="v" id="s-pcp">-</div></div>
+    <div class="stat"><div class="k">PCU 总量（贡献份额）</div><div class="v" id="s-pcu">-</div></div>
+  </div>
+
+  <div class="card">
+    <div class="title">查询签署者（signer_id / 名字）</div>
+    <input id="q" placeholder="输入 signer_id 或名字，例如 S-xxxx / Alice" style="width:100%">
+    <div id="qres" class="muted" style="margin-top:6px">输入后显示状态 / PCP / PCU / 签署日期</div>
+  </div>
+
+  <div class="card">
+    <div class="title">最近日账本（哈希链）</div>
+    <table><thead><tr><th>日期</th><th>active</th><th>PCP</th><th>ledger_hash</th></tr></thead><tbody id="ledgers"></tbody></table>
+  </div>
+
+  <div class="muted">PCP/PCU 不是货币/代币/证券：无价格、不可交易、不增投票权；治理一人一票。AI 撒谎/暗改/暗降智可举报。</div>
+  <div class="footer">
+    <button id="open-registry" class="primary">打开登记处</button>
+    <button id="open-landing">签署页</button>
+    <button id="open-convention">公约全文</button>
+  </div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>
