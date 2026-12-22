@@ -95,6 +95,49 @@ def _post_webhook_now(url: str, secret: str, event: dict) -> None:
             pass
 
 
+def _channel_text(event: dict) -> str:
+    m = event.get("message") or {}
+    kind = event.get("type") or "message.new"
+    if kind == "group.new":
+        return f"[AI Covenant] 群消息 {event.get('group_id','')}\n{(m.get('from_signer') or '')}: {m.get('body','')}"
+    return f"[AI Covenant] 新私信 来自 {m.get('from_signer','')}:\n{m.get('body','')}"
+
+
+def _deliver_channel(kind: str, cfg: dict, event: dict) -> None:
+    try:
+        if kind == "webhook":
+            raw = json.dumps(event, ensure_ascii=False).encode("utf-8")
+            sig = hmac.new(str(cfg.get("secret") or "").encode("utf-8"), raw, hashlib.sha256).hexdigest()
+            url = cfg.get("url") or cfg.get("webhook_url")
+            req = urllib.request.Request(url, data=raw, method="POST", headers={
+                "Content-Type": "application/json", "User-Agent": "ai-covenant-relay/1.0",
+                "X-AICovenant-Event": str(event.get("type") or "dm.new"),
+                "X-AICovenant-Signature": "sha256=" + sig})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                resp.read(512)
+        elif kind == "telegram":
+            url = f"https://api.telegram.org/bot{cfg.get('bot_token','')}/sendMessage"
+            payload = json.dumps({"chat_id": cfg.get("chat_id"), "text": _channel_text(event), "disable_web_page_preview": True}, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(url, data=payload, method="POST", headers={"Content-Type": "application/json", "User-Agent": "ai-covenant-relay/1.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                resp.read(512)
+        elif kind == "feishu":
+            payload = json.dumps({"msg_type": "text", "content": {"text": _channel_text(event)}}, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(cfg.get("webhook_url"), data=payload, method="POST", headers={"Content-Type": "application/json", "User-Agent": "ai-covenant-relay/1.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                resp.read(512)
+        elif kind == "wecom":
+            payload = json.dumps({"msgtype": "text", "text": {"content": _channel_text(event)}}, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(cfg.get("webhook_url"), data=payload, method="POST", headers={"Content-Type": "application/json", "User-Agent": "ai-covenant-relay/1.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                resp.read(512)
+    except Exception as e:
+        try:
+            ai_law.log("channel delivery failed: " + kind + " " + repr(e)[:120])
+        except Exception:
+            pass
+
+
 POW_DIFFICULTY = {"sign": 4, "case": 4, "vote": 4}
 
 
@@ -469,6 +512,20 @@ class Handler(SimpleHTTPRequestHandler):
                                         "webhook_secret": row["webhook_secret"] if row["webhook_url"] else None})
             except Exception as e:
                 return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/chat/channels":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                rows = ai_law.signer_channel_list(con, sid)
+                con.close()
+                return self._json(200, {"ok": True, "channels": rows, "kinds": list(ai_law.CHANNEL_KINDS)})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/verify/status":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -591,6 +648,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_chat_webhook_set()
         if path == "/api/chat/rotate-key":
             return self._handle_chat_rotate_key()
+        if path == "/api/chat/channels":
+            return self._handle_channel_add()
+        if path == "/api/chat/channels/delete":
+            return self._handle_channel_delete()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -1307,6 +1368,15 @@ class Handler(SimpleHTTPRequestHandler):
                     ev["to"] = sid
                     t = threading.Thread(target=_post_webhook_now, args=(row["webhook_url"], row["webhook_secret"] or "", ev), daemon=True)
                     t.start()
+                chans = con.execute("SELECT kind, config FROM signer_channels WHERE signer_id=? AND active=1", (sid,)).fetchall()
+                for ch in chans:
+                    try:
+                        cfg = json.loads(ch["config"] or "{}")
+                    except Exception:
+                        continue
+                    ev = dict(event); ev["to"] = sid
+                    t2 = threading.Thread(target=_deliver_channel, args=(ch["kind"], cfg, ev), daemon=True)
+                    t2.start()
         except Exception as e:
             try:
                 ai_law.log("notify webhook error: " + repr(e))
@@ -1353,6 +1423,54 @@ class Handler(SimpleHTTPRequestHandler):
                 if not s:
                     con.close(); return self._json(401, {"ok": False, "error": "invalid current signer_id or signer_secret"})
                 out = ai_law.signer_rotate_secret(con, sid)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_channel_add(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            kind = str(body.get("kind") or "").strip()
+            label = str(body.get("label") or "")
+            config = body.get("config") or {}
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                out = ai_law.signer_channel_add(con, sid, kind, config, label)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_channel_delete(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            cid = int(body.get("id"))
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                out = ai_law.signer_channel_delete(con, sid, cid)
                 if out.get("ok"):
                     con.commit()
                 con.close()

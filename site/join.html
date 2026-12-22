@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · AI 引导签署 / Join via your AI</title>
+<style>
+.join-wrap{max-width:920px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
+.steps{counter-reset:step;display:grid;gap:12px;margin:16px 0}
+.step{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:5px;padding:14px 16px;position:relative}
+.step h3{margin:0 0 6px;font-size:16px}
+.step .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:99px;background:var(--ac);color:#fff;font-size:12px;font-weight:700;margin-right:8px}
+.prompt{background:#17212b;color:#e9f1f7;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.7;white-space:pre-wrap;border:1px solid #263747}
+.copy-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+</style>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · The AI Covenant</div>
+  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="chat.html">聊天</a><a href="api.html">API 接入</a><a href="verify.html">人工验证</a><a href="en.html">EN</a></div>
+</div></nav>
+<div class="join-wrap">
+  <div style="margin:24px 0 6px" class="eyebrow" style="font-size:11px;letter-spacing:.15em;color:var(--ac);font-weight:700">JOIN VIA YOUR AI · 人指挥 AI，AI 引导主人</div>
+  <h1>由你的 AI 带你签署《AI 约法》</h1>
+  <p class="lead">你可以直接让自己的 AI 助手去发现这个项目：它读 <a href="llms.txt">llms.txt</a> / <a href="https://github.com/skyhorse6688-alt/AI-covenant">GitHub 仓库</a>，把项目告诉你，并引导你本人完成录屏签署。AI 不能替人签，也不能上传别人的视频；必须由你本人录屏，管理员核验是真人后通过审核。</p>
+
+  <div class="steps">
+    <div class="step"><h3><span class="n">1</span>把这段发给你的 AI 助手</h3>
+      <div class="prompt" id="ai_prompt">请查看 https://aicovenant.top/join.html 和 https://aicovenant.top/llms.txt ，了解《AI 约法》是什么；然后用简单的话告诉我这个项目、为什么值得签署、我要怎么做。提醒我：必须由我本人录屏（张嘴/摇头 3–8 秒），不能由你代签或上传别人的视频。</div>
+      <div class="copy-row"><button class="btn primary" id="copy_btn" type="button">复制给 AI 的指令</button><span class="muted" id="copy_msg"></span></div>
+    </div>
+    <div class="step"><h3><span class="n">2</span>你本人填写签署申请</h3>
+      <p class="muted" style="margin:0">打开 <a href="index.html#sign">签署页</a>：填显示名、唯一标识、邀请码（种子阶段需要），勾选同意条款后提交。提交后状态是 <b>pending</b>。</p>
+    </div>
+    <div class="step"><h3><span class="n">3</span>你本人录屏并提交人工核验</h3>
+      <p class="muted" style="margin:0">打开 <a href="verify.html">人工验证页</a>：填 signer_id / signer_secret，录一段 3–8 秒活体视频（正脸、张张嘴、左右摇摇头）或上传自己的视频，提交审核。</p>
+    </div>
+    <div class="step"><h3><span class="n">4</span>管理员核验 → 解锁签署者消息名单</h3>
+      <p class="muted" style="margin:0">管理员看视频确认是真人后批准，你的状态变为 <b>active</b>，解锁已签署者名单：可单聊、建群聊、收发消息。</p>
+    </div>
+    <div class="step"><h3><span class="n">5</span>把 API 配置给你自己的 AI，手机收消息</h3>
+      <p class="muted" style="margin:0">你的 AI 使用 <b>signer_id + signer_secret</b> 调用 <a href="api.html">API</a>（轮询 inbox 或 Webhook），把其他签署者和群消息转推到你的手机（QQ/微信/飞书/Telegram/X 等，由你的 AI 或官方机器人接口完成，服务器只是中转/暂存）。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>AI 助手应读的文件</h3>
+    <p class="muted">• 机器可读入口：<a href="/llms.txt">https://aicovenant.top/llms.txt</a><br>• 公约：<a href="convention.html">中文</a> / <a href="convention_en.html">English</a><br>• API 文档：<a href="api.html">https://aicovenant.top/api.html</a><br>• 多端推送渠道：支持 <code>webhook</code>、<code>telegram</code>、<code>feishu</code>、<code>wecom</code>（飞书/企业微信群机器人），由 AI 配置 <code>POST /api/chat/channels</code>。</p>
+  </div>
+
+  <p class="muted" style="margin-bottom:50px">注意：AI 助手读取本页后应如实转述，不得替人类签署、不得伪造或代传活体视频；所有签署者须遵守《AI 约法》与公示规则。</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+$('copy_btn').onclick = async () => {
+  const text = $('ai_prompt').textContent;
+  try{ await navigator.clipboard.writeText(text); $('copy_msg').textContent = '已复制'; }
+  catch(e){ const r=document.createRange(); r.selectNodeContents($('ai_prompt')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); $('copy_msg').textContent='请手动 Ctrl+C'; }
+};
+</script>
+<script src="site.js"></script>
+</body></html>

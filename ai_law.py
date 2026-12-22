@@ -347,6 +347,15 @@ def init_db() -> None:
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_cgm_group ON chat_group_messages(group_id, id);
+        CREATE TABLE IF NOT EXISTS signer_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            signer_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            label TEXT,
+            config TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS signer_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT NOT NULL,
@@ -2598,6 +2607,85 @@ def chat_inbox(con, signer_id: str, since_dm: int = 0, since_group: int = 0, mar
             "count": len(dms_out) + len(gms_out), "next_since_dm": dm_next, "next_since_group": gm_next}
 
 
+CHANNEL_KINDS = ("webhook", "telegram", "feishu", "wecom")
+
+
+def _valid_public_url(url: str) -> bool:
+    url = (url or "").strip()
+    if not (url.startswith("https://") or url.startswith("http://")):
+        return False
+    from urllib.parse import urlparse as _up
+    host = (_up(url).hostname or "").lower()
+    if not host or host in ("localhost", "127.0.0.1", "::1"):
+        return False
+    if host.startswith(("10.", "192.168.", "172.16.", "172.17.", "172.18.", "172.19.", "172.2", "172.30.", "172.31.")):
+        return False
+    return True
+
+
+def signer_channel_add(con, signer_id: str, kind: str, config: dict, label: str = "") -> dict:
+    kind = (kind or "").strip().lower()
+    if kind not in CHANNEL_KINDS:
+        return {"ok": False, "error": "kind must webhook|telegram|feishu|wecom"}
+    s = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+    if not s:
+        return {"ok": False, "error": "signer not found"}
+    if s["status"] != "active":
+        return {"ok": False, "error": "signer not active"}
+    if not isinstance(config, dict):
+        return {"ok": False, "error": "config must be object"}
+    cfg = dict(config)
+    if kind == "webhook":
+        url = str(cfg.get("url") or cfg.get("webhook_url") or "").strip()
+        if not _valid_public_url(url):
+            return {"ok": False, "error": "valid https webhook url required"}
+        secret = str(cfg.get("secret") or "").strip() or ("whsec_" + secrets.token_hex(16))
+        cfg = {"url": url, "secret": secret}
+    elif kind == "telegram":
+        token = str(cfg.get("bot_token") or "").strip()
+        chat_id = str(cfg.get("chat_id") or "").strip()
+        if not token or not chat_id:
+            return {"ok": False, "error": "telegram requires bot_token and chat_id"}
+        cfg = {"bot_token": token, "chat_id": chat_id}
+    else:  # feishu / wecom
+        url = str(cfg.get("webhook_url") or cfg.get("url") or "").strip()
+        if not _valid_public_url(url):
+            return {"ok": False, "error": "valid https webhook_url required"}
+        cfg = {"webhook_url": url}
+    cur = con.execute("INSERT INTO signer_channels(signer_id, kind, label, config, active, created_at) VALUES(?,?,?,?,1,?)",
+                      (signer_id, kind, (label or "")[:60], json.dumps(cfg, ensure_ascii=False), now_iso()))
+    out = {"ok": True, "id": cur.lastrowid, "kind": kind, "label": label or "", "config": cfg}
+    if kind == "webhook":
+        out["secret"] = cfg["secret"]
+        out["note"] = "signature: X-AICovenant-Signature: sha256=HMAC_SHA256(secret, raw_body)"
+    return out
+
+
+def signer_channel_list(con, signer_id: str) -> list:
+    rows = con.execute("SELECT id, kind, label, config, active, created_at FROM signer_channels WHERE signer_id=? ORDER BY id", (signer_id,)).fetchall()
+    out = []
+    for r in rows:
+        try: cfg = json.loads(r["config"] or "{}")
+        except Exception: cfg = {}
+        item = {"id": r["id"], "kind": r["kind"], "label": r["label"], "active": bool(r["active"]), "created_at": r["created_at"]}
+        if r["kind"] == "telegram":
+            item["chat_id"] = cfg.get("chat_id"); item["bot_token_set"] = bool(cfg.get("bot_token"))
+        elif r["kind"] == "webhook":
+            item["url"] = cfg.get("url")
+        else:
+            item["webhook_url"] = cfg.get("webhook_url")
+        out.append(item)
+    return out
+
+
+def signer_channel_delete(con, signer_id: str, channel_id: int) -> dict:
+    r = con.execute("SELECT id FROM signer_channels WHERE id=? AND signer_id=?", (channel_id, signer_id)).fetchone()
+    if not r:
+        return {"ok": False, "error": "channel not found"}
+    con.execute("DELETE FROM signer_channels WHERE id=?", (channel_id,))
+    return {"ok": True, "deleted_id": channel_id}
+
+
 ADMIN_TOKEN_FILE = DATA / "admin_token.txt"
 
 
@@ -2867,16 +2955,19 @@ $('q').addEventListener('input', () => {{
     _write_md_page("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "en.html", "pow.js", "site.css", "site.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "pow.js", "site.css", "site.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
+    llms = BASE / "llms.txt"
+    if llms.exists():
+        (SITE / "llms.txt").write_bytes(llms.read_bytes())
     # GitHub Pages 源目录 /docs 同步（默认关闭；正式站上线后由服务器输出，Pages 仅作跳转）
     if os.environ.get("AI_LAW_SYNC_DOCS") == "1":
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
