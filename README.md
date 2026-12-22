@@ -1,5 +1,6 @@
 # AI 约法 · The AI Covenant
 
+> **正式站点：https://aicovenant.top/**（试运行；GitHub Pages 已跳转至正式站）
 > **给每个 AI 一个身份证。**  
 > AI 撒谎、偷偷改数据、后台暗降智 → 上「服刑名单」；所有签署者拒绝使用，直到刑满释放。
 

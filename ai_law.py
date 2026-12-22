@@ -26,7 +26,7 @@ import sys
 from datetime import date as _date, datetime, timedelta
 from pathlib import Path
 
-BASE = Path(r"D:\workflow\ai-law")
+BASE = Path(os.environ.get("AI_LAW_BASE") or Path(__file__).resolve().parent)
 DATA = BASE / "data"
 LEDGER_DIR = DATA / "ledger"
 SITE = BASE / "site"
@@ -2016,18 +2016,43 @@ $('q').addEventListener('input', () => {{
             f'<pre>{html_lib.escape(md_text)}</pre></div></body></html>'
         )
         (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
+    # 法务/规则页（由仓库 Markdown 生成）
+    legal_pages = [
+        ("隐私政策_v0.1.md", "privacy.html", "AI 约法 · 隐私政策"),
+        ("服务条款与免责声明_v0.1.md", "terms.html", "AI 约法 · 服务条款与免责声明"),
+        ("违规公示与申诉规则_v0.1.md", "publication-rules.html", "AI 约法 · 违规公示与申诉规则"),
+    ]
+    for md_name, out_name, title in legal_pages:
+        lp = BASE / md_name
+        if lp.exists():
+            text = lp.read_text(encoding="utf-8")
+            page = (
+                '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                f'<title>{html_lib.escape(title)}</title>'
+                '<style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}'
+                '.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} '
+                'pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap">'
+                '<p><a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · '
+                '<a href="privacy.html">隐私政策</a> · <a href="terms.html">服务条款</a> · '
+                '<a href="publication-rules.html">公示与申诉规则</a></p>'
+                f'<pre>{html_lib.escape(text)}</pre></div></body></html>'
+            )
+            (SITE / out_name).write_text(page, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
     for tpl_name in ("vote.html", "cases.html", "admin.html"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
-    # GitHub Pages 源目录 /docs：同步静态页副本（screenshots 已在 docs/screenshots）
-    docs_dir = BASE / "docs"
-    docs_dir.mkdir(parents=True, exist_ok=True)
-    for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html", "data.json"):
-        src = SITE / fn
-        if src.exists():
-            (docs_dir / fn).write_bytes(src.read_bytes())
+    # GitHub Pages 源目录 /docs 同步（默认关闭；正式站上线后由服务器输出，Pages 仅作跳转）
+    if os.environ.get("AI_LAW_SYNC_DOCS") == "1":
+        docs_dir = BASE / "docs"
+        docs_dir.mkdir(parents=True, exist_ok=True)
+        for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
+                   "privacy.html", "terms.html", "publication-rules.html", "data.json"):
+            src = SITE / fn
+            if src.exists():
+                (docs_dir / fn).write_bytes(src.read_bytes())
     print(f"exported: {SITE_HTML} + {registry_path} + docs/  (signers={data['summary']['signers_total']}, ledgers={data['summary']['ledger_days']})")
 
 

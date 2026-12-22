@@ -75,7 +75,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
 
 <div class="wrap">
   <div class="hero">
-    <div class="eyebrow">AI 约法 · The AI Covenant · Phase 0 公开登记处</div>
+    <div class="eyebrow">AI 约法 · The AI Covenant · 公开登记处（试运行）</div>
     <h1>签一份 AI 公约，<br>给 AI 一个身份证。</h1>
     <p class="lead">AI 可以帮我们做事，但不能撒谎、不能偷偷改我们的数据、不能后台暗降我们的智能。<br>
     签署者：<b>所有实名验证的签署者，一人一票</b>；对「服刑中」的 AI 模型/应用，签署者拒绝使用，直到整改释放。</p>
@@ -92,7 +92,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
       <div class="stat"><div class="k">发起人已归属 PCU</div><div class="v" id="st-founder-vested">-</div></div>
       <div class="stat"><div class="k">日账本天数</div><div class="v" id="st-days">-</div></div>
     </div>
-    <div class="notice">PCP（公约贡献分）只是参与/声誉记录分：<b>不是货币/代币/证券，无价格、不可交易、不增加投票权</b>。本页 Phase 0 为演示，实名/活体尚未接入；请勿填写真实身份证号或银行卡号。</div>
+    <div class="notice">PCP（公约贡献分）只是参与/声誉记录分：<b>不是货币/代币/证券，无价格、不可交易、不增加投票权</b>。当前为正式试运行：签署由人工核验，持牌 eKYC/活体接入中；请勿在公开页面填写真实证件号、银行卡号、邮箱或手机号。</div>
   </div>
 
   <section id="why">
@@ -159,19 +159,19 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
   <section id="sign">
     <h2>签署公约</h2>
     <div class="form-card">
-      <p class="muted" style="margin-top:0">填写后提交即加入 Phase 0 公开签署名单。你的「实名标识」只用于本地加盐哈希生成 signer_id，<b>不会保存原文</b>；正式版会接入持牌 eKYC/活体，本条仅为演示。</p>
+      <p class="muted" style="margin-top:0">填写后提交即加入公开签署名单（试运行）。你的「唯一标识」只用于加盐哈希生成 signer_id，<b>不会保存原文</b>；请勿填写证件号/邮箱/手机号。接入持牌 eKYC/活体后验证等级会升级为 ekyc。</p>
       <form id="sign-form" autocomplete="off">
         <label for="display_name">显示名 / 昵称（公开）</label>
         <input type="text" id="display_name" name="display_name" maxlength="40" placeholder="例如：小王 / 开源维护者" required>
-        <label for="real_id">实名标识（演示用；请勿填真实证件号/手机号）</label>
-        <input type="text" id="real_id" name="real_id" maxlength="80" placeholder="例如：demo-你的昵称-001（仅用于哈希去重）" required>
+        <label for="real_id">唯一标识（公开昵称 / GitHub 用户名等；勿填证件号、邮箱、手机号）</label>
+        <input type="text" id="real_id" name="real_id" maxlength="80" placeholder="例如：github:alice（仅用于哈希去重）" required>
         <label class="checkline"><input type="checkbox" id="agree" required>
-          <span>我已阅读并同意《AI 约法》v0.1；明白 Phase 0 是演示阶段，PCP 不是货币/代币、无价格、不可交易、不增加投票权；我不以付费/空投/投资回报为目的签署。</span>
+          <span>我已阅读并同意《AI 约法》v0.1 与《服务条款与免责声明》《隐私政策》；明白 PCP/PCU 不是货币/代币、无价格、不可交易、不增加投票权；我不以付费/空投/投资回报为目的签署。</span>
         </label>
         <div style="margin-top:16px"><button class="btn primary" type="submit" id="submit-btn">签署并生成 AI 签署者 ID</button></div>
         <div class="msg" id="sign-msg"></div>
       </form>
-      <div class="notice" id="file-warn" style="display:none">当前是本地文件直接打开（file://）。签署需要本地服务：请在 D:\workflow\ai-law 运行 <span class="mono">python -X utf8 portal.py</span>，然后访问 <span class="mono">http://127.0.0.1:8765/</span>。</div>
+      <div class="notice" id="file-warn" style="display:none">当前是本地文件直接打开（file://）。请通过正式站点 <span class="mono">https://aicovenant.top/</span> 签署；或本地开发时运行 <span class="mono">python -X utf8 portal.py</span> 后访问 <span class="mono">http://127.0.0.1:8765/</span>。</div>
     </div>
   </section>
 
@@ -188,8 +188,8 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
 </div>
 
 <footer><div class="wrap">
-  AI 约法 v0.1 · Phase 0 本地演示 · 不是国家机关立法；不发行任何可交易代币/虚拟货币；不提供投资/财务建议。<br>
-  数据与代码：本机 D:\workflow\ai-law · 声明文件见 README.md。
+  AI 约法 v0.1 · 正式站点 aicovenant.top（试运行）· 不是国家机关立法；不发行任何可交易代币/虚拟货币；不提供投资/财务建议。<br>
+  <a href="privacy.html">隐私政策</a> · <a href="terms.html">服务条款与免责声明</a> · <a href="publication-rules.html">违规公示与申诉规则</a> · <a href="convention.html">公约全文</a> · 代码与文档：<a href="https://github.com/skyhorse6688-alt/AI-covenant">GitHub</a>
 </div></footer>
 
 <script id="data" type="application/json">__DATA_JSON__</script>
