@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22 14:01:44",
+ "generated_at": "2026-12-22 14:09:09",
  "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
  "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
  "summary": {
@@ -211,14 +211,18 @@
    "sanction_start": null,
    "sanction_end": null,
    "release_date": null,
-   "panel": "S-19e5c6570521,S-d6539f52465c,S-4394862c168c",
+   "panel": "S-19e5c6570521,S-4394862c168c,S-948dbce5d6d9",
    "ruling_note": null,
+   "evidence_grade": "B",
    "created_at": "2026-12-22 13:53:23",
-   "updated_at": "2026-12-22 14:01:31",
+   "updated_at": "2026-12-22 14:08:46",
    "jury": [
     "S-19e5c6570521",
-    "S-d6539f52465c",
-    "S-4394862c168c"
+    "S-4394862c168c",
+    "S-948dbce5d6d9"
+   ],
+   "jury_recused": [
+    "S-d6539f52465c"
    ]
   },
   {
@@ -233,9 +237,11 @@
    "release_date": null,
    "panel": "陪审甲,陪审乙,陪审丙",
    "ruling_note": "证据成立，判 L3 90 天（demo）",
+   "evidence_grade": null,
    "created_at": "2026-12-22 13:53:13",
    "updated_at": "2026-12-22 13:53:13",
-   "jury": []
+   "jury": [],
+   "jury_recused": []
   }
  ],
  "proposals": [

@@ -244,6 +244,13 @@ def init_db() -> None:
     for col, ddl in (("verify_level", "TEXT NOT NULL DEFAULT 'demo'"), ("verify_ref", "TEXT"), ("verify_note", "TEXT")):
         if col not in cols:
             con.execute(f"ALTER TABLE signers ADD COLUMN {col} {ddl}")
+    ccols = [r[1] for r in con.execute("PRAGMA table_info(cases)").fetchall()]
+    if "evidence_grade" not in ccols:
+        con.execute("ALTER TABLE cases ADD COLUMN evidence_grade TEXT")
+    jcols = [r[1] for r in con.execute("PRAGMA table_info(jury_assignments)").fetchall()]
+    for col, ddl in (("recused", "INTEGER NOT NULL DEFAULT 0"), ("conflict_note", "TEXT"), ("declared_at", "TEXT")):
+        if col not in jcols:
+            con.execute(f"ALTER TABLE jury_assignments ADD COLUMN {col} {ddl}")
     con.commit()
     con.close()
 
@@ -942,12 +949,12 @@ def cmd_case_open(args) -> None:
 def cmd_case_list(args) -> None:
     init_db()
     con = connect()
-    rows = con.execute("SELECT id,title,respondent,rule,status,sanction_level,sanction_start,sanction_end,release_date FROM cases ORDER BY id DESC").fetchall()
+    rows = con.execute("SELECT id,title,respondent,rule,status,sanction_level,sanction_start,sanction_end,release_date,evidence_grade FROM cases ORDER BY id DESC").fetchall()
     con.close()
     today = _date.today().isoformat()
     for r in rows:
         serving = r["status"] == "serving" and (not r["sanction_end"] or r["sanction_end"] >= today)
-        print(f"#{r['id']} [{r['status']}{'·服刑中' if serving else ''}] {r['title']} | {r['respondent']} | rule={r['rule']} | level={r['sanction_level'] or '-'} | end={r['sanction_end'] or '-'}")
+        print(f"#{r['id']} [{r['status']}{'·服刑中' if serving else ''}] {r['title']} | {r['respondent']} | rule={r['rule']} | grade={r['evidence_grade'] or '-'} | level={r['sanction_level'] or '-'} | end={r['sanction_end'] or '-'}")
 
 
 def cmd_case_show(args) -> None:
@@ -957,8 +964,11 @@ def cmd_case_show(args) -> None:
     if not r:
         print("ERROR: case not found"); sys.exit(2)
     ev = [dict(x) for x in con.execute("SELECT at,actor,action,note FROM case_events WHERE case_id=? ORDER BY id", (args.case_id,)).fetchall()]
+    jury = [dict(x) for x in con.execute(
+        "SELECT signer_id, selected_at, recused, conflict_note, declared_at FROM jury_assignments WHERE case_id=? ORDER BY id",
+        (args.case_id,)).fetchall()]
     con.close()
-    out = dict(r); out["events"] = ev
+    out = dict(r); out["events"] = ev; out["jury_assignments"] = jury
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
 
@@ -1061,12 +1071,107 @@ def cmd_jury_list(args) -> None:
     init_db()
     con = connect()
     rows = con.execute(
-        "SELECT j.case_id, j.signer_id, j.selected_at, s.display_name, s.status, s.verify_level "
+        "SELECT j.case_id, j.signer_id, j.selected_at, j.recused, j.conflict_note, j.declared_at, s.display_name, s.status, s.verify_level "
         "FROM jury_assignments j LEFT JOIN signers s ON s.signer_id=j.signer_id WHERE j.case_id=? ORDER BY j.id",
         (args.case_id,)).fetchall()
     con.close()
     for r in rows:
-        print(f"case#{r['case_id']} jury={r['signer_id']} {r['display_name'] or ''} status={r['status'] or '?'} verify={r['verify_level'] or '?'} selected={r['selected_at']}")
+        flag = ' [RECUSED]' if r['recused'] else ''
+        print(f"case#{r['case_id']} jury={r['signer_id']} {r['display_name'] or ''} status={r['status'] or '?'} verify={r['verify_level'] or '?'} selected={r['selected_at']}{flag} {r['conflict_note'] or ''}")
+
+
+def cmd_jury_declare(args) -> None:
+    init_db()
+    con = connect()
+    row = con.execute("SELECT * FROM jury_assignments WHERE case_id=? AND signer_id=?", (args.case_id, args.signer_id)).fetchone()
+    if not row:
+        print("ERROR: jury assignment not found"); sys.exit(2)
+    recused = 1 if args.status == "recused" else 0
+    now = now_iso()
+    con.execute("UPDATE jury_assignments SET recused=?, conflict_note=?, declared_at=? WHERE case_id=? AND signer_id=?",
+                (recused, args.note or "", now, args.case_id, args.signer_id))
+    # 更新 cases.panel 为未回避成员
+    active = [r["signer_id"] for r in con.execute(
+        "SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=0 ORDER BY id", (args.case_id,)).fetchall()]
+    con.execute("UPDATE cases SET panel=?, updated_at=? WHERE id=?", (",".join(active), now, args.case_id))
+    _case_event(con, args.case_id, args.signer_id, "jury_" + args.status, args.note or "")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "signer_id": args.signer_id,
+                      "status": args.status, "panel_now": active}, ensure_ascii=False))
+
+
+def cmd_jury_replace(args) -> None:
+    init_db()
+    con = connect()
+    case = con.execute("SELECT id, status, reporter FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not case:
+        print("ERROR: case not found"); sys.exit(2)
+    old = con.execute("SELECT * FROM jury_assignments WHERE case_id=? AND signer_id=?", (args.case_id, args.signer_id)).fetchone()
+    if not old:
+        print("ERROR: jury assignment not found"); sys.exit(2)
+    if not old["recused"]:
+        print("ERROR: signer is not recused; declare --status recused first"); sys.exit(2)
+    current = {r["signer_id"] for r in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=?", (args.case_id,)).fetchall()}
+    cutoff = (_date.today() - timedelta(days=args.min_days)).isoformat()
+    pool = [r["signer_id"] for r in con.execute(
+        "SELECT signer_id FROM signers WHERE status='active' AND signed_convention_at IS NOT NULL AND signed_convention_at <= ? ORDER BY signer_id",
+        (cutoff,)).fetchall() if r["signer_id"] not in current and r["signer_id"] != (case["reporter"] or "")]
+    if not pool:
+        print("ERROR: no eligible replacement signer"); con.close(); sys.exit(2)
+    rng = random.Random(args.seed) if args.seed is not None else random.SystemRandom()
+    new_sid = rng.choice(pool)
+    now = now_iso()
+    con.execute("INSERT INTO jury_assignments(case_id, signer_id, selected_at) VALUES(?,?,?)", (args.case_id, new_sid, now))
+    active = [r["signer_id"] for r in con.execute(
+        "SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=0 ORDER BY id", (args.case_id,)).fetchall()]
+    con.execute("UPDATE cases SET panel=?, updated_at=? WHERE id=?", (",".join(active), now, args.case_id))
+    _case_event(con, args.case_id, "jury-draw", "jury_replaced", f"out={args.signer_id} in={new_sid} (min_days={args.min_days})")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "replaced": args.signer_id,
+                      "replacement": new_sid, "panel_now": active}, ensure_ascii=False))
+
+
+def cmd_evidence_grade(args) -> None:
+    accts = args.accounts
+    reps = args.repeats
+    meta = bool(args.metadata)
+    blind = bool(args.blind_review)
+    public = bool(args.public_claim)
+    missing = []
+    if accts < 2:
+        missing.append("多账号/多套餐/多地区对照 (>=2)")
+    if not meta:
+        missing.append("API 元数据 model/usage/system_fingerprint")
+    if reps < 3:
+        missing.append("相同提示词重复 >=3 次")
+    if not (blind or public):
+        missing.append("盲评/第三方复核 或 运营方公开承诺截图")
+    if accts >= 2 and meta and reps >= 3 and (blind or public):
+        grade = "A"
+        rec = "可直接支持 L4/L5 裁决（仍需审查员复核）"
+    elif accts >= 1 and reps >= 2 and (blind or public or meta):
+        grade = "B"
+        rec = "可立案；默认支持 L3；补齐 A 级证据后可升 L4"
+    else:
+        grade = "C"
+        rec = "证据不足，退回补正/仅作线索记录"
+    out = {"ok": True, "grade": grade, "recommended": rec, "missing_for_A": missing,
+           "inputs": {"accounts": accts, "repeats": reps, "metadata": meta, "blind_review": blind, "public_claim": public}}
+    if args.upsell:
+        out["aggravating"] = "疑似诱导升级（从重情节）"
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+def cmd_case_evidence(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT id FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not r:
+        print("ERROR: case not found"); sys.exit(2)
+    con.execute("UPDATE cases SET evidence_grade=?, updated_at=? WHERE id=?", (args.grade, now_iso(), args.case_id))
+    _case_event(con, args.case_id, args.reviewer or "panel", "evidence_grade", f"{args.grade}: {args.note or ''}")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "evidence_grade": args.grade}, ensure_ascii=False))
 
 
 def cmd_anchor_ledger(args) -> None:
@@ -1107,9 +1212,10 @@ def build_site_data() -> dict:
                       "released": rel, "remaining": round(budget - rel, 4)})
     pcu_accounts = [dict(r) for r in con.execute("SELECT account, kind, units, note FROM pcu_accounts ORDER BY units DESC").fetchall()]
     pcu_ledger = [dict(r) for r in con.execute("SELECT date, epoch, pool, account, units, reason, note FROM pcu_ledger ORDER BY id DESC LIMIT 80").fetchall()]
-    cases = [dict(r) for r in con.execute("SELECT id,title,respondent,rule,status,sanction_level,sanction_start,sanction_end,release_date,panel,ruling_note,created_at,updated_at FROM cases ORDER BY id DESC").fetchall()]
+    cases = [dict(r) for r in con.execute("SELECT id,title,respondent,rule,status,sanction_level,sanction_start,sanction_end,release_date,panel,ruling_note,evidence_grade,created_at,updated_at FROM cases ORDER BY id DESC").fetchall()]
     for c in cases:
-        c["jury"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? ORDER BY id", (c["id"],)).fetchall()]
+        c["jury"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=0 ORDER BY id", (c["id"],)).fetchall()]
+        c["jury_recused"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=1 ORDER BY id", (c["id"],)).fetchall()]
     proposals = []
     for pre in con.execute("SELECT id,title,tier,text,snapshot_date,voting_start,voting_end,status FROM proposals ORDER BY id DESC").fetchall():
         item = dict(pre)
@@ -1447,6 +1553,36 @@ def main():
     p.add_argument("--method", default="local")
     p.add_argument("--ref", default="")
     p.set_defaults(func=cmd_anchor_ledger)
+
+    p = sub.add_parser("jury-declare")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--signer-id", required=True)
+    p.add_argument("--status", required=True, choices=["clear", "recused"])
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_jury_declare)
+
+    p = sub.add_parser("jury-replace")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--signer-id", required=True)
+    p.add_argument("--min-days", type=int, default=14)
+    p.add_argument("--seed", type=int, default=None)
+    p.set_defaults(func=cmd_jury_replace)
+
+    p = sub.add_parser("evidence-grade")
+    p.add_argument("--accounts", type=int, default=1)
+    p.add_argument("--repeats", type=int, default=1)
+    p.add_argument("--metadata", action="store_true")
+    p.add_argument("--blind-review", action="store_true")
+    p.add_argument("--public-claim", action="store_true")
+    p.add_argument("--upsell", action="store_true")
+    p.set_defaults(func=cmd_evidence_grade)
+
+    p = sub.add_parser("case-evidence")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--grade", required=True, choices=["A", "B", "C"])
+    p.add_argument("--reviewer", default="")
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_case_evidence)
 
     args = ap.parse_args()
     if args.cmd == "init-db":

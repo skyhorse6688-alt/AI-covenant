@@ -95,9 +95,10 @@ class Handler(SimpleHTTPRequestHandler):
                 ai_law.init_db()
                 con = ai_law.connect()
                 rows = [dict(r) for r in con.execute(
-                    "SELECT id,title,respondent,rule,description,evidence,reporter,status,sanction_level,sanction_start,sanction_end,release_date,panel,ruling_note,created_at,updated_at FROM cases ORDER BY id DESC").fetchall()]
+                    "SELECT id,title,respondent,rule,description,evidence,reporter,status,sanction_level,sanction_start,sanction_end,release_date,panel,ruling_note,evidence_grade,created_at,updated_at FROM cases ORDER BY id DESC").fetchall()]
                 for c in rows:
-                    c["jury"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? ORDER BY id", (c["id"],)).fetchall()]
+                    c["jury"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=0 ORDER BY id", (c["id"],)).fetchall()]
+                    c["jury_recused"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=1 ORDER BY id", (c["id"],)).fetchall()]
                 con.close()
                 return self._json(200, {"ok": True, "cases": rows, "today": _date.today().isoformat()})
             except Exception as e:
