@@ -758,7 +758,14 @@ $('q').addEventListener('input', () => {{
             f'<pre>{html_lib.escape(md_text)}</pre></div></body></html>'
         )
         (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
-    print(f"exported: {SITE_HTML} + {registry_path}  (signers={data['summary']['signers_total']}, ledgers={data['summary']['ledger_days']})")
+    # GitHub Pages 源目录 /docs：同步静态页副本（screenshots 已在 docs/screenshots）
+    docs_dir = BASE / "docs"
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    for fn in ("index.html", "registry.html", "convention.html", "data.json"):
+        src = SITE / fn
+        if src.exists():
+            (docs_dir / fn).write_bytes(src.read_bytes())
+    print(f"exported: {SITE_HTML} + {registry_path} + docs/  (signers={data['summary']['signers_total']}, ledgers={data['summary']['ledger_days']})")
 
 
 def main():
