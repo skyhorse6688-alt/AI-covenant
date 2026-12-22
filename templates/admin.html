@@ -40,6 +40,7 @@ label{display:block;font-size:12px;color:#c8d6e4;margin:8px 0 4px}
 .risk-high{color:var(--bad)}.risk-medium{color:var(--warn)}.risk-low{color:var(--ac)}
 pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;max-height:300px;overflow:auto}
 </style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 <nav><div class="wrap">
@@ -238,4 +239,5 @@ $('load_audit').onclick = loadAudit;
 if(location.protocol === 'file:'){ $('ver_box').textContent='请通过 https://aicovenant.top/admin.html 打开'; }
 else if(getToken()){ loadAll(); }
 </script>
+<script src="site.js"></script>
 </body></html>

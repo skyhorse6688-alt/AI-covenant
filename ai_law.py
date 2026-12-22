@@ -2487,6 +2487,7 @@ def cmd_export(args) -> None:
     html = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 约法 · The AI Covenant · 公开登记处</title>
+<link rel="stylesheet" href="site.css">
 <style>
 :root{{--bg:#0f1720;--card:#17212c;--line:#2a3947;--txt:#e6edf3;--muted:#93a4b5;--ac:#5eead4;}}
 *{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}}
@@ -2547,7 +2548,7 @@ $('q').addEventListener('input', () => {{
     box.append(div);
   }}
 }});
-</script></body></html>"""
+</script><script src="site.js"></script></body></html>"""
     registry_path = SITE / "registry.html"
     registry_path.write_text(html, encoding="utf-8")
     # landing page (templates/landing.html)
@@ -2568,8 +2569,9 @@ $('q').addEventListener('input', () => {{
             '<style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}'
             '.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} '
             'pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap">'
-            '<p><a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a></p>'
-            f'<pre>{html_lib.escape(md_text)}</pre></div></body></html>'
+            '<link rel="stylesheet" href="site.css">'
+            '<p><a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · <a href="en.html">EN overview</a></p>'
+            f'<pre>{html_lib.escape(md_text)}</pre></div><script src="site.js"></script></body></html>'
         )
         (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
     # 法务/规则页（由仓库 Markdown 生成）
@@ -2590,14 +2592,15 @@ $('q').addEventListener('input', () => {{
                 '<style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}'
                 '.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} '
                 'pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap">'
+                '<link rel="stylesheet" href="site.css">'
                 '<p><a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · '
                 '<a href="privacy.html">隐私政策</a> · <a href="terms.html">服务条款</a> · '
-                '<a href="publication-rules.html">公示与申诉规则</a></p>'
-                f'<pre>{html_lib.escape(text)}</pre></div></body></html>'
+                '<a href="publication-rules.html">公示与申诉规则</a> · <a href="en.html">EN overview</a></p>'
+                f'<pre>{html_lib.escape(text)}</pre></div><script src="site.js"></script></body></html>'
             )
             (SITE / out_name).write_text(page, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "en.html", "pow.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "en.html", "pow.js", "site.css", "site.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2606,7 +2609,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
