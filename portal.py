@@ -23,7 +23,9 @@ import hmac
 import json
 import os
 import secrets
+import shutil
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -56,6 +58,24 @@ def rate_allow(ip_hash: str, bucket: str, limit: int, window_sec: int) -> tuple[
             return False, retry
         dq.append(now)
         return True, 0
+
+
+def transcode_verify_video(src: Path, dst: Path) -> bool:
+    """把上传的活体视频（可能是 HEVC/其他编码）转成浏览器通用的 H.264/AAC MP4。"""
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        return False
+    try:
+        r = subprocess.run(
+            [ff, "-y", "-v", "error", "-i", str(src),
+             "-map", "0:v:0", "-map", "0:a:0?",
+             "-vf", r"scale=min(480\,iw):-2",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", str(dst)],
+            capture_output=True, timeout=90)
+        return r.returncode == 0 and dst.exists() and dst.stat().st_size > 0
+    except Exception:
+        return False
 
 
 POW_DIFFICULTY = {"sign": 4, "case": 4, "vote": 4}
@@ -842,11 +862,24 @@ class Handler(SimpleHTTPRequestHandler):
                 rid = cur.lastrowid
                 updir = ai_law.DATA / "verify_uploads"
                 updir.mkdir(parents=True, exist_ok=True)
-                fname = f"{rid}_{secrets.token_hex(4)}.{ext}"
-                (updir / fname).write_bytes(video)
-                relp = f"verify_uploads/{fname}"
+                tokname = secrets.token_hex(4)
+                fname = f"{rid}_{tokname}.{ext}"
+                src = updir / fname
+                src.write_bytes(video)
+                saved = src
+                saved_mime = mime if mime.startswith("video/") else {"webm": "video/webm", "mov": "video/quicktime", "mp4": "video/mp4"}[ext]
+                if shutil.which("ffmpeg"):
+                    dst = updir / f"{rid}_{tokname}_h264.mp4"
+                    if transcode_verify_video(src, dst):
+                        try:
+                            src.unlink()
+                        except Exception:
+                            pass
+                        saved = dst
+                        saved_mime = "video/mp4"
+                relp = f"verify_uploads/{saved.name}"
                 con.execute("UPDATE verification_requests SET media_path=?, media_mime=? WHERE id=?",
-                            (relp, mime if mime.startswith("video/") else {"webm": "video/webm", "mov": "video/quicktime", "mp4": "video/mp4"}[ext], rid))
+                            (relp, saved_mime, rid))
                 con.commit(); con.close()
                 ai_law.log(f"portal verify-request: #{rid} signer={signer_id} media={relp} bytes={len(video)}")
                 return self._json(200, {"ok": True, "request_id": rid, "status": "pending",
