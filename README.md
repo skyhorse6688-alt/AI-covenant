@@ -58,7 +58,7 @@ python -X utf8 ai_law.py export
 
 ### 浏览器扩展：AI Law Check
 
-`extension/` 是 Chrome/Edge MV3 扩展：查看登记处、查询签署者状态/PCP/PCU、日账本哈希。  
+`extension/` 是 Chrome/Edge MV3 扩展（v0.2）：查看登记处、查询签署者状态/PCP/PCU、日账本哈希；显示服刑中/案件数与最近案件；查询签署者或案件（被举报方/标题/规则）；**当前标签页域名命中服刑名单被举报方时弹出红色警示**；提供「举报违规」入口（`cases.html#report`）。  
 安装：`chrome://extensions/` → 开发者模式 → 加载已解压的扩展程序 → 选择 `extension/` 文件夹（详见 `extension/README.md`）。
 
 ### 贡献份额 / 治理命令
@@ -95,8 +95,20 @@ python -X utf8 ai_law.py verify-review --request-id 1 --approve --reviewer <审�
 python -X utf8 ai_law.py sybil-audit
 ```
 
-- `verify_level`: demo / manual / ekyc（显示在登记处与扩展查询中）；真人 eKYC 供应商接口待接。
+- `verify_level`: demo / manual / ekyc（显示在登记处与扩展查询中）；人工复核流程 `verify-request / verify-review` 可直接用。
 - 门户注册会记 `signup_events`（盐哈希 IP + UA），同 IP 10 分钟 >10 次新签会被拒（429）；`sybil-audit` 报告同 IP/同名/同分钟批量异常（人工复核，不自动处罚）。
+
+#### eKYC / 活体 adapter（占位，可接持牌供应商）
+
+```powershell
+python -X utf8 ai_law.py ekyc-start --signer-id <id> --provider demo|sumsub|onfido|veriff|aliyun|tencent
+python -X utf8 ai_law.py ekyc-list
+python -X utf8 ai_law.py ekyc-complete --session-id 1 --result approved --external-ref "<供应商流水号>" --note "..."
+```
+
+- 供应商配置来自环境变量（不写库、不回显密钥）：`AI_LAW_EKYC_PROVIDER` / `AI_LAW_EKYC_API_BASE` / `AI_LAW_EKYC_API_KEY` / `AI_LAW_EKYC_WEBHOOK_SECRET`。
+- 未配置供应商时 `ekyc-start` 建 `demo_manual` 会话（提示先按人工复核走）；配置齐全时建 `awaiting_callback` 会话，等接入方调用供应商 SDK/回调后 `ekyc-complete --result approved`，通过后签署者 `verify_level=ekyc`。
+- 真实 SDK 调用、活体检测、webhook 验签（HMAC）由接入持牌供应商时实现——本仓库不伪造供应商结果。
 
 ### 举报 / 裁决 / 服刑名单（Phase 1）
 
@@ -121,7 +133,7 @@ python -X utf8 ai_law.py case-release --case-id 1 --actor "panel" --note "..."
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签（jury-draw/list/declare/replace）；证据分级工具与案件分级（evidence-grade / case-evidence）；日账本锚定记录（anchor-ledger + anchors.jsonl）；扩展加投票/服刑名单入口。待做：持牌 eKYC/活体接入、OpenTimestamps 真实外部锚定（日历网络待通）、对外内容与种子签署。
+- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；日账本锚定记录；**AI Law Check 扩展 v0.2**（案件/服刑名单查询、当前页命中服刑名单红色警示、举报入口）；**对外内容草稿 3 篇**（`对外内容草稿_3篇_v0.1.md`）。待做：对接真实持牌 eKYC 供应商、OpenTimestamps 真实外部锚定（日历网络待通）、种子签署与首批实测内容。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。

@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import html as html_lib
 import json
+import os
 import random
 import secrets
 import sqlite3
@@ -201,6 +202,17 @@ def init_db() -> None:
             ip_hash TEXT,
             user_agent TEXT,
             source TEXT
+        );
+        CREATE TABLE IF NOT EXISTS ekyc_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            signer_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'created',
+            external_ref TEXT,
+            result TEXT,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
         );
         CREATE TABLE IF NOT EXISTS cases (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -900,6 +912,76 @@ def cmd_verify_review(args) -> None:
                       "signer_id": r["signer_id"], "method": r["method"]}, ensure_ascii=False))
 
 
+# ---------------------------------------------------------------- Phase 1：eKYC / 活体 adapter（占位，可接持牌供应商）
+def _ekyc_provider_config(provider: str) -> dict:
+    """读取环境变量里的 eKYC 供应商配置（不落库、不回显密钥）。
+    约定：AI_LAW_EKYC_PROVIDER=<name>, AI_LAW_EKYC_API_BASE, AI_LAW_EKYC_API_KEY, AI_LAW_EKYC_WEBHOOK_SECRET
+    当前只校验是否配置；真实对接（SDK/HTTP 调用、回调验签、活体）由接入方实现。
+    """
+    env = os.environ
+    configured = env.get("AI_LAW_EKYC_PROVIDER", "").strip().lower() == provider.lower()
+    return {
+        "provider": provider,
+        "configured": configured,
+        "has_api_base": bool(env.get("AI_LAW_EKYC_API_BASE", "").strip()),
+        "has_api_key": bool(env.get("AI_LAW_EKYC_API_KEY", "").strip()),
+        "has_webhook_secret": bool(env.get("AI_LAW_EKYC_WEBHOOK_SECRET", "").strip()),
+        "allowed_providers": ["demo", "sumsub", "onfido", "veriff", "aliyun", "tencent"],
+    }
+
+
+def cmd_ekyc_start(args) -> None:
+    init_db()
+    con = connect()
+    s = con.execute("SELECT signer_id, verify_level FROM signers WHERE signer_id=?", (args.signer_id,)).fetchone()
+    if not s:
+        print("ERROR: signer not found"); con.close(); sys.exit(2)
+    cfg = _ekyc_provider_config(args.provider)
+    now = now_iso()
+    status = "awaiting_callback" if cfg["configured"] and cfg["has_api_base"] and cfg["has_api_key"] else "demo_manual"
+    cur = con.execute(
+        "INSERT INTO ekyc_sessions(signer_id, provider, status, note, created_at, updated_at) VALUES(?,?,?,?,?,?)",
+        (args.signer_id, args.provider, status,
+         "provider configured" if status == "awaiting_callback" else "provider not configured; fallback to manual review / demo",
+         now, now))
+    sid = cur.lastrowid
+    con.commit(); con.close()
+    print(json.dumps({
+        "ok": True, "session_id": sid, "signer_id": args.signer_id, "provider": args.provider,
+        "status": status, "provider_config": cfg,
+        "next": "接入持牌供应商后：把供应商返回的 sessionId/redirect URL 给签署者完成实名+活体，再 ekyc-complete（或供应商 webhook 验签回调）。未配置时按人工复核流程。",
+    }, ensure_ascii=False, indent=1))
+
+
+def cmd_ekyc_complete(args) -> None:
+    init_db()
+    con = connect()
+    row = con.execute("SELECT * FROM ekyc_sessions WHERE id=?", (args.session_id,)).fetchone()
+    if not row:
+        print("ERROR: ekyc session not found"); con.close(); sys.exit(2)
+    if args.result not in ("approved", "rejected"):
+        print("ERROR: result must approved|rejected"); con.close(); sys.exit(2)
+    now = now_iso()
+    status = "approved" if args.result == "approved" else "rejected"
+    con.execute("UPDATE ekyc_sessions SET status=?, result=?, external_ref=?, note=?, updated_at=? WHERE id=?",
+                (status, args.result, args.external_ref or "", args.note or "", now, args.session_id))
+    if args.result == "approved":
+        con.execute("UPDATE signers SET verify_level='ekyc', verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
+                    (f"ekyc#{args.session_id}:{args.external_ref or ''}", args.note or "", now, row["signer_id"]))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "session_id": args.session_id, "signer_id": row["signer_id"],
+                      "result": status, "external_ref": args.external_ref or ""}, ensure_ascii=False))
+
+
+def cmd_ekyc_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT id, signer_id, provider, status, result, external_ref, created_at, updated_at FROM ekyc_sessions ORDER BY id DESC").fetchall()
+    con.close()
+    for r in rows:
+        print(f"#{r['id']} {r['signer_id']} provider={r['provider']} status={r['status']} result={r['result'] or '-'} ref={r['external_ref'] or '-'}")
+
+
 def cmd_sybil_audit(args) -> None:
     init_db()
     con = connect()
@@ -1583,6 +1665,21 @@ def main():
     p.add_argument("--reviewer", default="")
     p.add_argument("--note", default="")
     p.set_defaults(func=cmd_case_evidence)
+
+    p = sub.add_parser("ekyc-start")
+    p.add_argument("--signer-id", required=True)
+    p.add_argument("--provider", default="demo", choices=["demo", "sumsub", "onfido", "veriff", "aliyun", "tencent"])
+    p.set_defaults(func=cmd_ekyc_start)
+
+    p = sub.add_parser("ekyc-complete")
+    p.add_argument("--session-id", type=int, required=True)
+    p.add_argument("--result", required=True, choices=["approved", "rejected"])
+    p.add_argument("--external-ref", default="")
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_ekyc_complete)
+
+    p = sub.add_parser("ekyc-list")
+    p.set_defaults(func=cmd_ekyc_list)
 
     args = ap.parse_args()
     if args.cmd == "init-db":
