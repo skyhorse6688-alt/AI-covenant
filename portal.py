@@ -431,9 +431,10 @@ class Handler(SimpleHTTPRequestHandler):
                 s = con.execute("SELECT signer_id, status, signed_convention_at, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
                 if not s or s["status"] != "active":
                     con.close(); return self._json(400, {"ok": False, "error": "signer not found or not active"})
-                if s["auth_hash"]:
-                    if not signer_secret or not hmac.compare_digest(ai_law.signer_secret_hash(signer_secret), s["auth_hash"]):
-                        con.close(); return self._json(401, {"ok": False, "error": "signer_secret required or invalid"})
+                if not s["auth_hash"]:
+                    con.close(); return self._json(400, {"ok": False, "error": "signer has no signer_secret; ask admin to run signer-secret-reset"})
+                if not signer_secret or not hmac.compare_digest(ai_law.signer_secret_hash(signer_secret), s["auth_hash"]):
+                    con.close(); return self._json(401, {"ok": False, "error": "signer_secret required or invalid"})
                 cutoff = (_date.fromisoformat(p["snapshot_date"]) - timedelta(days=ai_law.SIGNER_MIN_ELIGIBLE_DAYS)).isoformat()
                 if not s["signed_convention_at"] or s["signed_convention_at"] > cutoff:
                     con.close(); return self._json(400, {"ok": False, "error": f"not eligible: need active & signed <= {cutoff}"})
