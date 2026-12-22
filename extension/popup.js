@@ -100,6 +100,7 @@ $('refresh').addEventListener('click', load);
 $('q').addEventListener('input', renderSearch);
 $('open-registry').addEventListener('click', () => openPath('/registry.html'));
 $('open-vote').addEventListener('click', () => openPath('/vote.html'));
+$('open-cases').addEventListener('click', () => openPath('/cases.html'));
 $('open-landing').addEventListener('click', () => openPath('/'));
 $('open-convention').addEventListener('click', () => openPath('/convention.html'));
 load();

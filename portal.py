@@ -65,6 +65,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/convention.html"
         elif path == "/vote":
             self.path = "/vote.html"
+        elif path == "/cases":
+            self.path = "/cases.html"
         elif path == "/api/summary":
             try:
                 d = ai_law.build_site_data()
@@ -88,6 +90,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "proposals": out, "today": _date.today().isoformat()})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/cases":
+            try:
+                ai_law.init_db()
+                con = ai_law.connect()
+                rows = [dict(r) for r in con.execute(
+                    "SELECT id,title,respondent,rule,description,evidence,reporter,status,sanction_level,sanction_start,sanction_end,release_date,panel,ruling_note,created_at,updated_at FROM cases ORDER BY id DESC").fetchall()]
+                con.close()
+                return self._json(200, {"ok": True, "cases": rows, "today": _date.today().isoformat()})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/vote/verify":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -108,6 +120,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/vote":
             return self._handle_vote()
+        if path == "/api/case":
+            return self._handle_case()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -218,6 +232,38 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             try:
                 ai_law.log("portal vote ERROR: " + repr(e))
+            except Exception:
+                pass
+            return self._json(500, {"ok": False, "error": str(e)})
+
+
+    def _handle_case(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(min(length, 65536)).decode("utf-8", "replace")
+            body = json.loads(raw or "{}")
+            title = str(body.get("title") or "").strip()[:120]
+            respondent = str(body.get("respondent") or "").strip()[:120]
+            rule = str(body.get("rule") or "").strip()[:80]
+            description = str(body.get("description") or "").strip()[:2000]
+            evidence = str(body.get("evidence") or "").strip()[:500]
+            reporter = str(body.get("reporter") or "").strip()[:80]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if not title or not respondent or not rule or len(description) < 8:
+            return self._json(400, {"ok": False, "error": "need title/respondent/rule and description >= 8 chars"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                cid = ai_law.case_open(con, title, respondent, rule, description, evidence, reporter)
+                con.commit()
+                con.close()
+                ai_law.log(f"portal case opened: #{cid} {title[:40]}")
+                return self._json(200, {"ok": True, "case_id": cid, "status": "docket"})
+        except Exception as e:
+            try:
+                ai_law.log("portal case ERROR: " + repr(e))
             except Exception:
                 pass
             return self._json(500, {"ok": False, "error": str(e)})

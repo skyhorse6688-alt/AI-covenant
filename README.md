@@ -51,6 +51,7 @@ python -X utf8 ai_law.py export
 - `http://127.0.0.1:8765/` — 对外签署页 / 公约落地页（含签署表单）
 - `http://127.0.0.1:8765/registry.html` — 登记处（签署者、PCP/PCU、日账本）
 - `http://127.0.0.1:8765/vote.html` — 提案与秘密投票（查看提案/投票/ballot_code 验票）
+- `http://127.0.0.1:8765/cases.html` — 服刑名单 / 违规裁决（公开案件列表 + 举报表单）
 - `http://127.0.0.1:8765/convention.html` — 《AI 约法》全文
 
 > ⚠️ Phase 0 为演示：`real_id` 只做本地盐哈希，不是真实 KYC/活体；请勿填真实证件号。正式实名+活体在 Phase 1 接入。
@@ -97,10 +98,26 @@ python -X utf8 ai_law.py sybil-audit
 - `verify_level`: demo / manual / ekyc（显示在登记处与扩展查询中）；真人 eKYC 供应商接口待接。
 - 门户注册会记 `signup_events`（盐哈希 IP + UA），同 IP 10 分钟 >10 次新签会被拒（429）；`sybil-audit` 报告同 IP/同名/同分钟批量异常（人工复核，不自动处罚）。
 
+### 举报 / 裁决 / 服刑名单（Phase 1）
+
+```powershell
+python -X utf8 ai_law.py case-open --title "..." --respondent "..." --rule "§3.7" --description "..." --evidence "..." --reporter "..."
+python -X utf8 ai_law.py case-list
+python -X utf8 ai_law.py case-show --case-id 1
+python -X utf8 ai_law.py case-answer --case-id 1 --actor "运营方" --note "..."
+python -X utf8 ai_law.py case-judge --case-id 1 --level L3 --panel "陪审甲,陪审乙,陪审丙" --note "..."
+python -X utf8 ai_law.py case-dismiss --case-id 1 --note "..."
+python -X utf8 ai_law.py case-release --case-id 1 --actor "panel" --note "..."
+```
+
+- 状态：docket（立案）→ answered（答辩）→ serving（服刑中）/ dismissed；服刑期满整改后 case-release → released。
+- 处罚期：L1 7 天 / L2 30 天 / L3 90 天 / L4 365 天 / L5 直到通过审计。
+- API（portal.py）：`GET /api/cases`、`POST /api/case`；页面 `cases.html` 展示公开案件 + 举报表单；GitHub Pages 静态模式会回退读取 `data.json`（提交需本地 portal 或后续线上 API）。
+
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；扩展加投票入口/验证等级显示。待做：持牌 eKYC/活体接入、裁决/陪审流程、OpenTimestamps 锚定、对外内容与种子签署。
+- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；**举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）**；扩展加投票/服刑名单入口。待做：持牌 eKYC/活体接入、独立陪审团抽签、OpenTimestamps 锚定、对外内容与种子签署。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。

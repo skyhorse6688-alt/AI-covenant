@@ -201,6 +201,33 @@ def init_db() -> None:
             user_agent TEXT,
             source TEXT
         );
+        CREATE TABLE IF NOT EXISTS cases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            respondent TEXT NOT NULL,
+            rule TEXT NOT NULL,
+            description TEXT NOT NULL,
+            evidence TEXT,
+            reporter TEXT,
+            status TEXT NOT NULL DEFAULT 'docket',
+            sanction_level TEXT,
+            sanction_start TEXT,
+            sanction_end TEXT,
+            release_date TEXT,
+            panel TEXT,
+            ruling_note TEXT,
+            answer TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS case_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            case_id INTEGER NOT NULL,
+            at TEXT NOT NULL,
+            actor TEXT,
+            action TEXT NOT NULL,
+            note TEXT
+        );
         """
     )
     cols = [r[1] for r in con.execute("PRAGMA table_info(signers)").fetchall()]
@@ -875,6 +902,117 @@ def cmd_sybil_audit(args) -> None:
                       "note": "Phase 1 启发式审计：同 IP 哈希/同名/同分钟批量；需人工复核 + 申诉，不自动处罚"}, ensure_ascii=False, indent=1))
 
 
+# ---------------------------------------------------------------- Phase 1：举报/裁决/服刑名单
+SANCTION_DAYS = {"L1": 7, "L2": 30, "L3": 90, "L4": 365, "L5": None}
+
+
+def _case_event(con, case_id: int, actor: str, action: str, note: str = "") -> None:
+    con.execute("INSERT INTO case_events(case_id, at, actor, action, note) VALUES(?,?,?,?,?)",
+                (case_id, now_iso(), actor or "", action, note or ""))
+
+
+def case_open(con, title: str, respondent: str, rule: str, description: str,
+              evidence: str = "", reporter: str = "") -> int:
+    now = now_iso()
+    cur = con.execute(
+        "INSERT INTO cases(title, respondent, rule, description, evidence, reporter, status, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,?,'docket',?,?)",
+        (title, respondent, rule, description, evidence, reporter, now, now))
+    cid = cur.lastrowid
+    _case_event(con, cid, reporter or "public", "opened", f"rule={rule}")
+    return cid
+
+
+def cmd_case_open(args) -> None:
+    init_db()
+    con = connect()
+    cid = case_open(con, args.title, args.respondent, args.rule, args.description, args.evidence or "", args.reporter or "")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": cid, "status": "docket", "title": args.title, "respondent": args.respondent}, ensure_ascii=False))
+
+
+def cmd_case_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT id,title,respondent,rule,status,sanction_level,sanction_start,sanction_end,release_date FROM cases ORDER BY id DESC").fetchall()
+    con.close()
+    today = _date.today().isoformat()
+    for r in rows:
+        serving = r["status"] == "serving" and (not r["sanction_end"] or r["sanction_end"] >= today)
+        print(f"#{r['id']} [{r['status']}{'·服刑中' if serving else ''}] {r['title']} | {r['respondent']} | rule={r['rule']} | level={r['sanction_level'] or '-'} | end={r['sanction_end'] or '-'}")
+
+
+def cmd_case_show(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT * FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not r:
+        print("ERROR: case not found"); sys.exit(2)
+    ev = [dict(x) for x in con.execute("SELECT at,actor,action,note FROM case_events WHERE case_id=? ORDER BY id", (args.case_id,)).fetchall()]
+    con.close()
+    out = dict(r); out["events"] = ev
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+def cmd_case_answer(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT status FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not r:
+        print("ERROR: case not found"); sys.exit(2)
+    if r["status"] not in ("docket", "answered"):
+        print(f"ERROR: case status {r['status']} cannot accept answer"); sys.exit(2)
+    con.execute("UPDATE cases SET status='answered', answer=?, updated_at=? WHERE id=?", (args.note, now_iso(), args.case_id))
+    _case_event(con, args.case_id, args.actor, "answer", args.note)
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "status": "answered"}, ensure_ascii=False))
+
+
+def cmd_case_judge(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT status FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not r:
+        print("ERROR: case not found"); sys.exit(2)
+    if r["status"] in ("released", "dismissed"):
+        print(f"ERROR: case already {r['status']}"); sys.exit(2)
+    if args.level not in SANCTION_DAYS:
+        print("ERROR: level must L1|L2|L3|L4|L5"); sys.exit(2)
+    today = _date.today()
+    days = SANCTION_DAYS[args.level]
+    end = (today + timedelta(days=days)).isoformat() if days is not None else None
+    con.execute("UPDATE cases SET status='serving', sanction_level=?, sanction_start=?, sanction_end=?, panel=?, ruling_note=?, updated_at=? WHERE id=?",
+                (args.level, today.isoformat(), end, args.panel, args.note, now_iso(), args.case_id))
+    _case_event(con, args.case_id, args.panel, "ruling", f"{args.level} end={end} :: {args.note}")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "status": "serving", "level": args.level,
+                      "sanction_start": today.isoformat(), "sanction_end": end}, ensure_ascii=False))
+
+
+def cmd_case_dismiss(args) -> None:
+    init_db()
+    con = connect()
+    con.execute("UPDATE cases SET status='dismissed', ruling_note=?, updated_at=? WHERE id=?", (args.note, now_iso(), args.case_id))
+    _case_event(con, args.case_id, "panel", "dismissed", args.note)
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "status": "dismissed"}, ensure_ascii=False))
+
+
+def cmd_case_release(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT status, sanction_end FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not r:
+        print("ERROR: case not found"); sys.exit(2)
+    if r["status"] != "serving":
+        print(f"ERROR: case status {r['status']} not serving"); sys.exit(2)
+    today = _date.today().isoformat()
+    con.execute("UPDATE cases SET status='released', release_date=?, updated_at=? WHERE id=?", (today, now_iso(), args.case_id))
+    _case_event(con, args.case_id, args.actor, "released", args.note or "")
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "case_id": args.case_id, "status": "released", "release_date": today}, ensure_ascii=False))
+
+
 def build_site_data() -> dict:
     init_db()
     con = connect()
@@ -890,6 +1028,15 @@ def build_site_data() -> dict:
                       "released": rel, "remaining": round(budget - rel, 4)})
     pcu_accounts = [dict(r) for r in con.execute("SELECT account, kind, units, note FROM pcu_accounts ORDER BY units DESC").fetchall()]
     pcu_ledger = [dict(r) for r in con.execute("SELECT date, epoch, pool, account, units, reason, note FROM pcu_ledger ORDER BY id DESC LIMIT 80").fetchall()]
+    cases = [dict(r) for r in con.execute("SELECT id,title,respondent,rule,status,sanction_level,sanction_start,sanction_end,release_date,panel,ruling_note,created_at,updated_at FROM cases ORDER BY id DESC").fetchall()]
+    proposals = []
+    for pre in con.execute("SELECT id,title,tier,text,snapshot_date,voting_start,voting_end,status FROM proposals ORDER BY id DESC").fetchall():
+        item = dict(pre)
+        try:
+            item["tally"] = _tally_proposal(con, pre["id"])
+        except Exception:
+            item["tally"] = None
+        proposals.append(item)
     con.close()
     ledgers = []
     for p in sorted(LEDGER_DIR.glob("*.json")):
@@ -931,6 +1078,8 @@ def build_site_data() -> dict:
         "signers": signers,
         "ledgers": ledgers,
         "pcu": pcu,
+        "cases": cases,
+        "proposals": proposals,
         "notes": ["PCP 仅为参与/声誉记录分，不是货币/代币/证券/虚拟资产", "治理投票一人一票，PCP/PCU 不影响投票权重", "支付走持牌 PSP，不使用 PCP/PCU", "PCU 不可转让、无价格、不承诺回报"],
     }
 
@@ -1028,15 +1177,15 @@ $('q').addEventListener('input', () => {{
             f'<pre>{html_lib.escape(md_text)}</pre></div></body></html>'
         )
         (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
-    # 投票页模板（静态，无占位符）
-    vote_tpl = BASE / "templates" / "vote.html"
-    if vote_tpl.exists():
-        vote_html = vote_tpl.read_text(encoding="utf-8")
-        (SITE / "vote.html").write_text(vote_html, encoding="utf-8")
+    # 投票页/案件页模板（静态，无占位符）
+    for tpl_name in ("vote.html", "cases.html"):
+        tpl_path = BASE / "templates" / tpl_name
+        if tpl_path.exists():
+            (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
     # GitHub Pages 源目录 /docs：同步静态页副本（screenshots 已在 docs/screenshots）
     docs_dir = BASE / "docs"
     docs_dir.mkdir(parents=True, exist_ok=True)
-    for fn in ("index.html", "registry.html", "convention.html", "vote.html", "data.json"):
+    for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "data.json"):
         src = SITE / fn
         if src.exists():
             (docs_dir / fn).write_bytes(src.read_bytes())
@@ -1159,6 +1308,46 @@ def main():
 
     p = sub.add_parser("sybil-audit")
     p.set_defaults(func=cmd_sybil_audit)
+
+    p = sub.add_parser("case-open")
+    p.add_argument("--title", required=True)
+    p.add_argument("--respondent", required=True)
+    p.add_argument("--rule", required=True)
+    p.add_argument("--description", required=True)
+    p.add_argument("--evidence", default="")
+    p.add_argument("--reporter", default="")
+    p.set_defaults(func=cmd_case_open)
+
+    p = sub.add_parser("case-list")
+    p.set_defaults(func=cmd_case_list)
+
+    p = sub.add_parser("case-show")
+    p.add_argument("--case-id", type=int, required=True)
+    p.set_defaults(func=cmd_case_show)
+
+    p = sub.add_parser("case-answer")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--actor", required=True)
+    p.add_argument("--note", required=True)
+    p.set_defaults(func=cmd_case_answer)
+
+    p = sub.add_parser("case-judge")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--level", required=True, choices=["L1", "L2", "L3", "L4", "L5"])
+    p.add_argument("--panel", required=True)
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_case_judge)
+
+    p = sub.add_parser("case-dismiss")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_case_dismiss)
+
+    p = sub.add_parser("case-release")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--actor", default="panel")
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_case_release)
 
     args = ap.parse_args()
     if args.cmd == "init-db":

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · The AI Covenant · 服刑名单 / 裁决</title>
+<style>
+:root{--bg:#0b1118;--card:#121c26;--card2:#172533;--line:#263747;--txt:#e8eef5;--muted:#93a4b5;--ac:#5eead4;--ac2:#93c5fd;--warn:#f6d18b;}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#081019,#0e1823 55%,#0b1118);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.6}
+a{color:var(--ac2);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 18px}
+nav{border-bottom:1px solid var(--line);background:rgba(8,16,25,.9)}
+nav .wrap{display:flex;justify-content:space-between;align-items:center;height:56px}
+.brand{font-weight:700}.links{display:flex;gap:16px;font-size:14px}
+h1{font-size:26px;margin:24px 0 6px}h2{font-size:19px;margin:26px 0 10px}
+.muted{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:12px 0}
+.card2{background:var(--card2);border:1px solid #2c4a5b;border-radius:14px;padding:18px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+label{display:block;font-size:13px;color:#c8d6e4;margin:12px 0 5px}
+input,select,textarea{width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:#0b141d;color:var(--txt);font-size:14px;font-family:inherit}
+textarea{min-height:80px}
+.btn{display:inline-block;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;font-size:14px;font-weight:600}
+.btn.primary{background:var(--ac);color:#05201b;border-color:var(--ac)}
+.msg{padding:12px 14px;border-radius:10px;margin-top:12px;font-size:13px;display:none}
+.msg.ok{display:block;background:#0e2a25;border:1px solid #1e6b5c;color:#b7f5e8}
+.msg.err{display:block;background:#2c1717;border:1px solid #6e2c2c;color:#ffc9c9}
+.notice{background:#211b10;border:1px solid #6d5520;color:var(--warn);border-radius:10px;padding:10px 12px;font-size:12px;margin:10px 0}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;background:#1b2c3b;font-size:11px}
+.status-serving{color:#ff9b9b}.status-released{color:var(--ac)}.status-docket,.status-answered{color:var(--warn)}.status-dismissed{color:var(--muted)}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · The AI Covenant</div>
+  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="vote.html">提案投票</a><a href="convention.html">公约全文</a></div>
+</div></nav>
+<div class="wrap">
+  <h1>服刑名单 / 违规裁决</h1>
+  <p class="muted">公开登记：举报 → 立案（docket）→ 运营方答辩（answered）→ 独立小组裁决（serving 服刑中 / dismissed）→ 整改后释放（released）。L1 7 天 / L2 30 天 / L3 90 天 / L4 1 年 / L5 直至通过审计。</p>
+  <div class="notice" id="mode-note">读取中…</div>
+
+  <h2>案件列表</h2>
+  <div class="card">
+    <table><thead><tr><th>#</th><th>标题</th><th>被举报方</th><th>规则</th><th>状态</th><th>处罚</th><th>起止 / 释放</th></tr></thead>
+    <tbody id="clist"><tr><td colspan="7" class="muted">加载中…</td></tr></tbody></table>
+  </div>
+
+  <h2>举报违规（提交后进入 docket，等待审查）</h2>
+  <div class="card2">
+    <label for="c_title">标题</label><input id="c_title" maxlength="120" placeholder="例如：XX 产品后台差别降智">
+    <label for="c_respondent">被举报运营方 / 产品</label><input id="c_respondent" maxlength="120" placeholder="公司/产品/模型">
+    <label for="c_rule">涉及规则</label><input id="c_rule" maxlength="80" value="§3.7 后台差别降智">
+    <label for="c_desc">事实描述</label><textarea id="c_desc" maxlength="2000" placeholder="发生了什么、时间、证据线索"></textarea>
+    <label for="c_ev">证据链接 / 说明</label><input id="c_ev" maxlength="500" placeholder="可粘贴截图路径/链接/测试说明">
+    <label for="c_reporter">举报人（可选，可匿名）</label><input id="c_reporter" maxlength="80" placeholder="昵称或匿名">
+    <div style="margin-top:14px"><button class="btn primary" id="c_submit">提交举报</button></div>
+    <div class="msg" id="c_msg"></div>
+    <p class="muted" style="margin-top:10px">请只提交可核验事实，不造谣不诽谤；线上 GitHub Pages 为静态展示，提交需本地 portal.py（<span class="mono">http://127.0.0.1:8765/cases.html</span>）或后续线上 API。</p>
+  </div>
+  <p class="muted" style="margin-bottom:50px">证据分级 A/B/C、排除清单、量刑建议见《判定清单_后台差别降智.md》与《举报模板_后台差别降智.md》。</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let MODE_API = false;
+function pill(status){ const s=document.createElement('span'); s.className='pill status-'+status; s.textContent=status; return s; }
+function renderCases(rows){
+  const tb=$('clist'); tb.innerHTML='';
+  if(!rows || !rows.length){ tb.innerHTML='<tr><td colspan="7" class="muted">暂无案件</td></tr>'; return; }
+  for(const c of rows){
+    const tr=document.createElement('tr');
+    tr.append(Object.assign(document.createElement('td'),{textContent:'#'+c.id}));
+    tr.append(Object.assign(document.createElement('td'),{textContent:c.title||''}));
+    tr.append(Object.assign(document.createElement('td'),{textContent:c.respondent||''}));
+    tr.append(Object.assign(document.createElement('td'),{textContent:c.rule||''}));
+    const td=document.createElement('td'); td.append(pill(c.status||'')); tr.append(td);
+    tr.append(Object.assign(document.createElement('td'),{textContent:(c.sanction_level||'-') + (c.ruling_note? ' · '+c.ruling_note.slice(0,40):'')}));
+    const period = [c.sanction_start||'', c.sanction_end||'', c.release_date? '释放 '+c.release_date : ''].filter(Boolean).join(' ~ ') || '-';
+    tr.append(Object.assign(document.createElement('td'),{textContent:period}));
+    tb.append(tr);
+  }
+}
+async function load(){
+  if(location.protocol==='file:'){ $('clist').innerHTML='<tr><td colspan="7" class="muted">请通过 http://127.0.0.1:8765/cases.html 或线上 Pages 打开</td></tr>'; $('mode-note').textContent='本地 file:// 模式：无法加载数据'; return; }
+  try{
+    const r = await fetch('/api/cases?ts='+Date.now());
+    if(r.ok){ const j=await r.json(); if(j.ok){ MODE_API=true; $('mode-note').textContent='已连接本地/线上 API：举报可直接提交。'; renderCases(j.cases||[]); return; } }
+  }catch(e){}
+  try{
+    const r = await fetch('data.json?ts='+Date.now());
+    const d = await r.json();
+    MODE_API=false;
+    $('mode-note').textContent='静态展示模式（GitHub Pages）：显示公开数据；提交举报请用本地 portal.py（'+'http://127.0.0.1:8765/cases.html）或后续线上 API。';
+    renderCases(d.cases||[]);
+  }catch(e){ $('clist').innerHTML='<tr><td colspan="7" class="muted">加载失败：'+e+'</td></tr>'; }
+}
+async function submitCase(){
+  const msg=$('c_msg');
+  const body={title:$('c_title').value.trim(),respondent:$('c_respondent').value.trim(),rule:$('c_rule').value.trim(),
+    description:$('c_desc').value.trim(),evidence:$('c_ev').value.trim(),reporter:$('c_reporter').value.trim()};
+  if(!body.title||!body.respondent||!body.rule||body.description.length<8){ msg.className='msg err'; msg.textContent='请填写标题/被举报方/规则/至少 8 字的事实描述'; return; }
+  if(!MODE_API){ msg.className='msg err'; msg.textContent='当前是静态页，无法提交；请在本地运行 portal.py 后访问 http://127.0.0.1:8765/cases.html 提交。'; return; }
+  try{
+    const r=await fetch('/api/case',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json();
+    if(j.ok){ msg.className='msg ok'; msg.textContent='举报已受理：案件编号 #'+j.case_id+'（状态 docket，等待审查/答辩）'; $('c_title').value=''; $('c_desc').value=''; load(); }
+    else{ msg.className='msg err'; msg.textContent='提交失败：'+(j.error||''); }
+  }catch(e){ msg.className='msg err'; msg.textContent='提交失败：'+e; }
+}
+$('c_submit').addEventListener('click', submitCase);
+load();
+</script>
+</body></html>

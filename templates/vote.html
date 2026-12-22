@@ -89,30 +89,39 @@ const $ = id => document.getElementById(id);
 const isFile = location.protocol === 'file:';
 async function loadProposals(){
   if(isFile){ $('plist').innerHTML='<tr><td colspan="7" class="muted">请通过 http://127.0.0.1:8765/vote.html 打开</td></tr>'; return; }
+  let rows = [], today = '', apiOk = false;
   try{
     const r = await fetch('/api/proposals?ts='+Date.now());
     const j = await r.json();
     if(!j.ok) throw new Error(j.error||'load failed');
-    const rows = j.proposals || [];
-    $('plist').innerHTML='';
-    $('ptoday').textContent = '今天：' + (j.today || '');
-    const sel = $('vote_prop'); sel.innerHTML='';
-    if(!rows.length){ $('plist').innerHTML='<tr><td colspan="7" class="muted">暂无提案</td></tr>'; }
-    for(const p of rows){
-      const t = p.tally || {};
-      const tr = document.createElement('tr');
-      const vals = ['#'+p.id, p.title, p.tier, (p.voting_start||'')+' ~ '+(p.voting_end||''),
-        (t.eligible_signers ?? '-') + ' / ' + (t.voters ?? '-'),
-        (t.yes ?? 0) + ' / ' + (t.no ?? 0) + ' / ' + (t.abstain ?? 0),
-        p.status + (t.would_pass ? '（当前达标）' : '（未达标）')];
-      for(const v of vals){ tr.append(Object.assign(document.createElement('td'),{textContent:String(v)})); }
-      $('plist').append(tr);
-      const opt = document.createElement('option'); opt.value = p.id; opt.textContent = '#'+p.id+' '+p.title; sel.append(opt);
-    }
-    if(rows.length && !$('verify_prop').value.trim()) $('verify_prop').value = rows[rows.length-1].id;
+    rows = j.proposals || []; today = j.today || ''; apiOk = true;
   }catch(e){
-    $('plist').innerHTML='<tr><td colspan="7" class="muted">加载失败：'+e+'</td></tr>';
+    try{
+      const r2 = await fetch('data.json?ts='+Date.now());
+      const d = await r2.json();
+      rows = d.proposals || [];
+      $('notice') || null;
+      document.querySelector('.notice').textContent = '静态展示模式（GitHub Pages）：显示公开提案；投票/验票请在本地运行 portal.py 后访问 http://127.0.0.1:8765/vote.html（或后续线上 API）。';
+    }catch(e2){
+      $('plist').innerHTML='<tr><td colspan="7" class="muted">加载失败：'+e2+'</td></tr>'; return;
+    }
   }
+  $('plist').innerHTML='';
+  $('ptoday').textContent = (today ? '今天：' + today : (apiOk ? '' : '静态展示'));
+  const sel = $('vote_prop'); sel.innerHTML='';
+  if(!rows.length){ $('plist').innerHTML='<tr><td colspan="7" class="muted">暂无提案</td></tr>'; }
+  for(const p of rows){
+    const t = p.tally || {};
+    const tr = document.createElement('tr');
+    const vals = ['#'+p.id, p.title, p.tier, (p.voting_start||'')+' ~ '+(p.voting_end||''),
+      (t.eligible_signers ?? '-') + ' / ' + (t.voters ?? '-'),
+      (t.yes ?? 0) + ' / ' + (t.no ?? 0) + ' / ' + (t.abstain ?? 0),
+      p.status + (t.would_pass ? '（当前达标）' : '（未达标）')];
+    for(const v of vals){ tr.append(Object.assign(document.createElement('td'),{textContent:String(v)})); }
+    $('plist').append(tr);
+    const opt = document.createElement('option'); opt.value = p.id; opt.textContent = '#'+p.id+' '+p.title; sel.append(opt);
+  }
+  if(rows.length && !$('verify_prop').value.trim()) $('verify_prop').value = rows[rows.length-1].id;
 }
 async function vote(){
   const msg = $('vote_msg');

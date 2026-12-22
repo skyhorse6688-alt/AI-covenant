@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22 13:45:04",
+ "generated_at": "2026-12-22 13:53:31",
  "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
  "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
  "summary": {
@@ -199,6 +199,104 @@
   ],
   "rules": "PCU 为不可转让内部记账贡献份额（非股权/证券/虚拟资产，无价格/无分红/不承诺回报）；投票仍一人一票，PCU 不增投票权；早鸟乘数 10/5/2/1；签署者池季度 ≤10%、单人单季 ≤1%、终身 ≤5,000；发起人 5%（4y/1y cliff）；95% 池 30/30/10/10/15/5"
  },
+ "cases": [
+  {
+   "id": 2,
+   "title": "API?????????",
+   "respondent": "DemoApp",
+   "rule": "?3.1 ??",
+   "status": "docket",
+   "sanction_level": null,
+   "sanction_start": null,
+   "sanction_end": null,
+   "release_date": null,
+   "panel": null,
+   "ruling_note": null,
+   "created_at": "2026-12-22 13:53:23",
+   "updated_at": "2026-12-22 13:53:23"
+  },
+  {
+   "id": 1,
+   "title": "测试案件：模拟后台暗改",
+   "respondent": "DemoAI Inc",
+   "rule": "§3.3 后台暗改",
+   "status": "serving",
+   "sanction_level": "L3",
+   "sanction_start": "2026-12-22",
+   "sanction_end": "2027-03-22",
+   "release_date": null,
+   "panel": "陪审甲,陪审乙,陪审丙",
+   "ruling_note": "证据成立，判 L3 90 天（demo）",
+   "created_at": "2026-12-22 13:53:13",
+   "updated_at": "2026-12-22 13:53:13"
+  }
+ ],
+ "proposals": [
+  {
+   "id": 2,
+   "title": "测试提案2：投票页面示例",
+   "tier": "technical",
+   "text": "用于验证投票页面与 API 的示例提案。",
+   "snapshot_date": "2026-12-22",
+   "voting_start": "2026-12-22",
+   "voting_end": "2027-01-05",
+   "status": "open",
+   "tally": {
+    "proposal_id": 2,
+    "title": "测试提案2：投票页面示例",
+    "tier": "technical",
+    "tier_label": "技术附录",
+    "status": "open",
+    "snapshot_date": "2026-12-22",
+    "voting_start": "2026-12-22",
+    "voting_end": "2027-01-05",
+    "eligible_signers": 1,
+    "voters": 1,
+    "valid_votes": 1,
+    "yes": 1,
+    "no": 0,
+    "abstain": 0,
+    "quorum_required": 0.15,
+    "approval_required": 0.6,
+    "quorum_rate": 1.0,
+    "approval_rate": 1.0,
+    "would_pass": true,
+    "tally_hash": "a91a08879a05644bc0b55a309bf1ddcc644681064e8d924b081584c53cb6ad3e"
+   }
+  },
+  {
+   "id": 1,
+   "title": "测试提案：技术附录示例",
+   "tier": "technical",
+   "text": "这是用于测试秘密投票流程的示例提案（不改公约实质）。",
+   "snapshot_date": "2026-12-22",
+   "voting_start": "2026-12-22",
+   "voting_end": "2027-01-05",
+   "status": "passed",
+   "tally": {
+    "proposal_id": 1,
+    "title": "测试提案：技术附录示例",
+    "tier": "technical",
+    "tier_label": "技术附录",
+    "status": "passed",
+    "snapshot_date": "2026-12-22",
+    "voting_start": "2026-12-22",
+    "voting_end": "2027-01-05",
+    "eligible_signers": 1,
+    "voters": 1,
+    "valid_votes": 1,
+    "yes": 1,
+    "no": 0,
+    "abstain": 0,
+    "quorum_required": 0.15,
+    "approval_required": 0.6,
+    "quorum_rate": 1.0,
+    "approval_rate": 1.0,
+    "would_pass": true,
+    "tally_hash": "d83aa8ffc94ae52e29b8ddee74a4c43bd9362634732bc33240878f1f9912ddd2"
+   }
+  }
+ ],
  "notes": [
   "PCP 仅为参与/声誉记录分，不是货币/代币/证券/虚拟资产",
   "治理投票一人一票，PCP/PCU 不影响投票权重",
