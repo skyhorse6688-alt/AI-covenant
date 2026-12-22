@@ -17,11 +17,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import secrets
 import sqlite3
 import sys
 import threading
-from datetime import date as _date
+import urllib.parse
+from datetime import date as _date, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -60,16 +63,51 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/registry.html"
         elif path == "/convention":
             self.path = "/convention.html"
+        elif path == "/vote":
+            self.path = "/vote.html"
         elif path == "/api/summary":
             try:
                 d = ai_law.build_site_data()
                 return self._json(200, {"ok": True, "summary": d["summary"], "generated_at": d["generated_at"]})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/proposals":
+            try:
+                ai_law.init_db()
+                con = ai_law.connect()
+                rows = con.execute("SELECT id,title,tier,text,snapshot_date,voting_start,voting_end,status,result FROM proposals ORDER BY id DESC").fetchall()
+                out = []
+                for r in rows:
+                    item = dict(r)
+                    try:
+                        item["tally"] = ai_law._tally_proposal(con, r["id"])
+                    except Exception:
+                        item["tally"] = None
+                    out.append(item)
+                con.close()
+                return self._json(200, {"ok": True, "proposals": out, "today": _date.today().isoformat()})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/vote/verify":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                pid = int((q.get("proposal_id") or [0])[0])
+                code = (q.get("ballot_code") or [""])[0].strip()
+                con = ai_law.connect()
+                row = con.execute("SELECT proposal_id, choice, cast_at, receipt_hash FROM votes WHERE proposal_id=? AND ballot_code=?", (pid, code)).fetchone()
+                con.close()
+                if not row:
+                    return self._json(404, {"ok": False, "error": "not found"})
+                return self._json(200, {"ok": True, "proposal_id": row["proposal_id"], "choice": row["choice"],
+                                        "cast_at": row["cast_at"], "receipt_hash": row["receipt_hash"]})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         return super().do_GET()
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/vote":
+            return self._handle_vote()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -122,6 +160,56 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception:
                     pass
                 return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_vote(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(min(length, 65536)).decode("utf-8", "replace")
+            body = json.loads(raw or "{}")
+            pid = int(body.get("proposal_id"))
+            signer_id = str(body.get("signer_id") or "").strip()
+            choice = str(body.get("choice") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if choice not in ("yes", "no", "abstain"):
+            return self._json(400, {"ok": False, "error": "choice must be yes/no/abstain"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                p = con.execute("SELECT * FROM proposals WHERE id=?", (pid,)).fetchone()
+                if not p:
+                    con.close(); return self._json(404, {"ok": False, "error": "proposal not found"})
+                if p["status"] != "open":
+                    con.close(); return self._json(400, {"ok": False, "error": f"proposal status is {p['status']}"})
+                today = _date.today().isoformat()
+                if today < p["voting_start"] or today > p["voting_end"]:
+                    con.close(); return self._json(400, {"ok": False, "error": f"outside voting window {p['voting_start']}~{p['voting_end']}"})
+                s = con.execute("SELECT signer_id, status, signed_convention_at FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+                if not s or s["status"] != "active":
+                    con.close(); return self._json(400, {"ok": False, "error": "signer not found or not active"})
+                cutoff = (_date.fromisoformat(p["snapshot_date"]) - timedelta(days=ai_law.SIGNER_MIN_ELIGIBLE_DAYS)).isoformat()
+                if not s["signed_convention_at"] or s["signed_convention_at"] > cutoff:
+                    con.close(); return self._json(400, {"ok": False, "error": f"not eligible: need active & signed <= {cutoff}"})
+                dup = con.execute("SELECT 1 FROM votes WHERE proposal_id=? AND signer_id=?", (pid, signer_id)).fetchone()
+                if dup:
+                    con.close(); return self._json(409, {"ok": False, "error": "already voted"})
+                ballot = secrets.token_hex(8)
+                cast_at = ai_law.now_iso()
+                receipt = hashlib.sha256(f"{pid}:{ballot}:{choice}:{cast_at}".encode()).hexdigest()
+                con.execute("INSERT INTO votes(proposal_id, signer_id, choice, ballot_code, receipt_hash, cast_at) VALUES(?,?,?,?,?,?)",
+                            (pid, signer_id, choice, ballot, receipt, cast_at))
+                con.commit()
+                con.close()
+                ai_law.log(f"portal vote OK: proposal={pid} signer={signer_id} choice={choice}")
+                return self._json(200, {"ok": True, "proposal_id": pid, "choice": choice, "ballot_code": ballot,
+                                        "receipt_hash": receipt, "cast_at": cast_at})
+        except Exception as e:
+            try:
+                ai_law.log("portal vote ERROR: " + repr(e))
+            except Exception:
+                pass
+            return self._json(500, {"ok": False, "error": str(e)})
 
 
 def main():

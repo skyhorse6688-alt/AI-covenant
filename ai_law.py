@@ -941,10 +941,15 @@ $('q').addEventListener('input', () => {{
             f'<pre>{html_lib.escape(md_text)}</pre></div></body></html>'
         )
         (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
+    # 投票页模板（静态，无占位符）
+    vote_tpl = BASE / "templates" / "vote.html"
+    if vote_tpl.exists():
+        vote_html = vote_tpl.read_text(encoding="utf-8")
+        (SITE / "vote.html").write_text(vote_html, encoding="utf-8")
     # GitHub Pages 源目录 /docs：同步静态页副本（screenshots 已在 docs/screenshots）
     docs_dir = BASE / "docs"
     docs_dir.mkdir(parents=True, exist_ok=True)
-    for fn in ("index.html", "registry.html", "convention.html", "data.json"):
+    for fn in ("index.html", "registry.html", "convention.html", "vote.html", "data.json"):
         src = SITE / fn
         if src.exists():
             (docs_dir / fn).write_bytes(src.read_bytes())
