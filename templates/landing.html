@@ -159,16 +159,18 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
   <section id="sign">
     <h2>签署公约</h2>
     <div class="form-card">
-      <p class="muted" style="margin-top:0">填写后提交即加入公开签署名单（试运行）。你的「唯一标识」只用于加盐哈希生成 signer_id，<b>不会保存原文</b>；请勿填写证件号/邮箱/手机号。接入持牌 eKYC/活体后验证等级会升级为 ekyc。</p>
+      <p class="muted" style="margin-top:0">填写后提交签署申请；试运行/种子阶段需要邀请码，且提交后需管理员人工核验激活才进入 active 名单与 PCP 发放。你的「唯一标识」只用于加盐哈希生成 signer_id，<b>不会保存原文</b>；请勿填写证件号/邮箱/手机号。提交成功会返回一次性的 signer_secret（用于投票验证），请自行妥善保存。</p>
       <form id="sign-form" autocomplete="off">
         <label for="display_name">显示名 / 昵称（公开）</label>
         <input type="text" id="display_name" name="display_name" maxlength="40" placeholder="例如：小王 / 开源维护者" required>
         <label for="real_id">唯一标识（公开昵称 / GitHub 用户名等；勿填证件号、邮箱、手机号）</label>
         <input type="text" id="real_id" name="real_id" maxlength="80" placeholder="例如：github:alice（仅用于哈希去重）" required>
+        <label for="invite_code">邀请码（种子阶段必填）</label>
+        <input type="text" id="invite_code" name="invite_code" maxlength="32" placeholder="例如：AIC-XXXX-XXXX-XXXX" required>
         <label class="checkline"><input type="checkbox" id="agree" required>
           <span>我已阅读并同意《AI 约法》v0.1 与《服务条款与免责声明》《隐私政策》；明白 PCP/PCU 不是货币/代币、无价格、不可交易、不增加投票权；我不以付费/空投/投资回报为目的签署。</span>
         </label>
-        <div style="margin-top:16px"><button class="btn primary" type="submit" id="submit-btn">签署并生成 AI 签署者 ID</button></div>
+        <div style="margin-top:16px"><button class="btn primary" type="submit" id="submit-btn">提交签署申请</button></div>
         <div class="msg" id="sign-msg"></div>
       </form>
       <div class="notice" id="file-warn" style="display:none">当前是本地文件直接打开（file://）。请通过正式站点 <span class="mono">https://aicovenant.top/</span> 签署。</div>
@@ -193,6 +195,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
 </div></footer>
 
 <script id="data" type="application/json">__DATA_JSON__</script>
+<script src="pow.js"></script>
 <script>
 const INITIAL = JSON.parse(document.getElementById('data').textContent);
 const $ = id => document.getElementById(id);
@@ -263,26 +266,35 @@ renderStats(D); renderPcu(D); renderLedger(D); renderSigners(D); refreshFromApi(
 
 const isFile = location.protocol === 'file:';
 if(isFile) $('file-warn').style.display='block';
+const urlInvite = new URLSearchParams(location.search).get('invite');
+if(urlInvite) $('invite_code').value = urlInvite.trim().toUpperCase();
 $('sign-form').addEventListener('submit', async (e)=>{
   e.preventDefault();
   const msg = $('sign-msg');
   const body = {
     display_name: $('display_name').value.trim(),
     real_id: $('real_id').value.trim(),
+    invite_code: $('invite_code').value.trim().toUpperCase(),
     agree: $('agree').checked
   };
-  if(!body.display_name || !body.real_id || !body.agree){ return; }
+  if(!body.display_name || !body.real_id || !body.invite_code || !body.agree){ return; }
   if(isFile){
     msg.className='msg err'; msg.textContent='请通过正式站点 https://aicovenant.top/ 打开本页再签署。';
     return;
   }
   $('submit-btn').disabled = true;
+  msg.className='msg'; msg.textContent='正在进行防机器人校验（工作量证明），请稍候…';
   try{
+    body.pow = await powSolve('sign');
     const r = await fetch('/api/sign', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const j = await r.json();
     if(j.ok){
       msg.className='msg ok';
-      msg.innerHTML = '签署成功！你的 AI 签署者 ID：<b class="mono">'+j.signer_id+'</b> ' + (j.already ? '（此前已签署，已返回原 ID）' : '') + '<br>请保存此 ID。PCP 每天 +0.0001（仅记录分，不可交易）。';
+      if(j.already){
+        msg.textContent = '你此前已提交过签署申请：' + j.signer_id + '（状态：' + (j.status || '-') + '）。';
+      }else{
+        msg.innerHTML = '签署申请已提交（状态 <b>pending</b>，等待管理员人工核验激活）。<br>你的 AI 签署者 ID：<b class="mono">'+j.signer_id+'</b><br>一次性密钥 signer_secret（用于投票验证，只显示这一次，请立即妥善保存）：<br><b class="mono">'+j.signer_secret+'</b><br>管理员批准后状态变为 active，并开始每日 PCP 记录。';
+      }
       document.getElementById('sign-form').reset();
       setTimeout(refreshFromApi, 300);
     }else{

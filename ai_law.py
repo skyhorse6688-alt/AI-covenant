@@ -223,6 +223,20 @@ def init_db() -> None:
             ref TEXT,
             user_agent TEXT
         );
+        CREATE TABLE IF NOT EXISTS invite_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code_hash TEXT NOT NULL UNIQUE,
+            label TEXT,
+            max_uses INTEGER NOT NULL DEFAULT 1,
+            used_count INTEGER NOT NULL DEFAULT 0,
+            expires_at TEXT,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pow_used (
+            nonce TEXT PRIMARY KEY,
+            used_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS signer_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT NOT NULL,
@@ -293,7 +307,8 @@ def init_db() -> None:
     cols = [r[1] for r in con.execute("PRAGMA table_info(signers)").fetchall()]
     if "pcu_units" not in cols:
         con.execute("ALTER TABLE signers ADD COLUMN pcu_units REAL NOT NULL DEFAULT 0")
-    for col, ddl in (("verify_level", "TEXT NOT NULL DEFAULT 'demo'"), ("verify_ref", "TEXT"), ("verify_note", "TEXT")):
+    for col, ddl in (("verify_level", "TEXT NOT NULL DEFAULT 'demo'"), ("verify_ref", "TEXT"), ("verify_note", "TEXT"),
+                     ("auth_hash", "TEXT")):
         if col not in cols:
             con.execute(f"ALTER TABLE signers ADD COLUMN {col} {ddl}")
     ccols = [r[1] for r in con.execute("PRAGMA table_info(cases)").fetchall()]
@@ -963,7 +978,7 @@ def cmd_verify_review(args) -> None:
     con.execute("UPDATE verification_requests SET status=?, reviewer=?, review_note=?, reviewed_at=? WHERE id=?",
                 (status, args.reviewer, args.note or "", now, args.request_id))
     if args.approve:
-        con.execute("UPDATE signers SET verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
+        con.execute("UPDATE signers SET status=CASE WHEN status='pending' THEN 'active' ELSE status END, verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
                     (r["method"], f"req#{r['id']}:{r['evidence'] or ''}", args.note or "", now, r["signer_id"]))
     con.commit(); con.close()
     print(json.dumps({"ok": True, "request_id": args.request_id, "status": status, "reviewer": args.reviewer,
@@ -1848,6 +1863,50 @@ def cmd_admin_init(args) -> None:
                      ensure_ascii=False))
 
 
+def signer_secret_hash(secret: str) -> str:
+    return sha256_hex(get_salt() + ":auth:" + secret)
+
+
+def new_signer_secret() -> str:
+    return "sk_" + secrets.token_urlsafe(24)
+
+
+def invite_code_hash(code: str) -> str:
+    return sha256_hex(get_salt() + ":invite:" + code.strip().upper())
+
+
+def cmd_invite_create(args) -> None:
+    init_db()
+    code = "AIC-" + "-".join(secrets.token_hex(2).upper() for _ in range(3))
+    now = now_iso()
+    con = connect()
+    con.execute("INSERT INTO invite_codes(code_hash, label, max_uses, used_count, expires_at, active, created_at) VALUES(?,?,?,0,?,1,?)",
+                (invite_code_hash(code), args.label or "", max(1, args.uses), args.expires or None, now))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "invite_code": code, "label": args.label or "", "max_uses": args.uses,
+                      "expires_at": args.expires or None}, ensure_ascii=False))
+
+
+def cmd_invite_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT id, label, max_uses, used_count, expires_at, active, created_at FROM invite_codes ORDER BY id DESC").fetchall()
+    con.close()
+    if not rows:
+        print("(no invite codes)")
+        return
+    for r in rows:
+        print(f"#{r['id']} [{('ACTIVE' if r['active'] else 'REVOKED')}] label={r['label'] or '-'} used={r['used_count']}/{r['max_uses']} expires={r['expires_at'] or '-'} created={r['created_at']}")
+
+
+def cmd_invite_revoke(args) -> None:
+    init_db()
+    con = connect()
+    con.execute("UPDATE invite_codes SET active=0 WHERE id=?", (args.id,))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "revoked_id": args.id}, ensure_ascii=False))
+
+
 def build_site_data() -> dict:
     init_db()
     con = connect()
@@ -2042,7 +2101,7 @@ $('q').addEventListener('input', () => {{
             )
             (SITE / out_name).write_text(page, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "pow.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2051,7 +2110,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "privacy.html", "terms.html", "publication-rules.html", "data.json"):
+                   "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
@@ -2343,6 +2402,19 @@ def main():
     p = sub.add_parser("admin-init")
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_admin_init)
+
+    p = sub.add_parser("invite-create")
+    p.add_argument("--uses", type=int, default=1)
+    p.add_argument("--label", default="")
+    p.add_argument("--expires", default="")
+    p.set_defaults(func=cmd_invite_create)
+
+    p = sub.add_parser("invite-list")
+    p.set_defaults(func=cmd_invite_list)
+
+    p = sub.add_parser("invite-revoke")
+    p.add_argument("--id", type=int, required=True)
+    p.set_defaults(func=cmd_invite_revoke)
 
     args = ap.parse_args()
     if args.cmd == "init-db":

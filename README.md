@@ -141,6 +141,20 @@ python -X utf8 ai_law.py ekyc-complete --session-id 1 --result approved --extern
 - 未配置供应商时 `ekyc-start` 建 `demo_manual` 会话（提示先按人工复核走）；配置齐全时建 `awaiting_callback` 会话，等接入方调用供应商 SDK/回调后 `ekyc-complete --result approved`，通过后签署者 `verify_level=ekyc`。
 - 真实 SDK 调用、活体检测、webhook 验签（HMAC）由接入持牌供应商时实现——本仓库不伪造供应商结果。
 
+### 防机器人签署与账户安全（试运行/种子阶段）
+
+- **邀请码**：种子阶段默认必须邀请码（环境变量 `AI_LAW_REQUIRE_INVITE=0` 可临时关闭）。命令：
+  ```powershell
+  python -X utf8 ai_law.py invite-create --uses 20 --label "seed-batch-1" [--expires 2027-01-31]
+  python -X utf8 ai_law.py invite-list
+  python -X utf8 ai_law.py invite-revoke --id 1
+  ```
+- **工作量证明（PoW）**：`GET /api/challenge?purpose=sign|case|vote` 返回挑战；客户端（`site/pow.js`）求 SHA-256 前缀解；服务端校验签名、时效（900 秒）与一次性（`pow_used` 表）；`/api/sign`、`/api/case`、`/api/vote` 均需携带 `pow`。
+- **新签署 = pending 隔离**：在线签署创建的状态为 `pending`，**不发 PCP、不能投票、不算 active**；管理员核验通过后变 `active`（`verify-review --approve` 或管理台 `/admin.html` 的待审核签署者按钮）。
+- **signer_secret（一次性密钥）**：签署成功返回一次 `signer_secret`（只显示一次），数据库只存加盐哈希；投票必须同时提供 `signer_id + signer_secret`，防止别人看到公开的 signer_id 后冒名投票。
+- **限流**：`/api/sign` 3 次/10 分钟/IP 哈希、`/api/case` 3 次/10 分钟、`/api/vote` 30 次/10 分钟、`/api/challenge` 120 次/10 分钟；超限返回 429 + `retry_after`。
+- 管理接口：`GET /api/admin/queue` 返回 `pending_signers`；`POST /api/admin/signer-status` `{signer_id, status}` 可激活/拒绝/暂停签署者。
+
 ### 零服务器线上入口（GitHub Issue Forms + Actions，Phase 1）
 
 GitHub Pages 是静态站，线上提交走 GitHub Issues（`.github/ISSUE_TEMPLATE/`）：

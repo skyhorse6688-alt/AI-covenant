@@ -57,6 +57,54 @@ def rate_allow(ip_hash: str, bucket: str, limit: int, window_sec: int) -> tuple[
         return True, 0
 
 
+POW_DIFFICULTY = {"sign": 4, "case": 4, "vote": 4}
+
+
+def _pow_secret() -> str:
+    try:
+        salt = ai_law.get_salt()
+    except Exception:
+        salt = "ai-covenant"
+    return hashlib.sha256((salt + ":pow").encode("utf-8")).hexdigest()
+
+
+def make_challenge(purpose: str) -> dict:
+    diff = POW_DIFFICULTY.get(purpose, 4)
+    nonce = secrets.token_hex(8)
+    ts = int(time.time())
+    sig = hmac.new(_pow_secret().encode(), f"{purpose}:{nonce}:{ts}:{diff}".encode(), hashlib.sha256).hexdigest()[:32]
+    return {"nonce": nonce, "ts": ts, "difficulty": diff, "sig": sig, "purpose": purpose}
+
+
+def verify_pow(con, purpose: str, pow_obj) -> tuple[bool, str]:
+    if not isinstance(pow_obj, dict):
+        return False, "missing pow"
+    nonce = str(pow_obj.get("nonce") or "")
+    ts_s = str(pow_obj.get("ts") or "")
+    diff_s = str(pow_obj.get("difficulty") or "")
+    sig = str(pow_obj.get("sig") or "")
+    sol = str(pow_obj.get("solution") or "")
+    if not nonce or not ts_s.isdigit() or not diff_s.isdigit() or not sig or not sol or len(sol) > 64:
+        return False, "bad pow fields"
+    if int(diff_s) != POW_DIFFICULTY.get(purpose, 4):
+        return False, "bad difficulty"
+    now = int(time.time())
+    ts = int(ts_s)
+    if ts < now - 900 or ts > now + 60:
+        return False, "pow expired"
+    expect = hmac.new(_pow_secret().encode(), f"{purpose}:{nonce}:{ts_s}:{diff_s}".encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expect):
+        return False, "bad pow sig"
+    h = hashlib.sha256((nonce + ":" + sol).encode("utf-8")).hexdigest()
+    if not h.startswith("0" * int(diff_s)):
+        return False, "pow not solved"
+    try:
+        con.execute("INSERT INTO pow_used(nonce, used_at) VALUES(?,?)", (nonce, ai_law.now_iso()))
+    except sqlite3.IntegrityError:
+        return False, "pow reused"
+    return True, ""
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(SITE), **kwargs)
@@ -151,6 +199,18 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/cases.html"
         elif path == "/admin":
             self.path = "/admin.html"
+        elif path == "/api/challenge":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                purpose = (q.get("purpose") or ["sign"])[0].strip()
+                if purpose not in POW_DIFFICULTY:
+                    return self._json(400, {"ok": False, "error": "purpose must sign|case|vote"})
+                ok, retry = rate_allow(self._ip_hash(), "challenge", 120, 600)
+                if not ok:
+                    return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+                return self._json(200, {"ok": True, **make_challenge(purpose)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/summary":
             try:
                 d = ai_law.build_site_data()
@@ -211,11 +271,13 @@ class Handler(SimpleHTTPRequestHandler):
                 cases = [dict(r) for r in con.execute("SELECT id, title, respondent, rule, status, sanction_level, updated_at FROM cases WHERE status IN ('docket','answered','appealed') ORDER BY id DESC").fetchall()]
                 appeals = [dict(r) for r in con.execute("SELECT id, case_id, appellant, reason, prev_status, created_at FROM case_appeals WHERE status='pending' ORDER BY id DESC").fetchall()]
                 ekyc = [dict(r) for r in con.execute("SELECT id, signer_id, provider, status, created_at FROM ekyc_sessions WHERE status='created' OR status='awaiting_callback' ORDER BY id DESC").fetchall()]
+                pending_signers = [dict(r) for r in con.execute("SELECT signer_id, display_name, status, verify_level, created_at FROM signers WHERE status='pending' ORDER BY created_at DESC").fetchall()]
                 counts = {k: con.execute(f"SELECT COUNT(*) c FROM {t}").fetchone()["c"] for k, t in
                           (("signers", "signers"), ("cases", "cases"), ("proposals", "proposals"), ("votes", "votes"))}
                 con.close()
                 return self._json(200, {"ok": True, "pending_verifications": ver, "pending_cases": cases,
-                                        "pending_appeals": appeals, "pending_ekyc": ekyc, "counts": counts,
+                                        "pending_appeals": appeals, "pending_ekyc": ekyc,
+                                        "pending_signers": pending_signers, "counts": counts,
                                         "today": _date.today().isoformat()})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
@@ -238,6 +300,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_admin_case()
         if path == "/api/admin/verify-review":
             return self._handle_admin_verify()
+        if path == "/api/admin/signer-status":
+            return self._handle_admin_signer_status()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -250,53 +314,77 @@ class Handler(SimpleHTTPRequestHandler):
         display_name = str(body.get("display_name") or "").strip()
         real_id = str(body.get("real_id") or "").strip()
         agree = bool(body.get("agree"))
+        invite_code = str(body.get("invite_code") or "").strip().upper()
         if not agree:
             return self._json(400, {"ok": False, "error": "必须先勾选同意公约"})
         if not display_name or len(display_name) > 40:
             return self._json(400, {"ok": False, "error": "显示名必须为 1–40 个字符"})
         if not real_id or len(real_id) > 80:
-            return self._json(400, {"ok": False, "error": "实名标识必须为 1–80 个字符（演示用，请勿填真实证件号）"})
+            return self._json(400, {"ok": False, "error": "唯一标识必须为 1–80 个字符"})
+        allowed, retry = rate_allow(self._ip_hash(), "sign", 3, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit: too many signups from this network, try later", "retry_after": retry})
 
         with LOCK:
+            con = None
             try:
                 ai_law.init_db()
-                signer_id = "S-" + ai_law.sha256_hex(ai_law.get_salt() + ":" + real_id)[:12]
                 con = ai_law.connect()
+                okp, perr = verify_pow(con, "sign", body.get("pow"))
+                if not okp:
+                    con.close()
+                    return self._json(400, {"ok": False, "error": "验证失败：" + perr})
+                signer_id = "S-" + ai_law.sha256_hex(ai_law.get_salt() + ":" + real_id)[:12]
                 row = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
                 if row:
-                    con.close()
+                    con.commit(); con.close()
                     return self._json(200, {"ok": True, "already": True, "signer_id": signer_id,
                                             "message": "already signed", "status": row["status"]})
                 today = _date.today().isoformat()
+                require_invite = os.environ.get("AI_LAW_REQUIRE_INVITE", "1") != "0"
+                if require_invite:
+                    if not invite_code:
+                        con.close()
+                        return self._json(403, {"ok": False, "error": "种子阶段需要邀请码（invite code）"})
+                    inv = con.execute(
+                        "SELECT id, max_uses, used_count, expires_at, active FROM invite_codes WHERE code_hash=?",
+                        (ai_law.invite_code_hash(invite_code),)).fetchone()
+                    if (not inv) or (not inv["active"]) or (inv["expires_at"] and inv["expires_at"] < today) or inv["used_count"] >= inv["max_uses"]:
+                        con.close()
+                        return self._json(403, {"ok": False, "error": "邀请码无效、已过期或已用完"})
                 now = ai_law.now_iso()
-                # 反女巫：同 IP 哈希 10 分钟内新签超限则拒绝
-                ip = self.client_address[0] if self.client_address else ""
-                ip_hash = ai_law.sha256_hex(ai_law.get_salt() + ":ip:" + ip)[:24]
+                ip_hash = self._ip_hash()
                 recent = con.execute(
                     "SELECT COUNT(*) c FROM signup_events WHERE ip_hash=? AND created_at >= datetime('now','localtime','-10 minutes')",
                     (ip_hash,)).fetchone()["c"]
-                if recent >= 10:
+                if recent >= 5:
                     con.close()
                     return self._json(429, {"ok": False, "error": "rate limit: too many signups from this network, try later"})
+                secret = ai_law.new_signer_secret()
+                auth_hash = ai_law.signer_secret_hash(secret)
                 con.execute(
-                    "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at) "
-                    "VALUES(?,?,?,?,?,0,?,?)",
-                    (signer_id, display_name, "active", today, today, now, now),
+                    "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at, auth_hash) "
+                    "VALUES(?,?,?,?,?,0,?,?,?)",
+                    (signer_id, display_name, "pending", today, today, now, now, auth_hash),
                 )
+                if require_invite and invite_code:
+                    con.execute("UPDATE invite_codes SET used_count = used_count + 1 WHERE code_hash=?", (ai_law.invite_code_hash(invite_code),))
                 con.execute("INSERT INTO signup_events(signer_id, created_at, ip_hash, user_agent, source) VALUES(?,?,?,?,?)",
                             (signer_id, now, ip_hash, str(self.headers.get("User-Agent") or "")[:200], "portal"))
                 self._record_event(con, "sign", signer_id, "portal")
                 con.commit()
                 con.close()
-                # 重新导出静态页（内嵌最新数据）
-                try:
-                    ai_law.cmd_export(None)
-                except Exception as e:
-                    ai_law.log("export after sign failed: " + repr(e))
-                ai_law.log(f"portal sign OK: {signer_id} ({display_name})")
+                self._export_site()
+                ai_law.log(f"portal sign OK (pending): {signer_id} ({display_name})")
                 return self._json(200, {"ok": True, "already": False, "signer_id": signer_id,
-                                        "message": "signed", "status": "active"})
+                                        "signer_secret": secret, "message": "signed_pending_review",
+                                        "status": "pending"})
             except Exception as e:
+                try:
+                    if con is not None:
+                        con.close()
+                except Exception:
+                    pass
                 try:
                     ai_law.log("portal sign ERROR: " + repr(e))
                 except Exception:
@@ -311,6 +399,7 @@ class Handler(SimpleHTTPRequestHandler):
             pid = int(body.get("proposal_id"))
             signer_id = str(body.get("signer_id") or "").strip()
             choice = str(body.get("choice") or "").strip()
+            signer_secret = str(body.get("signer_secret") or "").strip()
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
         if choice not in ("yes", "no", "abstain"):
@@ -322,6 +411,9 @@ class Handler(SimpleHTTPRequestHandler):
             ai_law.init_db()
             with LOCK:
                 con = ai_law.connect()
+                okp, perr = verify_pow(con, "vote", body.get("pow"))
+                if not okp:
+                    con.close(); return self._json(400, {"ok": False, "error": "验证失败：" + perr})
                 p = con.execute("SELECT * FROM proposals WHERE id=?", (pid,)).fetchone()
                 if not p:
                     con.close(); return self._json(404, {"ok": False, "error": "proposal not found"})
@@ -330,9 +422,12 @@ class Handler(SimpleHTTPRequestHandler):
                 today = _date.today().isoformat()
                 if today < p["voting_start"] or today > p["voting_end"]:
                     con.close(); return self._json(400, {"ok": False, "error": f"outside voting window {p['voting_start']}~{p['voting_end']}"})
-                s = con.execute("SELECT signer_id, status, signed_convention_at FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+                s = con.execute("SELECT signer_id, status, signed_convention_at, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
                 if not s or s["status"] != "active":
                     con.close(); return self._json(400, {"ok": False, "error": "signer not found or not active"})
+                if s["auth_hash"]:
+                    if not signer_secret or not hmac.compare_digest(ai_law.signer_secret_hash(signer_secret), s["auth_hash"]):
+                        con.close(); return self._json(401, {"ok": False, "error": "signer_secret required or invalid"})
                 cutoff = (_date.fromisoformat(p["snapshot_date"]) - timedelta(days=ai_law.SIGNER_MIN_ELIGIBLE_DAYS)).isoformat()
                 if not s["signed_convention_at"] or s["signed_convention_at"] > cutoff:
                     con.close(); return self._json(400, {"ok": False, "error": f"not eligible: need active & signed <= {cutoff}"})
@@ -374,13 +469,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
         if not title or not respondent or not rule or len(description) < 8:
             return self._json(400, {"ok": False, "error": "need title/respondent/rule and description >= 8 chars"})
-        allowed, retry = rate_allow(self._ip_hash(), "case", 5, 600)
+        allowed, retry = rate_allow(self._ip_hash(), "case", 3, 600)
         if not allowed:
             return self._json(429, {"ok": False, "error": "rate limit: too many reports from this network, try later", "retry_after": retry})
         try:
             ai_law.init_db()
             with LOCK:
                 con = ai_law.connect()
+                okp, perr = verify_pow(con, "case", body.get("pow"))
+                if not okp:
+                    con.close(); return self._json(400, {"ok": False, "error": "验证失败：" + perr})
                 cid = ai_law.case_open(con, title, respondent, rule, description, evidence, reporter)
                 self._record_event(con, "case", reporter, str(cid))
                 con.commit()
@@ -493,7 +591,7 @@ class Handler(SimpleHTTPRequestHandler):
                 con.execute("UPDATE verification_requests SET status=?, reviewer=?, review_note=?, reviewed_at=? WHERE id=?",
                             (status, reviewer, note, now, rid))
                 if approve:
-                    con.execute("UPDATE signers SET verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
+                    con.execute("UPDATE signers SET status=CASE WHEN status='pending' THEN 'active' ELSE status END, verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
                                 (r["method"], f"req#{rid}:{r['evidence'] or ''}", note, now, r["signer_id"]))
                 con.commit(); con.close()
                 self._export_site()
@@ -503,6 +601,44 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             try:
                 ai_law.log("portal admin verify ERROR: " + repr(e))
+            except Exception:
+                pass
+            return self._json(500, {"ok": False, "error": str(e)})
+
+
+    def _handle_admin_signer_status(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            signer_id = str(body.get("signer_id") or "").strip()
+            status = str(body.get("status") or "").strip()
+            actor = str(body.get("actor") or "admin")[:80]
+            note = str(body.get("note") or "")[:1000]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if status not in ("active", "yellow", "red", "suspended", "released", "revoked"):
+            return self._json(400, {"ok": False, "error": "bad status"})
+        if not signer_id:
+            return self._json(400, {"ok": False, "error": "signer_id required"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                old = con.execute("SELECT status FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+                if not old:
+                    con.close(); return self._json(404, {"ok": False, "error": "signer not found"})
+                now = ai_law.now_iso()
+                con.execute("UPDATE signers SET status=?, updated_at=? WHERE signer_id=?", (status, now, signer_id))
+                con.execute("INSERT INTO signer_events(signer_id, at, actor, action, note) VALUES(?,?,?,?,?)",
+                            (signer_id, now, actor, "status_change", f"{old['status']} -> {status} :: {note}"))
+                con.commit(); con.close()
+                self._export_site()
+                ai_law.log(f"portal admin signer status: {signer_id} -> {status} by {actor}")
+                return self._json(200, {"ok": True, "signer_id": signer_id, "from": old["status"], "to": status})
+        except Exception as e:
+            try:
+                ai_law.log("portal admin signer status ERROR: " + repr(e))
             except Exception:
                 pass
             return self._json(500, {"ok": False, "error": str(e)})

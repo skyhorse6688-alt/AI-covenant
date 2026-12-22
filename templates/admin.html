@@ -65,6 +65,9 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px sol
   <h2>待审验证请求（verify-review）</h2>
   <div class="card"><div id="ver_box" class="muted">加载中…</div></div>
 
+  <h2>待审核签署者（pending，需人工核验/激活）</h2>
+  <div class="card"><div id="signer_box" class="muted">加载中…</div></div>
+
   <h2>待处理案件（answer / judge / dismiss / release / evidence）</h2>
   <div class="card"><div id="case_box" class="muted">加载中…</div></div>
 
@@ -120,6 +123,24 @@ function renderVer(rows){
     }
     ok.onclick=()=>decide(true); no.onclick=()=>decide(false);
     row.append(rev,note,ok,no); card.append(row); box.append(card);
+  }
+}
+function renderSigners(rows){
+  const box = $('signer_box'); box.innerHTML='';
+  if(!rows || !rows.length){ box.className='muted'; box.textContent='暂无 pending 签署者'; return; }
+  box.className='';
+  for(const s of rows){
+    const card = document.createElement('div'); card.className='card2';
+    card.append(Object.assign(document.createElement('div'),{className:'mono',textContent:`${s.signer_id} · ${s.display_name || ''} · verify=${s.verify_level || '-'} · ${s.created_at}`}));
+    const row = document.createElement('div'); row.className='row'; row.style.marginTop='6px';
+    const ok = document.createElement('button'); ok.className='btn primary'; ok.textContent='激活为 active';
+    const no = document.createElement('button'); no.className='btn danger'; no.textContent='拒绝/撤销';
+    async function setStatus(status){
+      try{ await api('/api/admin/signer-status',{method:'POST',json:{signer_id:s.signer_id,status,actor:'admin',note:'admin console'}}); msg($('main_msg'),true,`签署者 ${s.signer_id} → ${status}`); loadAll(); }
+      catch(e){ msg($('main_msg'),false,'操作失败：'+e.message); }
+    }
+    ok.onclick=()=>setStatus('active'); no.onclick=()=>setStatus('revoked');
+    row.append(ok,no); card.append(row); box.append(card);
   }
 }
 function renderCases(rows){
@@ -182,7 +203,7 @@ async function loadQueue(){
   try{
     const q = await api('/api/admin/queue');
     $('mode-note').style.display='none';
-    renderCounts(q.counts); renderVer(q.pending_verifications); renderCases(q.pending_cases); renderAppeals(q);
+    renderCounts(q.counts); renderVer(q.pending_verifications); renderSigners(q.pending_signers); renderCases(q.pending_cases); renderAppeals(q);
     msg($('main_msg'), true, '队列已加载（今天 '+ (q.today||'') +'）');
   }catch(e){ msg($('main_msg'), false, '加载失败：'+e.message); }
 }

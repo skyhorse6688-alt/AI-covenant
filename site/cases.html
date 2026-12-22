@@ -67,6 +67,7 @@ textarea{min-height:80px}
   </div>
   <p class="muted" style="margin-bottom:50px">证据分级 A/B/C、排除清单、量刑建议见《判定清单_后台差别降智.md》与《举报模板_后台差别降智.md》。 · <a href="publication-rules.html">违规公示与申诉规则</a> · <a href="privacy.html">隐私政策</a> · <a href="terms.html">服务条款</a></p>
 </div>
+<script src="pow.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let MODE_API = false;
@@ -110,12 +111,16 @@ async function submitCase(){
     description:$('c_desc').value.trim(),evidence:$('c_ev').value.trim(),reporter:$('c_reporter').value.trim()};
   if(!body.title||!body.respondent||!body.rule||body.description.length<8){ msg.className='msg err'; msg.textContent='请填写标题/被举报方/规则/至少 8 字的事实描述'; return; }
   if(!MODE_API){ msg.className='msg err'; msg.textContent='当前无法连接提交接口，请通过 https://aicovenant.top/cases.html 访问。'; return; }
+  $('c_submit').disabled = true;
+  msg.className='msg'; msg.textContent='正在进行防机器人校验（工作量证明），请稍候…';
   try{
+    body.pow = await powSolve('case');
     const r=await fetch('/api/case',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(j.ok){ msg.className='msg ok'; msg.textContent='举报已受理：案件编号 #'+j.case_id+'（状态 docket，等待审查/答辩）'; $('c_title').value=''; $('c_desc').value=''; load(); }
     else{ msg.className='msg err'; msg.textContent='提交失败：'+(j.error||''); }
   }catch(e){ msg.className='msg err'; msg.textContent='提交失败：'+e; }
+  finally{ $('c_submit').disabled = false; }
 }
 function fillTemplate(){
   const tpl = `【事实经过】\n1. 时间：YYYY-MM-DD HH:MM\n2. 账号/套餐/地区：\n3. 模型/版本：\n4. 操作：\n5. 预期：\n6. 实际：\n\n【对照测试】\n- 账号 A / 套餐 / 地区：\n- 账号 B / 套餐 / 地区：\n- 相同提示词重复次数：\n- API 元数据（model/usage/system_fingerprint）：\n- 盲评/第三方复核：\n\n【证据链接/附件】\n- \n\n【影响与诉求】\n- `;
