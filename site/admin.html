@@ -112,6 +112,17 @@ function renderVer(rows){
     const card = document.createElement('div'); card.className='card2';
     card.append(Object.assign(document.createElement('div'),{className:'mono',textContent:`#${v.id} · signer=${v.signer_id} · method=${v.method} · ${v.created_at}`}));
     card.append(Object.assign(document.createElement('div'),{className:'muted',textContent:`evidence: ${v.evidence || '-'}`}));
+    if(v.has_media){
+      const vid = document.createElement('video'); vid.controls = true; vid.playsInline = true; vid.preload = 'metadata';
+      vid.style.width = '100%'; vid.style.maxWidth = '420px'; vid.style.background = '#000'; vid.style.borderRadius = '10px'; vid.style.marginTop = '8px';
+      card.append(vid);
+      fetch('/api/admin/verification-media?request_id=' + v.id, {headers: {'X-Admin-Token': getToken()}})
+        .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        .then(b => { vid.src = URL.createObjectURL(b); })
+        .catch(e => { card.append(Object.assign(document.createElement('div'), {className:'muted', textContent:'视频加载失败：' + e})); });
+    } else {
+      card.append(Object.assign(document.createElement('div'), {className:'muted', textContent:'（此请求没有活体视频）'}));
+    }
     const row = document.createElement('div'); row.className='row'; row.style.marginTop='6px';
     const rev = document.createElement('input'); rev.placeholder='reviewer'; rev.value='admin';
     const note = document.createElement('input'); note.placeholder='review_note'; note.style.flex='1'; note.style.minWidth='160px';

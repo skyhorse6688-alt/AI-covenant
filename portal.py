@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import email
 import hashlib
 import hmac
 import json
@@ -199,6 +200,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/cases.html"
         elif path == "/admin":
             self.path = "/admin.html"
+        elif path == "/verify":
+            self.path = "/verify.html"
         elif path == "/api/challenge":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -267,7 +270,9 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 ai_law.init_db()
                 con = ai_law.connect()
-                ver = [dict(r) for r in con.execute("SELECT id, signer_id, method, evidence, status, created_at FROM verification_requests WHERE status='pending' ORDER BY id DESC").fetchall()]
+                ver = [dict(r) for r in con.execute("SELECT id, signer_id, method, evidence, status, created_at, media_path, media_mime FROM verification_requests WHERE status='pending' ORDER BY id DESC").fetchall()]
+                for v in ver:
+                    v["has_media"] = bool(v.pop("media_path", None))
                 cases = [dict(r) for r in con.execute("SELECT id, title, respondent, rule, status, sanction_level, updated_at FROM cases WHERE status IN ('docket','answered','appealed') ORDER BY id DESC").fetchall()]
                 appeals = [dict(r) for r in con.execute("SELECT id, case_id, appellant, reason, prev_status, created_at FROM case_appeals WHERE status='pending' ORDER BY id DESC").fetchall()]
                 ekyc = [dict(r) for r in con.execute("SELECT id, signer_id, provider, status, created_at FROM ekyc_sessions WHERE status='created' OR status='awaiting_callback' ORDER BY id DESC").fetchall()]
@@ -281,11 +286,74 @@ class Handler(SimpleHTTPRequestHandler):
                                         "today": _date.today().isoformat()})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/verify/status":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                signer_id = (q.get("signer_id") or [""])[0].strip()
+                secret = (q.get("signer_secret") or [""])[0].strip()
+                ai_law.init_db()
+                con = ai_law.connect()
+                s = con.execute("SELECT signer_id, status, verify_level, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+                if not s or not s["auth_hash"] or not secret or not hmac.compare_digest(ai_law.signer_secret_hash(secret), s["auth_hash"]):
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                vr = con.execute("SELECT id, method, status, review_note, created_at, reviewed_at FROM verification_requests WHERE signer_id=? ORDER BY id DESC LIMIT 1", (signer_id,)).fetchone()
+                con.close()
+                out = {"ok": True, "signer_id": signer_id, "status": s["status"], "verify_level": s["verify_level"]}
+                if vr:
+                    out["verification"] = dict(vr)
+                return self._json(200, out)
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/admin/sybil-audit":
             if not self._require_admin():
                 return
             try:
                 return self._json(200, ai_law.sybil_audit_data())
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/admin/verification-media":
+            if not self._require_admin():
+                return
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                rid = int((q.get("request_id") or [0])[0])
+                ai_law.init_db()
+                con = ai_law.connect()
+                row = con.execute("SELECT media_path, media_mime FROM verification_requests WHERE id=?", (rid,)).fetchone()
+                con.close()
+                if not row or not row["media_path"]:
+                    return self._json(404, {"ok": False, "error": "media not found"})
+                allow_dir = (ai_law.DATA / "verify_uploads").resolve()
+                fp = (ai_law.DATA / row["media_path"]).resolve()
+                if not str(fp).startswith(str(allow_dir)) or not fp.exists():
+                    return self._json(404, {"ok": False, "error": "media file not found"})
+                data = fp.read_bytes()
+                mime = row["media_mime"] or "application/octet-stream"
+                start, end = 0, len(data) - 1
+                status = 200
+                rng = self.headers.get("Range")
+                if rng and rng.startswith("bytes="):
+                    try:
+                        a, b = rng[6:].split("-", 1)
+                        if a:
+                            start = int(a)
+                        if b:
+                            end = min(int(b), len(data) - 1)
+                        status = 206
+                    except Exception:
+                        start, end, status = 0, len(data) - 1, 200
+                chunk = data[start:end + 1] if end >= start else b""
+                self.send_response(status)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(chunk)))
+                self.send_header("Accept-Ranges", "bytes")
+                if status == 206:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                self.send_header("Content-Disposition", "inline")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(chunk)
+                return
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         return super().do_GET()
@@ -304,6 +372,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_admin_signer_status()
         if path == "/api/admin/appeal-decide":
             return self._handle_admin_appeal_decide()
+        if path == "/api/verify/request":
+            return self._handle_verify_request()
         if path == "/api/admin/ekyc-start":
             return self._handle_admin_ekyc_start()
         if path == "/api/ekyc/webhook":
@@ -700,6 +770,93 @@ class Handler(SimpleHTTPRequestHandler):
                 pass
             return self._json(500, {"ok": False, "error": str(e)})
 
+
+    def _handle_verify_request(self):
+        MAX_UPLOAD = 15 * 1024 * 1024
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_UPLOAD:
+                return self._json(413, {"ok": False, "error": "上传过大或为空（上限 15MB）"})
+            raw = self.rfile.read(min(length, MAX_UPLOAD))
+            ctype = self.headers.get("Content-Type") or ""
+            fields, video, vmime = {}, None, None
+            if ctype.startswith("multipart/form-data"):
+                msg = email.message_from_bytes(b"Content-Type: " + ctype.encode("utf-8") + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw)
+                if msg.is_multipart():
+                    for part in msg.get_payload():
+                        name = part.get_param("name", header="content-disposition")
+                        filename = part.get_filename()
+                        payload = part.get_payload(decode=True) or b""
+                        if filename:
+                            video = payload
+                            vmime = (part.get_content_type() or "").lower()
+                            fname = filename
+                        elif name:
+                            fields[name] = payload.decode("utf-8", "ignore").strip()
+            else:
+                fields = json.loads(raw.decode("utf-8", "replace") or "{}")
+            signer_id = str(fields.get("signer_id") or "").strip()
+            secret = str(fields.get("signer_secret") or "").strip()
+            method = str(fields.get("method") or "manual").strip()
+            evidence = str(fields.get("evidence") or "").strip()[:1000]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad request: " + str(e)})
+        if method != "manual":
+            return self._json(400, {"ok": False, "error": "当前仅支持 manual 人工核验；ekyc 待供应商接入"})
+        if not signer_id or not secret:
+            return self._json(400, {"ok": False, "error": "signer_id 和 signer_secret 必填"})
+        if len(evidence) < 8:
+            return self._json(400, {"ok": False, "error": "请填写人工核验说明（至少 8 字，例如公开主页/GitHub 用户名等可核验信息）"})
+        if not video or len(video) < 1000:
+            return self._json(400, {"ok": False, "error": "必须上传活体录屏视频（张嘴/摇头，3–8 秒）"})
+        if len(video) > 12 * 1024 * 1024:
+            return self._json(413, {"ok": False, "error": "视频不能超过 12MB"})
+        mime = vmime or ""
+        if not (mime.startswith("video/") or mime == "application/octet-stream"):
+            return self._json(400, {"ok": False, "error": "视频格式需为 webm/mp4/mov"})
+        if "webm" in mime:
+            ext = "webm"
+        elif "quicktime" in mime or "mov" in mime:
+            ext = "mov"
+        else:
+            ext = "mp4"
+        allowed, retry = rate_allow(self._ip_hash(), "verify_req", 5, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = con.execute("SELECT signer_id, status, verify_level, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+                if not s:
+                    con.close(); return self._json(404, {"ok": False, "error": "signer not found"})
+                if not s["auth_hash"] or not hmac.compare_digest(ai_law.signer_secret_hash(secret), s["auth_hash"]):
+                    con.close(); return self._json(401, {"ok": False, "error": "signer_secret 无效"})
+                pend = con.execute("SELECT id, created_at FROM verification_requests WHERE signer_id=? AND status='pending' ORDER BY id DESC LIMIT 1", (signer_id,)).fetchone()
+                if pend:
+                    con.close()
+                    return self._json(400, {"ok": False, "error": f"已有待审核的人工验证请求 #{pend['id']}，请等待管理员处理"})
+                now = ai_law.now_iso()
+                cur = con.execute("INSERT INTO verification_requests(signer_id, method, evidence, status, created_at) VALUES(?,?,?,'pending',?)",
+                                  (signer_id, method, evidence, now))
+                rid = cur.lastrowid
+                updir = ai_law.DATA / "verify_uploads"
+                updir.mkdir(parents=True, exist_ok=True)
+                fname = f"{rid}_{secrets.token_hex(4)}.{ext}"
+                (updir / fname).write_bytes(video)
+                relp = f"verify_uploads/{fname}"
+                con.execute("UPDATE verification_requests SET media_path=?, media_mime=? WHERE id=?",
+                            (relp, mime if mime.startswith("video/") else {"webm": "video/webm", "mov": "video/quicktime", "mp4": "video/mp4"}[ext], rid))
+                con.commit(); con.close()
+                ai_law.log(f"portal verify-request: #{rid} signer={signer_id} media={relp} bytes={len(video)}")
+                return self._json(200, {"ok": True, "request_id": rid, "status": "pending",
+                                        "message": "已提交人工核验申请（含活体视频），等待管理员审核"})
+        except Exception as e:
+            try:
+                ai_law.log("portal verify request ERROR: " + repr(e))
+            except Exception:
+                pass
+            return self._json(500, {"ok": False, "error": str(e)})
 
     def _handle_admin_ekyc_start(self):
         if not self._require_admin():

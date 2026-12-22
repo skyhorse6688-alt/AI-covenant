@@ -318,6 +318,10 @@ def init_db() -> None:
     for col, ddl in (("recused", "INTEGER NOT NULL DEFAULT 0"), ("conflict_note", "TEXT"), ("declared_at", "TEXT")):
         if col not in jcols:
             con.execute(f"ALTER TABLE jury_assignments ADD COLUMN {col} {ddl}")
+    vcols = [r[1] for r in con.execute("PRAGMA table_info(verification_requests)").fetchall()]
+    for col, ddl in (("media_path", "TEXT"), ("media_mime", "TEXT")):
+        if col not in vcols:
+            con.execute(f"ALTER TABLE verification_requests ADD COLUMN {col} {ddl}")
     con.commit()
     con.close()
 
@@ -2115,7 +2119,7 @@ $('q').addEventListener('input', () => {{
             )
             (SITE / out_name).write_text(page, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "en.html", "pow.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "en.html", "pow.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2124,7 +2128,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
+                   "en.html", "verify.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())

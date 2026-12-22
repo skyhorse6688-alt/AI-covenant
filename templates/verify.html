@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · 人工核验 / Manual Verification</title>
+<style>
+:root{--bg:#0b1118;--card:#121c26;--card2:#172533;--line:#263747;--txt:#e8eef5;--muted:#93a4b5;--ac:#5eead4;--ac2:#93c5fd;--warn:#f6d18b;}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#081019,#0e1823 55%,#0b1118);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.6}
+a{color:var(--ac2);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:920px;margin:0 auto;padding:0 18px}
+nav{border-bottom:1px solid var(--line);background:rgba(8,16,25,.9)}
+nav .wrap{display:flex;justify-content:space-between;align-items:center;height:56px;flex-wrap:wrap}
+.brand{font-weight:700}.links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap}
+h1{font-size:25px;margin:24px 0 6px}h2{font-size:18px;margin:24px 0 10px}
+.muted{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:12px 0}
+.card2{background:var(--card2);border:1px solid #2c4a5b;border-radius:14px;padding:18px;margin:12px 0}
+label{display:block;font-size:13px;color:#c8d6e4;margin:12px 0 5px}
+input,textarea{width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:#0b141d;color:var(--txt);font-size:14px;font-family:inherit}
+textarea{min-height:110px}
+.btn{display:inline-block;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;font-size:14px;font-weight:600}
+.btn.primary{background:var(--ac);color:#05201b;border-color:var(--ac)}
+.btn:hover{filter:brightness(1.08)}
+.msg{padding:12px 14px;border-radius:10px;margin-top:12px;font-size:13px;display:none}
+.msg.ok{display:block;background:#0e2a25;border:1px solid #1e6b5c;color:#b7f5e8}
+.msg.err{display:block;background:#2c1717;border:1px solid #6e2c2c;color:#ffc9c9}
+.notice{background:#211b10;border:1px solid #6d5520;color:var(--warn);border-radius:10px;padding:10px 12px;font-size:12px;margin:10px 0}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · The AI Covenant</div>
+  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="vote.html">提案投票</a><a href="cases.html">服刑名单</a><a href="en.html">EN</a><a href="convention.html">公约全文</a></div>
+</div></nav>
+<div class="wrap">
+  <h1>人工核验 <span class="muted" style="font-size:14px;font-weight:400">Manual Verification</span></h1>
+  <p class="muted">新签署的账号状态为 <b>pending</b>（不计 PCP、不可投票）。提交人工核验申请，经管理员审核通过后变 <b>active</b> 并显示 verify_level=manual。</p>
+  <div class="notice">当前是人工核验阶段（真实 eKYC 供应商接入中）。请填写可核验的公开信息（例如 GitHub 主页、X/Twitter、个人网站、公开作品链接等）及说明；<b>请勿填写身份证号、护照号、手机号、邮箱、住址等敏感个人信息</b>。</div>
+
+  <div class="card2">
+    <label for="signer_id">你的 signer_id</label>
+    <input id="signer_id" placeholder="例如 S-xxxxxxxxxxxx">
+    <label for="signer_secret">你的 signer_secret（签署成功时返回的一次性密钥）</label>
+    <input id="signer_secret" type="password" placeholder="sk_...">
+    <label for="evidence">人工核验说明（公开主页链接 / 可核验信息）</label>
+    <textarea id="evidence" maxlength="1000" placeholder="例如：GitHub https://github.com/yourname ；我是本人，愿意配合管理员核验；了解公约内容。"></textarea>
+    <label>活体录屏（3–8 秒：正脸入镜 → 张张嘴 → 左右摇摇头）</label>
+    <div class="notice">录屏只用于管理员确认是真人操作，不公开展示；请勿提交他人视频。建议浏览器允许摄像头，或直接上传手机录好的视频。</div>
+    <video id="preview" autoplay muted playsinline style="width:100%;max-width:420px;background:#000;border-radius:10px;display:none"></video>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="rec_btn" type="button">开始录制活体视频</button>
+      <button class="btn" id="stop_btn" type="button" style="display:none">停止录制</button>
+    </div>
+    <label for="video_file">或上传视频文件（webm / mp4 / mov，≤12MB）</label>
+    <input id="video_file" type="file" accept="video/*">
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn primary" id="submit_btn">提交人工核验申请（含活体视频）</button>
+      <button class="btn" id="status_btn">查询我的状态</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">流程说明</h2>
+    <ol class="muted">
+      <li>签署成功后记下你的 <b>signer_id</b> 和 <b>signer_secret</b>（只显示一次）。</li>
+      <li>在本页提交人工核验说明 → 状态为 pending 的验证请求进入管理员队列。</li>
+      <li>管理员在 <a href="admin.html">管理台</a> 审核通过后，你的账号自动变为 active，verify_level=manual。</li>
+      <li>若信息不足，管理员会拒绝并填写说明；你可以修正后重新提交（同一时间只能有 1 条 pending 请求）。</li>
+    </ol>
+    <p class="muted">隐私与规则：<a href="privacy.html">隐私政策</a> · <a href="publication-rules.html">违规公示与申诉规则</a> · <a href="terms.html">服务条款</a></p>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+if(params.get('signer')) $('signer_id').value = params.get('signer');
+let recordedBlob = null, mediaRecorder = null, mediaStream = null, chunks = [];
+
+async function startRec(){
+  const msg = $('msg'), prev = $('preview');
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    msg.className='msg err'; msg.textContent='当前浏览器不支持摄像头录制，请用下方「上传视频文件」提交手机录制好的视频。'; return;
+  }
+  try{
+    mediaStream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480}}, audio:false});
+    prev.style.display='block'; prev.srcObject = mediaStream; prev.controls = false; prev.muted = true; prev.play();
+    chunks = [];
+    let mime = 'video/webm';
+    if(window.MediaRecorder && MediaRecorder.isTypeSupported){
+      if(!MediaRecorder.isTypeSupported('video/webm')) mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : '';
+    }
+    mediaRecorder = mime ? new MediaRecorder(mediaStream, {mimeType: mime}) : new MediaRecorder(mediaStream);
+    mediaRecorder.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      recordedBlob = new Blob(chunks, {type: mediaRecorder.mimeType || 'video/webm'});
+      const url = URL.createObjectURL(recordedBlob);
+      if(mediaStream){ mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+      prev.srcObject = null; prev.src = url; prev.controls = true; prev.muted = false; prev.loop = true; prev.play().catch(()=>{});
+      $('rec_btn').style.display='inline-block'; $('stop_btn').style.display='none';
+      $('video_file').value = '';
+      msg.className='msg ok'; msg.textContent='已录制 '+Math.round(recordedBlob.size/1024)+' KB，请回放确认能看清正脸、张嘴和摇头，然后提交。';
+    };
+    mediaRecorder.start();
+    $('rec_btn').style.display='none'; $('stop_btn').style.display='inline-block';
+    msg.className='msg ok'; msg.textContent='录制中…请正脸入镜，张张嘴、左右摇摇头，约 3–8 秒后点「停止录制」。';
+  }catch(e){
+    msg.className='msg err'; msg.textContent='无法打开摄像头：'+e+'（请改用上传视频文件）';
+  }
+}
+function stopRec(){
+  if(mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+}
+$('video_file').addEventListener('change', () => {
+  const f = $('video_file').files[0]; const msg = $('msg'), prev = $('preview');
+  if(!f) return;
+  if(f.size > 12*1024*1024){ msg.className='msg err'; msg.textContent='视频不能超过 12MB'; $('video_file').value=''; return; }
+  recordedBlob = f;
+  const url = URL.createObjectURL(f);
+  prev.style.display='block'; prev.srcObject = null; prev.src = url; prev.controls = true;
+  msg.className='msg ok'; msg.textContent='已选择视频文件：'+f.name+'（'+Math.round(f.size/1024)+' KB）';
+});
+async function submitReq(){
+  const msg = $('msg');
+  const sid = $('signer_id').value.trim(), sec = $('signer_secret').value.trim(), ev = $('evidence').value.trim();
+  if(!sid || !sec || ev.length < 8){ msg.className='msg err'; msg.textContent='请填写 signer_id、signer_secret 和至少 8 字的核验说明'; return; }
+  if(!recordedBlob){ msg.className='msg err'; msg.textContent='请先录制活体视频（张嘴/摇头）或上传视频文件'; return; }
+  $('submit_btn').disabled = true;
+  try{
+    const fd = new FormData();
+    fd.append('signer_id', sid); fd.append('signer_secret', sec); fd.append('method', 'manual'); fd.append('evidence', ev);
+    fd.append('video', recordedBlob, recordedBlob.name || ('liveness.' + ((recordedBlob.type || '').includes('mp4') ? 'mp4' : 'webm')));
+    const r = await fetch('/api/verify/request', {method:'POST', body: fd});
+    const j = await r.json();
+    if(j.ok){ msg.className='msg ok'; msg.textContent='人工核验申请已提交（含活体视频）：请求 #'+j.request_id+'（状态 pending）。管理员审核通过后账号变为 active；可点「查询我的状态」查看进度。'; }
+    else{ msg.className='msg err'; msg.textContent='提交失败：'+(j.error||'未知错误'); }
+  }catch(e){ msg.className='msg err'; msg.textContent='提交失败：'+e; }
+  finally{ $('submit_btn').disabled = false; }
+}
+async function checkStatus(){
+  const msg = $('msg');
+  const sid = $('signer_id').value.trim(), sec = $('signer_secret').value.trim();
+  if(!sid || !sec){ msg.className='msg err'; msg.textContent='请填写 signer_id 与 signer_secret'; return; }
+  try{
+    const r = await fetch('/api/verify/status?signer_id='+encodeURIComponent(sid)+'&signer_secret='+encodeURIComponent(sec));
+    const j = await r.json();
+    if(j.ok){
+      let s = '账号状态：' + j.status + ' · verify_level=' + j.verify_level;
+      if(j.verification) s += ' · 最近申请 #' + j.verification.id + ' ' + j.verification.status + (j.verification.review_note ? '（' + j.verification.review_note + '）' : '');
+      msg.className='msg ok'; msg.textContent = s;
+    } else { msg.className='msg err'; msg.textContent = '查询失败：' + (j.error||''); }
+  }catch(e){ msg.className='msg err'; msg.textContent='查询失败：'+e; }
+}
+$('rec_btn').addEventListener('click', startRec);
+$('stop_btn').addEventListener('click', stopRec);
+$('submit_btn').addEventListener('click', submitReq);
+$('status_btn').addEventListener('click', checkStatus);
+</script>
+</body></html>

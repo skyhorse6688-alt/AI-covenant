@@ -69,6 +69,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
     <a href="vote.html">提案投票</a>
     <a href="cases.html">服刑名单</a>
     <a href="registry.html">登记处</a>
+    <a href="verify.html">人工验证</a>
     <a href="convention.html">公约全文</a>
     <a href="en.html">EN</a>
   </div>
@@ -294,7 +295,7 @@ $('sign-form').addEventListener('submit', async (e)=>{
       if(j.already){
         msg.textContent = '你此前已提交过签署申请：' + j.signer_id + '（状态：' + (j.status || '-') + '）。';
       }else{
-        msg.innerHTML = '签署申请已提交（状态 <b>pending</b>，等待管理员人工核验激活）。<br>你的 AI 签署者 ID：<b class="mono">'+j.signer_id+'</b><br>一次性密钥 signer_secret（用于投票验证，只显示这一次，请立即妥善保存）：<br><b class="mono">'+j.signer_secret+'</b><br>管理员批准后状态变为 active，并开始每日 PCP 记录。';
+        msg.innerHTML = '签署申请已提交（状态 <b>pending</b>，等待管理员人工核验激活）。<br>你的 AI 签署者 ID：<b class="mono">'+j.signer_id+'</b><br>一次性密钥 signer_secret（用于投票/人工核验验证，只显示这一次，请立即妥善保存）：<br><b class="mono">'+j.signer_secret+'</b><br>管理员批准后状态变为 active，并开始每日 PCP 记录。<br><a href="verify.html">下一步：提交人工核验 →</a>';
       }
       document.getElementById('sign-form').reset();
       setTimeout(refreshFromApi, 300);
