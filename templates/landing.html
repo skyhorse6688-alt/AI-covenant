@@ -248,7 +248,7 @@ function renderSigners(d){
     const tr=document.createElement('tr');
     tr.append(Object.assign(document.createElement('td'),{textContent:s.signer_id,className:'mono'}));
     tr.append(Object.assign(document.createElement('td'),{textContent:s.display_name}));
-    tr.append(Object.assign(document.createElement('td'),{textContent:s.status}));
+    tr.append(Object.assign(document.createElement('td'),{textContent:s.status + (s.verify_level ? ' · ' + s.verify_level : '')}));
     tr.append(Object.assign(document.createElement('td'),{textContent:s.pcp + ' / ' + s.pcu}));
     tr.append(Object.assign(document.createElement('td'),{textContent:s.signed_convention_at||''}));
     tb.append(tr);

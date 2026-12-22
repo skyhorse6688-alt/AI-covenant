@@ -50,6 +50,7 @@ python -X utf8 ai_law.py export
 
 - `http://127.0.0.1:8765/` — 对外签署页 / 公约落地页（含签署表单）
 - `http://127.0.0.1:8765/registry.html` — 登记处（签署者、PCP/PCU、日账本）
+- `http://127.0.0.1:8765/vote.html` — 提案与秘密投票（查看提案/投票/ballot_code 验票）
 - `http://127.0.0.1:8765/convention.html` — 《AI 约法》全文
 
 > ⚠️ Phase 0 为演示：`real_id` 只做本地盐哈希，不是真实 KYC/活体；请勿填真实证件号。正式实名+活体在 Phase 1 接入。
@@ -84,10 +85,22 @@ python -X utf8 ai_law.py proposal-finalize --proposal 1
 - 秘密票据：返回随机 `ballot_code` 用于验票；公开统计只输出 yes/no/abstain、参与率/赞成率/tally_hash，不公开 signer→vote 映射（Phase 2 升级盲签名/ZK nullifier）。
 - 分层门槛：核心 ≥35% 参与且 ≥75% 有效赞成；普通 ≥25% 且 ≥65%；技术 ≥15% 且 ≥60%。
 
+### 人工验证 / 反女巫审计（Phase 1）
+
+```powershell
+python -X utf8 ai_law.py verify-request --signer-id <id> --method manual --evidence "说明"
+python -X utf8 ai_law.py verify-list
+python -X utf8 ai_law.py verify-review --request-id 1 --approve --reviewer <审核员> --note "..."
+python -X utf8 ai_law.py sybil-audit
+```
+
+- `verify_level`: demo / manual / ekyc（显示在登记处与扩展查询中）；真人 eKYC 供应商接口待接。
+- 门户注册会记 `signup_events`（盐哈希 IP + UA），同 IP 10 分钟 >10 次新签会被拒（429）；`sybil-audit` 报告同 IP/同名/同分钟批量异常（人工复核，不自动处罚）。
+
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [~] **Phase 1**：~~提案/秘密投票票据 CLI MVP~~（已做：快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；待做：实名+活体 eKYC、投票 Web UI 与 API、反女巫/水军检测、日账本哈希锚定（OpenTimestamps）、对外内容与种子签署。
+- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；扩展加投票入口/验证等级显示。待做：持牌 eKYC/活体接入、裁决/陪审流程、OpenTimestamps 锚定、对外内容与种子签署。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。

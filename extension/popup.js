@@ -56,7 +56,7 @@ function renderSearch() {
     const b = document.createElement('b'); b.textContent = s.display_name || '';
     const id = document.createElement('span'); id.className = 'mono'; id.textContent = ' ' + s.signer_id;
     const meta = document.createElement('div'); meta.className = 'muted';
-    meta.textContent = `状态 ${s.status} · PCP ${s.pcp} · PCU ${s.pcu} · 签署 ${s.signed_convention_at || '-'}`;
+    meta.textContent = `状态 ${s.status}${s.verify_level ? ' · 验证 ' + s.verify_level : ''} · PCP ${s.pcp} · PCU ${s.pcu} · 签署 ${s.signed_convention_at || '-'}`;
     div.append(b, id, meta);
     box.append(div);
   }
@@ -99,6 +99,7 @@ function openPath(path) {
 $('refresh').addEventListener('click', load);
 $('q').addEventListener('input', renderSearch);
 $('open-registry').addEventListener('click', () => openPath('/registry.html'));
+$('open-vote').addEventListener('click', () => openPath('/vote.html'));
 $('open-landing').addEventListener('click', () => openPath('/'));
 $('open-convention').addEventListener('click', () => openPath('/convention.html'));
 load();

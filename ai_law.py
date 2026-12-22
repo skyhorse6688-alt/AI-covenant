@@ -182,11 +182,33 @@ def init_db() -> None:
             UNIQUE(proposal_id, signer_id),
             UNIQUE(ballot_code)
         );
+        CREATE TABLE IF NOT EXISTS verification_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            signer_id TEXT NOT NULL,
+            method TEXT NOT NULL,
+            evidence TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            reviewer TEXT,
+            review_note TEXT,
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS signup_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            signer_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            ip_hash TEXT,
+            user_agent TEXT,
+            source TEXT
+        );
         """
     )
     cols = [r[1] for r in con.execute("PRAGMA table_info(signers)").fetchall()]
     if "pcu_units" not in cols:
         con.execute("ALTER TABLE signers ADD COLUMN pcu_units REAL NOT NULL DEFAULT 0")
+    for col, ddl in (("verify_level", "TEXT NOT NULL DEFAULT 'demo'"), ("verify_ref", "TEXT"), ("verify_note", "TEXT")):
+        if col not in cols:
+            con.execute(f"ALTER TABLE signers ADD COLUMN {col} {ddl}")
     con.commit()
     con.close()
 
@@ -788,11 +810,76 @@ def cmd_proposal_finalize(args) -> None:
     print(json.dumps({"ok": True, "proposal_id": args.proposal, "status": status, "result": t}, ensure_ascii=False, indent=1))
 
 
+# ---------------------------------------------------------------- Phase 1：人工验证 / 反女巫审计
+def cmd_verify_request(args) -> None:
+    init_db()
+    con = connect()
+    s = con.execute("SELECT signer_id, verify_level FROM signers WHERE signer_id=?", (args.signer_id,)).fetchone()
+    if not s:
+        print("ERROR: signer not found"); sys.exit(2)
+    if args.method not in ("manual", "ekyc"):
+        print("ERROR: method must be manual|ekyc"); sys.exit(2)
+    now = now_iso()
+    cur = con.execute(
+        "INSERT INTO verification_requests(signer_id, method, evidence, status, created_at) VALUES(?,?,?,'pending',?)",
+        (args.signer_id, args.method, args.evidence or "", now),
+    )
+    rid = cur.lastrowid
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "request_id": rid, "signer_id": args.signer_id, "method": args.method, "status": "pending"}, ensure_ascii=False))
+
+
+def cmd_verify_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT id, signer_id, method, evidence, status, reviewer, review_note, created_at, reviewed_at FROM verification_requests ORDER BY id DESC").fetchall()
+    con.close()
+    for r in rows:
+        print(f"#{r['id']} {r['signer_id']} method={r['method']} status={r['status']} reviewer={r['reviewer'] or '-'} evidence={r['evidence'] or '-'}")
+
+
+def cmd_verify_review(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT * FROM verification_requests WHERE id=?", (args.request_id,)).fetchone()
+    if not r:
+        print("ERROR: request not found"); sys.exit(2)
+    if r["status"] != "pending":
+        print(f"ERROR: request already {r['status']}"); sys.exit(2)
+    now = now_iso()
+    status = "approved" if args.approve else "rejected"
+    con.execute("UPDATE verification_requests SET status=?, reviewer=?, review_note=?, reviewed_at=? WHERE id=?",
+                (status, args.reviewer, args.note or "", now, args.request_id))
+    if args.approve:
+        con.execute("UPDATE signers SET verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
+                    (r["method"], f"req#{r['id']}:{r['evidence'] or ''}", args.note or "", now, r["signer_id"]))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "request_id": args.request_id, "status": status, "reviewer": args.reviewer,
+                      "signer_id": r["signer_id"], "method": r["method"]}, ensure_ascii=False))
+
+
+def cmd_sybil_audit(args) -> None:
+    init_db()
+    con = connect()
+    findings = {"same_ip_clusters": [], "same_display_name": [], "burst_minutes": []}
+    # same ip_hash (portal signups only)
+    for r in con.execute("SELECT ip_hash, COUNT(*) c, GROUP_CONCAT(signer_id) ids FROM signup_events WHERE ip_hash IS NOT NULL AND ip_hash != '' GROUP BY ip_hash HAVING c > 1 ORDER BY c DESC LIMIT 20").fetchall():
+        findings["same_ip_clusters"].append({"ip_hash": r["ip_hash"][:16] + "…", "count": r["c"], "signer_ids": r["ids"].split(",")})
+    for r in con.execute("SELECT display_name, COUNT(*) c, GROUP_CONCAT(signer_id) ids FROM signers GROUP BY display_name HAVING c > 1 ORDER BY c DESC LIMIT 20").fetchall():
+        findings["same_display_name"].append({"display_name": r["display_name"], "count": r["c"], "signer_ids": r["ids"].split(",")})
+    # bursts: >=3 signups in same minute (portal events)
+    for r in con.execute("SELECT substr(created_at,1,16) minute, COUNT(*) c, GROUP_CONCAT(signer_id) ids FROM signup_events GROUP BY minute HAVING c >= 3 ORDER BY c DESC LIMIT 20").fetchall():
+        findings["burst_minutes"].append({"minute": r["minute"], "count": r["c"], "signer_ids": r["ids"].split(",")})
+    con.close()
+    print(json.dumps({"ok": True, "generated_at": now_iso(), "findings": findings,
+                      "note": "Phase 1 启发式审计：同 IP 哈希/同名/同分钟批量；需人工复核 + 申诉，不自动处罚"}, ensure_ascii=False, indent=1))
+
+
 def build_site_data() -> dict:
     init_db()
     con = connect()
     signers = [dict(r) for r in con.execute(
-        "SELECT signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, pcu_units, created_at FROM signers ORDER BY created_at, signer_id").fetchall()]
+        "SELECT signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, pcu_units, verify_level, created_at FROM signers ORDER BY created_at, signer_id").fetchall()]
     t0 = pcu_t0(con)
     today = _date.today().isoformat()
     founder_vested = pcu_founder_vested(today, t0)
@@ -1051,6 +1138,27 @@ def main():
     p = sub.add_parser("proposal-finalize")
     p.add_argument("--proposal", type=int, required=True)
     p.set_defaults(func=cmd_proposal_finalize)
+
+    p = sub.add_parser("verify-request")
+    p.add_argument("--signer-id", required=True)
+    p.add_argument("--method", default="manual", choices=["manual", "ekyc"])
+    p.add_argument("--evidence", default="")
+    p.set_defaults(func=cmd_verify_request)
+
+    p = sub.add_parser("verify-list")
+    p.set_defaults(func=cmd_verify_list)
+
+    p = sub.add_parser("verify-review")
+    p.add_argument("--request-id", type=int, required=True)
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--approve", action="store_true")
+    g.add_argument("--reject", action="store_true")
+    p.add_argument("--reviewer", required=True)
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_verify_review)
+
+    p = sub.add_parser("sybil-audit")
+    p.set_defaults(func=cmd_sybil_audit)
 
     args = ap.parse_args()
     if args.cmd == "init-db":

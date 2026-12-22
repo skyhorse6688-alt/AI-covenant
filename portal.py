@@ -139,11 +139,22 @@ class Handler(SimpleHTTPRequestHandler):
                                             "message": "already signed", "status": row["status"]})
                 today = _date.today().isoformat()
                 now = ai_law.now_iso()
+                # 反女巫：同 IP 哈希 10 分钟内新签超限则拒绝
+                ip = self.client_address[0] if self.client_address else ""
+                ip_hash = ai_law.sha256_hex(ai_law.get_salt() + ":ip:" + ip)[:24]
+                recent = con.execute(
+                    "SELECT COUNT(*) c FROM signup_events WHERE ip_hash=? AND created_at >= datetime('now','localtime','-10 minutes')",
+                    (ip_hash,)).fetchone()["c"]
+                if recent >= 10:
+                    con.close()
+                    return self._json(429, {"ok": False, "error": "rate limit: too many signups from this network, try later"})
                 con.execute(
                     "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at) "
                     "VALUES(?,?,?,?,?,0,?,?)",
                     (signer_id, display_name, "active", today, today, now, now),
                 )
+                con.execute("INSERT INTO signup_events(signer_id, created_at, ip_hash, user_agent, source) VALUES(?,?,?,?,?)",
+                            (signer_id, now, ip_hash, str(self.headers.get("User-Agent") or "")[:200], "portal"))
                 con.commit()
                 con.close()
                 # 重新导出静态页（内嵌最新数据）
