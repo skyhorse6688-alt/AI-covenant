@@ -140,6 +140,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/vote.html"
         elif path == "/cases":
             self.path = "/cases.html"
+        elif path == "/admin":
+            self.path = "/admin.html"
         elif path == "/api/summary":
             try:
                 d = ai_law.build_site_data()
@@ -206,6 +208,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "pending_verifications": ver, "pending_cases": cases,
                                         "pending_appeals": appeals, "pending_ekyc": ekyc, "counts": counts,
                                         "today": _date.today().isoformat()})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/admin/sybil-audit":
+            if not self._require_admin():
+                return
+            try:
+                return self._json(200, ai_law.sybil_audit_data())
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         return super().do_GET()

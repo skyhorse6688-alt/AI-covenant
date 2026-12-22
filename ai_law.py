@@ -1041,6 +1041,10 @@ def cmd_ekyc_list(args) -> None:
 
 
 def cmd_sybil_audit(args) -> None:
+    print(json.dumps(sybil_audit_data(), ensure_ascii=False, indent=1))
+
+
+def sybil_audit_data() -> dict:
     init_db()
     con = connect()
     findings = {
@@ -1077,9 +1081,9 @@ def cmd_sybil_audit(args) -> None:
     elif findings["recent_ip_clusters_24h"] or findings["same_ua_clusters"] or findings["burst_minutes"]:
         risk = "medium"
     summary = {k: len(v) for k, v in findings.items()}
-    print(json.dumps({"ok": True, "generated_at": now_iso(), "risk_level": risk, "summary": summary,
-                      "findings": findings,
-                      "note": "Phase 1 启发式审计：同 IP 哈希/同名/同 UA/同分钟批量/同 IP 多账号投票/单日批量举报；仅作线索，需人工复核 + 申诉，不自动处罚"}, ensure_ascii=False, indent=1))
+    return {"ok": True, "generated_at": now_iso(), "risk_level": risk, "summary": summary,
+            "findings": findings,
+            "note": "Phase 1 启发式审计：同 IP 哈希/同名/同 UA/同分钟批量/同 IP 多账号投票/单日批量举报；仅作线索，需人工复核 + 申诉，不自动处罚"}
 
 
 # ---------------------------------------------------------------- Phase 1：举报/裁决/服刑名单
@@ -2013,14 +2017,14 @@ $('q').addEventListener('input', () => {{
         )
         (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
     # GitHub Pages 源目录 /docs：同步静态页副本（screenshots 已在 docs/screenshots）
     docs_dir = BASE / "docs"
     docs_dir.mkdir(parents=True, exist_ok=True)
-    for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "data.json"):
+    for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html", "data.json"):
         src = SITE / fn
         if src.exists():
             (docs_dir / fn).write_bytes(src.read_bytes())

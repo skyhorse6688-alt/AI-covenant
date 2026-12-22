@@ -112,6 +112,8 @@ python -X utf8 ai_law.py admin-init --force    # 轮换 token（重启 portal �
   - `GET /api/admin/queue` → 待处理验证请求 / 待处理案件（docket/answered/appealed）/ pending 申诉 / 待审 eKYC / 总量计数
   - `POST /api/admin/case` `{case_id, action: answer|judge|dismiss|release|evidence, note, actor, level, panel, grade}`
   - `POST /api/admin/verify-review` `{request_id, approve, reviewer, note}`
+  - `GET /api/admin/sybil-audit` → 反女巫审计结果（等同 CLI `sybil-audit`）
+- 管理台页面：`http://127.0.0.1:8765/admin.html`（`/admin`）——输入管理员 token（仅存浏览器 sessionStorage）后可查看队列、批准/拒绝验证、记录答辩/裁决/驳回/释放/证据等级、查看反女巫审计；GitHub Pages 静态副本 `docs/admin.html` 仅作展示提示（无 API）。
 - 公开写接口限流（进程内滑动窗口，按盐哈希 IP 计）：`/api/vote` 30 次 / 10 分钟；`/api/case` 5 次 / 10 分钟；`/api/sign` 同 IP 10 分钟 >10 次新签拒绝（SQLite 级）。超限返回 429 + `retry_after` 秒数。
 - portal 每次 sign/vote/case 写入 `request_events(at, ip_hash, endpoint, signer_id, ref, user_agent)`，供 sybil-audit 跨账号异常检测（不含原始 IP）。
 
@@ -180,7 +182,7 @@ python -X utf8 ai_law.py case-release --case-id 1 --actor "panel" --note "..."
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；**OpenTimestamps 真实外部锚定**（anchor-ledger --method ots → data/ots/*.txt + *.ots，2026-12-22 已出证待比特币确认）；申诉/复审（case-appeal / case-appeal-decide）；签署者状态变更留痕（signer-events）；举报报告生成器 report-template（表单可一键填入模板）；种子签署邀请包（邀请话术/登记步骤/台账/DoD）；**AI Law Check 扩展 v0.2 已发布 GitHub Release 资产**（https://github.com/skyhorse6688-alt/AI-covenant/releases/tag/ai-law-check-v0.2.0）；**零服务器线上提交入口**（Issue Forms 举报/签署/提案/申诉 + Actions 自动校验打标回复，已实测通过）；**管理接口鉴权与限流**（admin-init / X-Admin-Token / /api/admin/* / 429 限流 / request_events）；**反女巫增强审计**（risk_level + 同 IP 投票/同 UA/24h 聚集/单日批量举报）；对外内容草稿 3 篇。待做：对接真实持牌 eKYC 供应商、OTS 等待比特币确认后再次 `ots-upgrade`、执行首批种子邀请。
+- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；**OpenTimestamps 真实外部锚定**（anchor-ledger --method ots → data/ots/*.txt + *.ots，2026-12-22 已出证待比特币确认）；申诉/复审（case-appeal / case-appeal-decide）；签署者状态变更留痕（signer-events）；举报报告生成器 report-template（表单可一键填入模板）；种子签署邀请包（邀请话术/登记步骤/台账/DoD）；**AI Law Check 扩展 v0.2 已发布 GitHub Release 资产**（https://github.com/skyhorse6688-alt/AI-covenant/releases/tag/ai-law-check-v0.2.0）；**零服务器线上提交入口**（Issue Forms 举报/签署/提案/申诉 + Actions 自动校验打标回复，已实测通过）；**管理接口鉴权与限流**（admin-init / X-Admin-Token / /api/admin/* / 429 限流 / request_events）；**反女巫增强审计**（risk_level + 同 IP 投票/同 UA/24h 聚集/单日批量举报）；**管理台页面 admin.html**（队列/验证审批/案件操作/审计展示）；对外内容草稿 3 篇。待做：对接真实持牌 eKYC 供应商、OTS 等待比特币确认后再次 `ots-upgrade`、执行首批种子邀请。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。
