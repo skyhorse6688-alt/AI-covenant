@@ -1456,6 +1456,72 @@ def cmd_report_template(args) -> None:
                       "missing_for_A": missing}, ensure_ascii=False, indent=1))
 
 
+def _ots_stamp(ledger_date: str, ledger_hash: str, timeout: float = 15.0) -> dict:
+    """用 OpenTimestamps 客户端库把一个规范文本（含 ledger_hash）提交到公共日历。
+    返回 {txt_path, ots_path, file_sha256, calendars_ok, calendars_failed, merged}。"""
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+    try:
+        import opentimestamps.calendar as otcal
+        from opentimestamps.calendar import RemoteCalendar
+        from opentimestamps.core.timestamp import DetachedTimestampFile
+        from opentimestamps.core.op import OpSHA256
+        from opentimestamps.core.serialize import StreamSerializationContext
+    except Exception as e:
+        raise SystemExit("ERROR: opentimestamps not installed; run: python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple opentimestamps-client  (" + str(e) + ")")
+    # 让库的 opener 走环境变量代理（HTTPS_PROXY/HTTP_PROXY）；直连时 ProxyHandler() 自动为直连
+    otcal._opener = urllib.request.build_opener(otcal._SameHostHttpsRedirectHandler, urllib.request.ProxyHandler())
+    ots_dir = DATA / "ots"
+    ots_dir.mkdir(parents=True, exist_ok=True)
+    txt = ots_dir / f"{ledger_date}.txt"
+    content = f"AI Covenant daily ledger anchor\ndate: {ledger_date}\nledger_hash: {ledger_hash}\n"
+    if (not txt.exists()) or txt.read_text(encoding="utf-8") != content:
+        txt.write_text(content, encoding="utf-8")
+    with open(txt, "rb") as fd:
+        ft = DetachedTimestampFile.from_fd(OpSHA256(), fd)
+    file_sha = ft.timestamp.msg.hex()
+    ots_path = ots_dir / f"{ledger_date}.txt.ots"
+    calendars = [
+        "https://a.pool.opentimestamps.org",
+        "https://alice.btc.calendar.opentimestamps.org",
+        "https://b.pool.opentimestamps.org",
+        "https://a.pool.eternitywall.com",
+        "https://ots.btc.catallaxy.com",
+    ]
+    ok, failed = [], []
+    ex = ThreadPoolExecutor(max_workers=len(calendars))
+    futs = {ex.submit(RemoteCalendar(u).submit, ft.timestamp.msg, timeout): u for u in calendars}
+    deadline = timeout + 8
+    import time as _time
+    end = _time.time() + deadline
+    merged = 0
+    try:
+        while futs and _time.time() < end:
+            done, _ = wait(list(futs.keys()), timeout=max(0.1, end - _time.time()), return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            for fu in done:
+                u = futs.pop(fu)
+                try:
+                    ts = fu.result()
+                    ft.timestamp.merge(ts)
+                    merged += 1
+                    ok.append(u)
+                except Exception as e:
+                    failed.append({"url": u, "error": repr(e)[:120]})
+    finally:
+        for fu in futs:
+            fu.cancel()
+        ex.shutdown(wait=False, cancel_futures=True)
+    if merged == 0:
+        raise SystemExit("ERROR: OTS submit failed on all calendars: " + json.dumps(failed[:3], ensure_ascii=False))
+    with open(ots_path, "wb") as f:
+        ft.serialize(StreamSerializationContext(f))
+    return {"txt_path": str(txt.relative_to(BASE)), "ots_path": str(ots_path.relative_to(BASE)),
+            "file_sha256": file_sha, "calendars_ok": ok, "calendars_failed": failed[:3],
+            "merged": merged, "ots_file_sha256": hashlib.sha256(ots_path.read_bytes()).hexdigest()}
+
+
 def cmd_anchor_ledger(args) -> None:
     init_db()
     con = connect()
@@ -1466,14 +1532,28 @@ def cmd_anchor_ledger(args) -> None:
     now = now_iso()
     method = args.method or "local"
     ref = args.ref or ""
+    extra = {}
+    if method == "ots":
+        try:
+            ots = _ots_stamp(args.date, obj.get("ledger_hash", ""), timeout=args.timeout)
+        except SystemExit as e:
+            con.close()
+            print(str(e))
+            sys.exit(2)
+        ref = f"ots:{ots['ots_path']} sha256={ots['file_sha256']}"
+        extra = {"ots": ots}
     obj.setdefault("anchor", {})
     obj["anchor"].update({"method": method, "ref": ref, "anchored_at": now})
+    if extra:
+        obj["anchor"].update(extra)
     p.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
     con.execute("UPDATE daily_ledger SET anchor_method=?, anchor_ref=? WHERE date=?", (method, ref, args.date))
     con.commit(); con.close()
     # append anchor log
     DATA.mkdir(parents=True, exist_ok=True)
     rec = {"date": args.date, "ledger_hash": obj.get("ledger_hash"), "method": method, "ref": ref, "anchored_at": now}
+    if extra:
+        rec.update(extra)
     with open(DATA / "anchors.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     print(json.dumps({"ok": True, **rec}, ensure_ascii=False))
@@ -1841,6 +1921,7 @@ def main():
     p.add_argument("--date", required=True)
     p.add_argument("--method", default="local")
     p.add_argument("--ref", default="")
+    p.add_argument("--timeout", type=float, default=15.0)
     p.set_defaults(func=cmd_anchor_ledger)
 
     p = sub.add_parser("jury-declare")

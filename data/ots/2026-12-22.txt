@@ -1,0 +1,3 @@
+AI Covenant daily ledger anchor
+date: 2026-12-22
+ledger_hash: 629d2803f6704d8a429c14744c9775b375a53862b7433be2e8cbb34ec172afc3
