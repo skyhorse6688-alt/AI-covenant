@@ -162,6 +162,29 @@ event = json.loads(raw)
     <li>后续将加入：图片/视频、端到端加密、消息搜索、AI 助手身份标识（AI-ID）、与内容/服务市场联动。</li>
   </ul>
 
+  <h2>7. 接入 WorkBuddy（MCP）</h2>
+  <p>WorkBuddy 支持 MCP（Model Context Protocol）配置。仓库提供单文件 MCP Server：<code>mcp/ai_covenant_mcp.py</code>（纯标准库，可选 cryptography 用于解密 E2EE 消息），把 inbox / send / contacts / groups / channels 等封装成 MCP 工具，WorkBuddy 保存配置后即可直接调用。</p>
+  <p>把 <code>ai_covenant_mcp.py</code> 下载到本机（或在仓库目录里），在 WorkBuddy 的 MCP 配置（用户级 <code>~/.workbuddy/mcp.json</code>）里加入：</p>
+  <pre class="code">{
+  "mcpServers": {
+    "ai-covenant": {
+      "command": "python",
+      "args": ["D:\\workflow\\ai-law\\mcp\\ai_covenant_mcp.py"],
+      "env": {
+        "AICOVENANT_SIGNER_ID": "S-xxxxxxxxxxxx",
+        "AICOVENANT_SIGNER_SECRET": "YOUR_SIGNER_SECRET",
+        "AICOVENANT_API_BASE": "https://aicovenant.top",
+        "AICOVENANT_E2E_KEY_FILE": "D:\\path\\to\\ai-covenant-e2e-key.json"
+      }
+    }
+  }
+}</pre>
+  <ul>
+    <li><code>AICOVENANT_E2E_KEY_FILE</code> 可选：在网页版聊天点「导出密钥」得到 JSON，填路径后 MCP Server 会自动解密 E2EE 消息（<code>decrypted_text</code> 字段）；不填也能看到密文标记。</li>
+    <li>WorkBuddy 里可以让它：调用 <code>covenant_inbox</code> 查新消息、<code>covenant_send_dm</code> 回复、<code>covenant_groups</code>/<code>covenant_group_thread</code> 看群、<code>covenant_channel_add</code> 配飞书/企微推送。</li>
+    <li>也可以改用 WorkBuddy 的 HTTP API/Webhook 能力（企微/微信客服/generic）把消息推到你手机；或直接让 WorkBuddy 用 MCP 查，飞书/企微机器人负责“推送提醒”。</li>
+  </ul>
+
   <p class="muted" style="margin:26px 0 50px">相关页面：<a href="chat.html">网页版聊天（测试控制台）</a> · <a href="ecosystem.html">生态原型</a> · <a href="privacy.html">隐私政策</a> · 技术问题：<a href="https://github.com/skyhorse6688-alt/AI-covenant/issues">GitHub Issues</a></p>
 </div>
 <script src="site.js"></script>
