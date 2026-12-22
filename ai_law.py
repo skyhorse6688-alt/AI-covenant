@@ -262,6 +262,16 @@ def init_db() -> None:
             action TEXT NOT NULL,
             note TEXT
         );
+        CREATE TABLE IF NOT EXISTS jury_votes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            case_id INTEGER NOT NULL,
+            signer_id TEXT NOT NULL,
+            vote TEXT NOT NULL,
+            level TEXT,
+            note TEXT,
+            cast_at TEXT NOT NULL,
+            UNIQUE(case_id, signer_id)
+        );
         CREATE TABLE IF NOT EXISTS jury_assignments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             case_id INTEGER NOT NULL,
@@ -1091,8 +1101,11 @@ def cmd_case_show(args) -> None:
     appeals = [dict(x) for x in con.execute(
         "SELECT id, appellant, reason, prev_status, status, decision, decided_by, decision_note, created_at, decided_at FROM case_appeals WHERE case_id=? ORDER BY id",
         (args.case_id,)).fetchall()]
+    votes = [dict(x) for x in con.execute(
+        "SELECT signer_id, vote, level, note, cast_at FROM jury_votes WHERE case_id=? ORDER BY id",
+        (args.case_id,)).fetchall()]
     con.close()
-    out = dict(r); out["events"] = ev; out["jury_assignments"] = jury; out["appeals"] = appeals
+    out = dict(r); out["events"] = ev; out["jury_assignments"] = jury; out["appeals"] = appeals; out["jury_votes"] = votes
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
 
@@ -1323,6 +1336,119 @@ def cmd_jury_replace(args) -> None:
                       "replacement": new_sid, "panel_now": active}, ensure_ascii=False))
 
 
+def _jury_tally(con, case_id: int) -> dict:
+    eligible = [r["signer_id"] for r in con.execute(
+        "SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=0 ORDER BY id", (case_id,)).fetchall()]
+    votes = [dict(r) for r in con.execute(
+        "SELECT signer_id, vote, level, note, cast_at FROM jury_votes WHERE case_id=? ORDER BY id", (case_id,)).fetchall()]
+    counts = {"guilty": 0, "not_guilty": 0}
+    levels = []
+    for v in votes:
+        if v["vote"] in counts:
+            counts[v["vote"]] += 1
+        if v["vote"] == "guilty" and v.get("level"):
+            levels.append(int(str(v["level"]).replace("L", "")))
+    n = len(eligible)
+    guilty = counts["guilty"]
+    not_guilty = counts["not_guilty"]
+    if n == 0:
+        outcome = "pending"
+    elif guilty * 2 > n:
+        outcome = "guilty"
+    elif not_guilty * 2 > n:
+        outcome = "not_guilty"
+    else:
+        outcome = "pending"
+    rec_level = None
+    if levels:
+        freq = {}
+        for x in levels:
+            freq[x] = freq.get(x, 0) + 1
+        best = max(freq.values())
+        tied = sorted(k for k, v in freq.items() if v == best)
+        rec_level = "L" + str(tied[0])  # 平票取较轻
+    return {"case_id": case_id, "eligible": n, "eligible_jurors": eligible, "voters": len(votes),
+            "guilty": guilty, "not_guilty": not_guilty, "outcome": outcome,
+            "recommended_level": rec_level, "votes": votes}
+
+
+def cmd_case_jury_vote(args) -> None:
+    init_db()
+    con = connect()
+    c = con.execute("SELECT id, status FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not c:
+        print("ERROR: case not found"); con.close(); sys.exit(2)
+    if c["status"] in ("serving", "released", "dismissed"):
+        print(f"ERROR: case status {c['status']} does not accept jury votes"); con.close(); sys.exit(2)
+    j = con.execute("SELECT recused FROM jury_assignments WHERE case_id=? AND signer_id=?",
+                    (args.case_id, args.signer_id)).fetchone()
+    if not j:
+        print("ERROR: signer is not on this case jury"); con.close(); sys.exit(2)
+    if j["recused"]:
+        print("ERROR: signer is recused from this case"); con.close(); sys.exit(2)
+    if args.vote == "guilty" and args.level is None:
+        print("ERROR: --level L1..L5 required when voting guilty"); con.close(); sys.exit(2)
+    dup = con.execute("SELECT 1 FROM jury_votes WHERE case_id=? AND signer_id=?", (args.case_id, args.signer_id)).fetchone()
+    if dup:
+        print("ERROR: jury member already voted"); con.close(); sys.exit(2)
+    now = now_iso()
+    con.execute("INSERT INTO jury_votes(case_id, signer_id, vote, level, note, cast_at) VALUES(?,?,?,?,?,?)",
+                (args.case_id, args.signer_id, args.vote, args.level if args.vote == "guilty" else None, args.note or "", now))
+    _case_event(con, args.case_id, args.signer_id, "jury_vote", f"{args.vote}" + (f" {args.level}" if args.level else "") + (f" :: {args.note}" if args.note else ""))
+    con.commit(); con.close()
+    out = {"ok": True, "case_id": args.case_id, "signer_id": args.signer_id, "vote": args.vote, "level": args.level}
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_case_jury_tally(args) -> None:
+    init_db()
+    con = connect()
+    c = con.execute("SELECT id FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not c:
+        print("ERROR: case not found"); con.close(); sys.exit(2)
+    t = _jury_tally(con, args.case_id)
+    con.close()
+    print(json.dumps({"ok": True, **t}, ensure_ascii=False, indent=1))
+
+
+def cmd_case_jury_finalize(args) -> None:
+    init_db()
+    con = connect()
+    c = con.execute("SELECT id, status FROM cases WHERE id=?", (args.case_id,)).fetchone()
+    if not c:
+        print("ERROR: case not found"); con.close(); sys.exit(2)
+    if c["status"] in ("serving", "released", "dismissed"):
+        print(f"ERROR: case status {c['status']} already decided"); con.close(); sys.exit(2)
+    t = _jury_tally(con, args.case_id)
+    if t["outcome"] == "pending":
+        con.close()
+        print(json.dumps({"ok": False, "error": "jury votes not decisive yet", **t}, ensure_ascii=False, indent=1))
+        sys.exit(2)
+    now = now_iso()
+    panel = ",".join(t["eligible_jurors"])
+    if t["outcome"] == "guilty":
+        level = t["recommended_level"] or args.default_level
+        days = SANCTION_DAYS[level]
+        today = _date.today()
+        end = (today + timedelta(days=days)).isoformat() if days is not None else None
+        note = f"jury {t['guilty']}-{t['not_guilty']} guilty; level={level} :: {args.note or ''}"
+        con.execute("UPDATE cases SET status='serving', sanction_level=?, sanction_start=?, sanction_end=?, panel=?, ruling_note=?, updated_at=? WHERE id=?",
+                    (level, today.isoformat(), end, panel, note, now, args.case_id))
+        _case_event(con, args.case_id, "jury-tally", "jury_ruling", note)
+        con.commit(); con.close()
+        print(json.dumps({"ok": True, "case_id": args.case_id, "outcome": "guilty", "status": "serving",
+                          "sanction_level": level, "sanction_start": today.isoformat(), "sanction_end": end,
+                          "votes": {"guilty": t["guilty"], "not_guilty": t["not_guilty"]}}, ensure_ascii=False))
+    else:
+        note = f"jury {t['guilty']}-{t['not_guilty']} not guilty :: {args.note or ''}"
+        con.execute("UPDATE cases SET status='dismissed', ruling_note=?, updated_at=? WHERE id=?",
+                    (note, now, args.case_id))
+        _case_event(con, args.case_id, "jury-tally", "jury_ruling", note)
+        con.commit(); con.close()
+        print(json.dumps({"ok": True, "case_id": args.case_id, "outcome": "not_guilty", "status": "dismissed",
+                          "votes": {"guilty": t["guilty"], "not_guilty": t["not_guilty"]}}, ensure_ascii=False))
+
+
 def cmd_evidence_grade(args) -> None:
     accts = args.accounts
     reps = args.repeats
@@ -1522,6 +1648,112 @@ def _ots_stamp(ledger_date: str, ledger_hash: str, timeout: float = 15.0) -> dic
             "merged": merged, "ots_file_sha256": hashlib.sha256(ots_path.read_bytes()).hexdigest()}
 
 
+def _ots_upgrade_one(ots_path: Path, timeout: float = 15.0) -> dict:
+    """尝试把 .ots 里的 PendingAttestation 升级为 Bitcoin 等确认证明；返回升级结果。"""
+    import urllib.request
+    import opentimestamps.calendar as otcal
+    from opentimestamps.calendar import RemoteCalendar
+    from opentimestamps.core.timestamp import DetachedTimestampFile
+    from opentimestamps.core.notary import PendingAttestation, BitcoinBlockHeaderAttestation, LitecoinBlockHeaderAttestation
+    from opentimestamps.core.serialize import BytesDeserializationContext, StreamSerializationContext
+    otcal._opener = urllib.request.build_opener(otcal._SameHostHttpsRedirectHandler, urllib.request.ProxyHandler())
+    raw = ots_path.read_bytes()
+    ft = DetachedTimestampFile.deserialize(BytesDeserializationContext(raw))
+    changed = False
+    attempts, errors = [], []
+    done_msgs = set()
+    known = ["https://a.pool.opentimestamps.org", "https://b.pool.opentimestamps.org",
+             "https://alice.btc.calendar.opentimestamps.org", "https://a.pool.eternitywall.com",
+             "https://finney.calendar.eternitywall.com"]
+
+    def walk(stamp):
+        yield stamp
+        for sub in stamp.ops.values():
+            yield from walk(sub)
+
+    # Find pending commitments and query their calendar(s) for upgrades
+    pending_jobs = []
+    for sub in list(walk(ft.timestamp)):
+        for att in list(sub.attestations):
+            if isinstance(att, PendingAttestation) and sub.msg not in done_msgs:
+                done_msgs.add(sub.msg)
+                pending_jobs.append((sub, att.uri))
+    for sub, uri in pending_jobs:
+        urls = [uri] + [u for u in known if u != uri]
+        got = False
+        for u in urls:
+            try:
+                attempts.append({"url": u, "commitment": sub.msg.hex()[:16]})
+                upgraded = RemoteCalendar(u).get_timestamp(sub.msg, timeout=timeout)
+                sub.merge(upgraded)
+                changed = True
+                got = True
+                break
+            except Exception as e:
+                errors.append({"url": u, "error": repr(e)[:100]})
+                if got:
+                    break
+    # Count attestations
+    btc, ltc, pending = [], [], 0
+    for sub in walk(ft.timestamp):
+        for att in sub.attestations:
+            if isinstance(att, BitcoinBlockHeaderAttestation):
+                btc.append({"height": att.height, "commitment": sub.msg.hex()[:16]})
+            elif isinstance(att, LitecoinBlockHeaderAttestation):
+                ltc.append({"height": att.height})
+            elif isinstance(att, PendingAttestation):
+                pending += 1
+    if changed:
+        with open(ots_path, "wb") as f:
+            ft.serialize(StreamSerializationContext(f))
+    return {"ots_path": str(ots_path.relative_to(BASE)), "changed": changed,
+            "complete": bool(btc or ltc), "bitcoin_attestations": btc, "litecoin_attestations": ltc,
+            "pending": pending, "attempts": attempts[:6], "errors": errors[:4],
+            "ots_file_sha256": hashlib.sha256(ots_path.read_bytes()).hexdigest()}
+
+
+def cmd_ots_upgrade(args) -> None:
+    init_db()
+    ots_dir = DATA / "ots"
+    paths = []
+    if args.date:
+        p = ots_dir / f"{args.date}.txt.ots"
+        if not p.exists():
+            print(f"ERROR: ots proof not found: {p}"); sys.exit(2)
+        paths = [p]
+    else:
+        paths = sorted(ots_dir.glob("*.txt.ots"))
+        if not paths:
+            print("ERROR: no ots proofs under data/ots; run anchor-ledger --method ots first"); sys.exit(2)
+    results = []
+    for p in paths:
+        try:
+            r = _ots_upgrade_one(p, timeout=args.timeout)
+        except Exception as e:
+            r = {"ots_path": str(p.relative_to(BASE)), "error": repr(e)[:200]}
+        # 找对应日期 & ledger_hash
+        date = p.name.replace(".txt.ots", "")
+        lp = LEDGER_DIR / f"{date}.json"
+        ledger_hash = ""
+        if lp.exists():
+            obj = json.loads(lp.read_text(encoding="utf-8"))
+            ledger_hash = obj.get("ledger_hash", "")
+            obj.setdefault("anchor", {})["ots_upgrade"] = {
+                "checked_at": now_iso(), "complete": r.get("complete"),
+                "bitcoin_attestations": r.get("bitcoin_attestations"),
+                "pending": r.get("pending"), "ots_file_sha256": r.get("ots_file_sha256"),
+            }
+            lp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
+        rec = {"date": date, "ledger_hash": ledger_hash, "method": "ots_upgrade",
+               "ref": f"ots:{r.get('ots_path')} sha256={r.get('ots_file_sha256')}",
+               "anchored_at": now_iso(), "ots_upgrade": r}
+        if r.get("changed") or r.get("complete"):
+            with open(DATA / "anchors.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        results.append(rec)
+    print(json.dumps({"ok": True, "results": results}, ensure_ascii=False, indent=1))
+
+
 def cmd_anchor_ledger(args) -> None:
     init_db()
     con = connect()
@@ -1579,6 +1811,7 @@ def build_site_data() -> dict:
         c["jury"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=0 ORDER BY id", (c["id"],)).fetchall()]
         c["jury_recused"] = [x["signer_id"] for x in con.execute("SELECT signer_id FROM jury_assignments WHERE case_id=? AND recused=1 ORDER BY id", (c["id"],)).fetchall()]
         c["appeals"] = [dict(x) for x in con.execute("SELECT id, appellant, prev_status, status, decision, decided_at FROM case_appeals WHERE case_id=? ORDER BY id", (c["id"],)).fetchall()]
+        c["jury_votes"] = [dict(x) for x in con.execute("SELECT signer_id, vote, level, cast_at FROM jury_votes WHERE case_id=? ORDER BY id", (c["id"],)).fetchall()]
     proposals = []
     for pre in con.execute("SELECT id,title,tier,text,snapshot_date,voting_start,voting_end,status FROM proposals ORDER BY id DESC").fetchall():
         item = dict(pre)
@@ -1924,6 +2157,11 @@ def main():
     p.add_argument("--timeout", type=float, default=15.0)
     p.set_defaults(func=cmd_anchor_ledger)
 
+    p = sub.add_parser("ots-upgrade")
+    p.add_argument("--date", default="")
+    p.add_argument("--timeout", type=float, default=10.0)
+    p.set_defaults(func=cmd_ots_upgrade)
+
     p = sub.add_parser("jury-declare")
     p.add_argument("--case-id", type=int, required=True)
     p.add_argument("--signer-id", required=True)
@@ -1937,6 +2175,24 @@ def main():
     p.add_argument("--min-days", type=int, default=14)
     p.add_argument("--seed", type=int, default=None)
     p.set_defaults(func=cmd_jury_replace)
+
+    p = sub.add_parser("case-jury-vote")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--signer-id", required=True)
+    p.add_argument("--vote", required=True, choices=["guilty", "not_guilty"])
+    p.add_argument("--level", default=None, choices=["L1", "L2", "L3", "L4", "L5"])
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_case_jury_vote)
+
+    p = sub.add_parser("case-jury-tally")
+    p.add_argument("--case-id", type=int, required=True)
+    p.set_defaults(func=cmd_case_jury_tally)
+
+    p = sub.add_parser("case-jury-finalize")
+    p.add_argument("--case-id", type=int, required=True)
+    p.add_argument("--default-level", default="L2", choices=["L1", "L2", "L3", "L4", "L5"])
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_case_jury_finalize)
 
     p = sub.add_parser("evidence-grade")
     p.add_argument("--accounts", type=int, default=1)

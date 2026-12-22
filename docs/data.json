@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22 14:56:53",
+ "generated_at": "2026-12-22 15:18:54",
  "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
  "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
  "summary": {
@@ -119,6 +119,13 @@
      ],
      "merged": 2,
      "ots_file_sha256": "de3806ab6a8deed0e7e0fa54460e72fc43bf7f0563aef818f70846eccbb567f9"
+    },
+    "ots_upgrade": {
+     "checked_at": "2026-12-22 15:17:18",
+     "complete": false,
+     "bitcoin_attestations": [],
+     "pending": 2,
+     "ots_file_sha256": "de3806ab6a8deed0e7e0fa54460e72fc43bf7f0563aef818f70846eccbb567f9"
     }
    }
   }
@@ -231,16 +238,16 @@
    "title": "API?????????",
    "respondent": "DemoApp",
    "rule": "?3.1 ??",
-   "status": "docket",
-   "sanction_level": null,
-   "sanction_start": null,
-   "sanction_end": null,
+   "status": "serving",
+   "sanction_level": "L2",
+   "sanction_start": "2026-12-22",
+   "sanction_end": "2027-01-21",
    "release_date": null,
    "panel": "S-19e5c6570521,S-4394862c168c,S-948dbce5d6d9",
-   "ruling_note": null,
+   "ruling_note": "jury 2-1 guilty; level=L2 :: demo: 陪审团表决完成",
    "evidence_grade": "B",
    "created_at": "2026-12-22 13:53:23",
-   "updated_at": "2026-12-22 14:08:46",
+   "updated_at": "2026-12-22 15:13:07",
    "jury": [
     "S-19e5c6570521",
     "S-4394862c168c",
@@ -249,7 +256,27 @@
    "jury_recused": [
     "S-d6539f52465c"
    ],
-   "appeals": []
+   "appeals": [],
+   "jury_votes": [
+    {
+     "signer_id": "S-19e5c6570521",
+     "vote": "guilty",
+     "level": "L3",
+     "cast_at": "2026-12-22 15:13:06"
+    },
+    {
+     "signer_id": "S-4394862c168c",
+     "vote": "guilty",
+     "level": "L2",
+     "cast_at": "2026-12-22 15:13:06"
+    },
+    {
+     "signer_id": "S-948dbce5d6d9",
+     "vote": "not_guilty",
+     "level": null,
+     "cast_at": "2026-12-22 15:13:06"
+    }
+   ]
   },
   {
    "id": 1,
@@ -277,7 +304,8 @@
      "decision": "uphold",
      "decided_at": "2026-12-22 14:23:44"
     }
-   ]
+   ],
+   "jury_votes": []
   }
  ],
  "proposals": [
