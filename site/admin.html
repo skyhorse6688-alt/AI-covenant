@@ -176,9 +176,19 @@ function renderAppeals(d){
   const p1 = document.createElement('div'); p1.textContent = 'pending 申诉：' + (ap.length ? '' : '无');
   box.append(p1);
   for(const a of ap){
-    const div = document.createElement('div'); div.className='muted';
-    div.textContent = `appeal#${a.id} · case#${a.case_id} · ${a.appellant} · prev=${a.prev_status} · ${a.reason}`;
-    box.append(div);
+    const card = document.createElement('div'); card.className='card2';
+    card.append(Object.assign(document.createElement('div'),{className:'mono',textContent:`appeal#${a.id} · case#${a.case_id} · ${a.appellant} · prev=${a.prev_status} · ${a.created_at}`}));
+    card.append(Object.assign(document.createElement('div'),{className:'muted',textContent:a.reason || ''}));
+    const row = document.createElement('div'); row.className='row'; row.style.marginTop='6px';
+    const note = document.createElement('input'); note.placeholder='复审 note'; note.style.flex='1'; note.style.minWidth='160px';
+    async function decide(decision, label){
+      try{ await api('/api/admin/appeal-decide',{method:'POST',json:{appeal_id:a.id,decision,by:'admin',note:note.value.trim()}}); msg($('main_msg'),true,`申诉 #${a.id}：${label} 成功`); loadAll(); }
+      catch(e){ msg($('main_msg'),false,'操作失败：'+e.message); }
+    }
+    const b1 = document.createElement('button'); b1.className='btn'; b1.textContent='维持原判 (uphold)'; b1.onclick=()=>decide('uphold','维持原判');
+    const b2 = document.createElement('button'); b2.className='btn warn'; b2.textContent='改判/撤销 (overturn)'; b2.onclick=()=>decide('overturn','改判');
+    const b3 = document.createElement('button'); b3.className='btn danger'; b3.textContent='发回重审 (remand)'; b3.onclick=()=>decide('remand','发回重审');
+    row.append(note,b1,b2,b3); card.append(row); box.append(card);
   }
   const p2 = document.createElement('div'); p2.style.marginTop='8px'; p2.textContent = 'eKYC 待处理会话：' + (ek.length ? '' : '无');
   box.append(p2);

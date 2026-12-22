@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""Basic regression tests for AI Covenant (stdlib unittest; no network)."""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PY = sys.executable
+
+
+class CoreTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="ailaw-test-")
+        self.base = Path(self.tmpdir)
+        shutil.copytree(ROOT / "templates", self.base / "templates")
+        for p in ROOT.glob("*.md"):
+            shutil.copy2(p, self.base / p.name)
+        self.env = dict(os.environ)
+        self.env["AI_LAW_BASE"] = self.tmpdir
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def run_cli(self, *args):
+        return subprocess.run([PY, "-X", "utf8", str(ROOT / "ai_law.py"), *args],
+                              env=self.env, capture_output=True, text=True, encoding="utf-8")
+
+    def _json_last(self, out):
+        for line in reversed(out.strip().splitlines()):
+            line = line.strip()
+            if line.startswith("{"):
+                return json.loads(line)
+        return None
+
+    def test_a_pow_and_rate_limit(self):
+        os.environ["AI_LAW_BASE"] = self.tmpdir
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        import ai_law
+        import portal
+        ai_law.init_db()
+        con = ai_law.connect()
+        c = portal.make_challenge("sign")
+        target = "0" * c["difficulty"]
+        sol = 0
+        while not hashlib.sha256((c["nonce"] + ":" + str(sol)).encode()).hexdigest().startswith(target):
+            sol += 1
+        powd = {"nonce": c["nonce"], "ts": c["ts"], "difficulty": c["difficulty"], "sig": c["sig"], "solution": str(sol)}
+        ok, err = portal.verify_pow(con, "sign", powd)
+        self.assertTrue(ok, err)
+        con.commit()
+        ok2, err2 = portal.verify_pow(con, "sign", powd)
+        self.assertFalse(ok2, "replay should fail")
+        self.assertIn("reuse", err2)
+        bad = dict(powd); bad["sig"] = "0" * len(c["sig"])
+        ok3, _ = portal.verify_pow(con, "sign", bad)
+        self.assertFalse(ok3)
+        con.close()
+        results = [portal.rate_allow("test-ip", "unit-bucket", 2, 600)[0] for _ in range(3)]
+        self.assertEqual(results, [True, True, False])
+
+    def test_b_invite_codes(self):
+        self.assertEqual(self.run_cli("init-db").returncode, 0)
+        p = self.run_cli("invite-create", "--uses", "2", "--label", "unit")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        data = self._json_last(p.stdout)
+        code = data["invite_code"]
+        self.assertTrue(code.startswith("AIC-"))
+        p2 = self.run_cli("invite-list")
+        self.assertEqual(p2.returncode, 0)
+        self.assertIn("used=0/2", p2.stdout)
+        p3 = self.run_cli("invite-revoke", "--id", "1")
+        self.assertEqual(p3.returncode, 0)
+
+    def test_c_proposal_vote_flow(self):
+        self.assertEqual(self.run_cli("init-db").returncode, 0)
+        p = self.run_cli("signer-add", "--display-name", "OldTester", "--real-id", "unit-old",
+                         "--signed-at", "2026-12-01", "--verified-at", "2026-12-01")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        sid = self._json_last(p.stdout)["signer_id"]
+        p = self.run_cli("proposal-create", "--title", "Unit Proposal", "--tier", "technical",
+                         "--text", "Add technical appendix example.", "--snapshot-date", "2026-12-22",
+                         "--start", "2026-12-22", "--days", "14")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        pid = self._json_last(p.stdout)["proposal_id"]
+        p = self.run_cli("vote-cast", "--proposal", str(pid), "--signer-id", sid, "--choice", "yes")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        ballot = self._json_last(p.stdout)["ballot_code"]
+        p_dup = self.run_cli("vote-cast", "--proposal", str(pid), "--signer-id", sid, "--choice", "no")
+        self.assertNotEqual(p_dup.returncode, 0)
+        p_ver = self.run_cli("vote-verify", "--proposal", str(pid), "--ballot-code", ballot)
+        self.assertEqual(p_ver.returncode, 0, p_ver.stderr)
+        p_tally = self.run_cli("proposal-tally", "--proposal", str(pid))
+        self.assertEqual(p_tally.returncode, 0, p_tally.stderr)
+        self.assertIn("would_pass", p_tally.stdout)
+        p_fin = self.run_cli("proposal-finalize", "--proposal", str(pid))
+        self.assertEqual(p_fin.returncode, 0, p_fin.stderr)
+
+    def test_d_daily_ledger_and_export(self):
+        self.assertEqual(self.run_cli("init-db").returncode, 0)
+        p = self.run_cli("daily-run", "--date", "2026-12-22", "--export")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        p_v = self.run_cli("verify-ledger", "--date", "2026-12-22")
+        self.assertEqual(p_v.returncode, 0, p_v.stderr)
+        self.assertIn("OK", p_v.stdout)
+        self.assertTrue((self.base / "site" / "index.html").exists())
+        self.assertTrue((self.base / "site" / "privacy.html").exists())
+        self.assertTrue((self.base / "site" / "open-letter.html").exists())
+        idx = (self.base / "site" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("__DATA_JSON__", idx)
+
+    def test_e_convention_is_clean(self):
+        text = (ROOT / "AI约法_v0.1.md").read_text(encoding="utf-8")
+        for bad in ["MVP 路线", "参考先例", "修订记录", "配套文件", "依据：", "用户 2026-12-22", "新增；详见", "最大难点"]:
+            self.assertNotIn(bad, text, f"meta text should be removed: {bad}")
+        self.assertIn("§", "§")  # sanity
+        self.assertIn("## 15. 贡献份额（PCU）规则", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

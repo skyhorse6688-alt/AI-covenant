@@ -302,6 +302,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_admin_verify()
         if path == "/api/admin/signer-status":
             return self._handle_admin_signer_status()
+        if path == "/api/admin/appeal-decide":
+            return self._handle_admin_appeal_decide()
+        if path == "/api/admin/ekyc-start":
+            return self._handle_admin_ekyc_start()
+        if path == "/api/ekyc/webhook":
+            return self._handle_ekyc_webhook()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -641,6 +647,131 @@ class Handler(SimpleHTTPRequestHandler):
                 ai_law.log("portal admin signer status ERROR: " + repr(e))
             except Exception:
                 pass
+            return self._json(500, {"ok": False, "error": str(e)})
+
+
+    def _handle_admin_appeal_decide(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            aid = int(body.get("appeal_id"))
+            decision = str(body.get("decision") or "").strip()
+            actor = str(body.get("by") or body.get("actor") or "admin")[:80]
+            note = str(body.get("note") or "")[:1000]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if decision not in ("uphold", "overturn", "remand"):
+            return self._json(400, {"ok": False, "error": "decision must uphold|overturn|remand"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                a = con.execute("SELECT * FROM case_appeals WHERE id=?", (aid,)).fetchone()
+                if not a:
+                    con.close(); return self._json(404, {"ok": False, "error": "appeal not found"})
+                if a["status"] != "pending":
+                    con.close(); return self._json(400, {"ok": False, "error": f"appeal already {a['status']}"})
+                now = ai_law.now_iso()
+                con.execute("UPDATE case_appeals SET status='decided', decision=?, decided_by=?, decision_note=?, decided_at=? WHERE id=?",
+                            (decision, actor, note, now, aid))
+                if decision == "uphold":
+                    new_status = a["prev_status"] or "serving"
+                elif decision == "overturn":
+                    new_status = "dismissed"
+                else:
+                    new_status = "docket"
+                con.execute("UPDATE cases SET status=?, updated_at=? WHERE id=?", (new_status, now, a["case_id"]))
+                if decision == "remand":
+                    con.execute("DELETE FROM jury_assignments WHERE case_id=?", (a["case_id"],))
+                    con.execute("UPDATE cases SET panel=NULL WHERE id=?", (a["case_id"],))
+                ai_law._case_event(con, a["case_id"], actor, "appeal_" + decision,
+                                   f"appeal#{aid} -> {new_status} :: {note}")
+                con.commit(); con.close()
+                self._export_site()
+                ai_law.log(f"portal admin appeal decide: appeal#{aid} case#{a['case_id']} {decision} by {actor}")
+                return self._json(200, {"ok": True, "appeal_id": aid, "case_id": a["case_id"],
+                                        "decision": decision, "case_status": new_status})
+        except Exception as e:
+            try:
+                ai_law.log("portal admin appeal ERROR: " + repr(e))
+            except Exception:
+                pass
+            return self._json(500, {"ok": False, "error": str(e)})
+
+
+    def _handle_admin_ekyc_start(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            signer_id = str(body.get("signer_id") or "").strip()
+            provider = str(body.get("provider") or "demo").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if not signer_id:
+            return self._json(400, {"ok": False, "error": "signer_id required"})
+        if provider not in ("demo", "sumsub", "onfido", "veriff", "aliyun", "tencent"):
+            return self._json(400, {"ok": False, "error": "bad provider"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = con.execute("SELECT signer_id FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+                if not s:
+                    con.close(); return self._json(404, {"ok": False, "error": "signer not found"})
+                cfg_provider = os.environ.get("AI_LAW_EKYC_PROVIDER", "").strip().lower()
+                configured = bool(cfg_provider == provider.lower() and os.environ.get("AI_LAW_EKYC_API_BASE", "").strip() and os.environ.get("AI_LAW_EKYC_API_KEY", "").strip())
+                status = "awaiting_callback" if configured else "demo_manual"
+                now = ai_law.now_iso()
+                cur = con.execute("INSERT INTO ekyc_sessions(signer_id, provider, status, note, created_at, updated_at) VALUES(?,?,?,?,?,?)",
+                                  (signer_id, provider, status, "admin api start", now, now))
+                sid = cur.lastrowid
+                con.commit(); con.close()
+                return self._json(200, {"ok": True, "session_id": sid, "signer_id": signer_id, "provider": provider,
+                                        "status": status, "provider_configured": configured})
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_ekyc_webhook(self):
+        secret = os.environ.get("AI_LAW_EKYC_WEBHOOK_SECRET", "").strip()
+        if not secret:
+            return self._json(503, {"ok": False, "error": "ekyc webhook secret not configured"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(min(length, 65536))
+            sig = (self.headers.get("X-Ekyc-Signature") or "").strip()
+            expect = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+            if not sig or not hmac.compare_digest(sig, expect):
+                return self._json(401, {"ok": False, "error": "invalid signature"})
+            body = json.loads(raw.decode("utf-8", "replace") or "{}")
+            session_id = int(body.get("session_id"))
+            result = str(body.get("result") or "").strip()
+            external_ref = str(body.get("external_ref") or "")[:200]
+            note = str(body.get("note") or "")[:1000]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad request: " + str(e)})
+        if result not in ("approved", "rejected"):
+            return self._json(400, {"ok": False, "error": "result must approved|rejected"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                row = con.execute("SELECT * FROM ekyc_sessions WHERE id=?", (session_id,)).fetchone()
+                if not row:
+                    con.close(); return self._json(404, {"ok": False, "error": "session not found"})
+                now = ai_law.now_iso()
+                status = "approved" if result == "approved" else "rejected"
+                con.execute("UPDATE ekyc_sessions SET status=?, result=?, external_ref=?, note=?, updated_at=? WHERE id=?",
+                            (status, result, external_ref, note, now, session_id))
+                if result == "approved":
+                    con.execute("UPDATE signers SET status=CASE WHEN status='pending' THEN 'active' ELSE status END, verify_level='ekyc', verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
+                                (f"ekyc#{session_id}:{external_ref}", note, now, row["signer_id"]))
+                con.commit(); con.close()
+                self._export_site()
+                ai_law.log(f"ekyc webhook: session#{session_id} {status}")
+                return self._json(200, {"ok": True, "session_id": session_id, "status": status})
+        except Exception as e:
             return self._json(500, {"ok": False, "error": str(e)})
 
 

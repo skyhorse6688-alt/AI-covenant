@@ -1875,6 +1875,20 @@ def invite_code_hash(code: str) -> str:
     return sha256_hex(get_salt() + ":invite:" + code.strip().upper())
 
 
+def cmd_signer_secret_reset(args) -> None:
+    init_db()
+    con = connect()
+    s = con.execute("SELECT signer_id FROM signers WHERE signer_id=?", (args.signer_id,)).fetchone()
+    if not s:
+        con.close(); print("ERROR: signer not found"); sys.exit(2)
+    secret = new_signer_secret()
+    con.execute("UPDATE signers SET auth_hash=?, updated_at=? WHERE signer_id=?",
+                (signer_secret_hash(secret), now_iso(), args.signer_id))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "signer_id": args.signer_id, "signer_secret": secret,
+                      "note": "give this secret to the signer privately; it is shown once"}, ensure_ascii=False))
+
+
 def cmd_invite_create(args) -> None:
     init_db()
     code = "AIC-" + "-".join(secrets.token_hex(2).upper() for _ in range(3))
@@ -2101,7 +2115,7 @@ $('q').addEventListener('input', () => {{
             )
             (SITE / out_name).write_text(page, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "pow.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "en.html", "pow.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2110,7 +2124,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
+                   "en.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
@@ -2402,6 +2416,10 @@ def main():
     p = sub.add_parser("admin-init")
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_admin_init)
+
+    p = sub.add_parser("signer-secret-reset")
+    p.add_argument("--signer-id", required=True)
+    p.set_defaults(func=cmd_signer_secret_reset)
 
     p = sub.add_parser("invite-create")
     p.add_argument("--uses", type=int, default=1)

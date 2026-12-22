@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The AI Covenant · English Overview</title>
+<style>
+:root{--bg:#0b1118;--card:#121c26;--line:#263747;--txt:#e8eef5;--muted:#93a4b5;--ac:#5eead4;--ac2:#93c5fd;--warn:#f6d18b;}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#081019,#0e1823 55%,#0b1118);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.65}
+a{color:var(--ac2);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:0 18px}
+nav{border-bottom:1px solid var(--line);background:rgba(8,16,25,.9)}
+nav .wrap{display:flex;justify-content:space-between;align-items:center;height:56px;flex-wrap:wrap}
+.brand{font-weight:700}.links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap}
+h1{font-size:30px;margin:26px 0 6px}h2{font-size:20px;margin:28px 0 10px}
+.muted{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;background:#1b2c3b;font-size:12px}
+.btn{display:inline-block;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-weight:600;font-size:14px;margin:4px 6px 4px 0}
+.btn.primary{background:var(--ac);color:#05201b;border-color:var(--ac)}
+.notice{background:#211b10;border:1px solid #6d5520;color:var(--warn);border-radius:10px;padding:10px 12px;font-size:12px;margin:12px 0}
+footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);font-size:12px;margin-top:40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 <span class="muted" style="font-weight:400;font-size:12px">The AI Covenant</span></div>
+  <div class="links"><a href="index.html">中文首页</a><a href="en.html">EN</a><a href="registry.html">Registry</a><a href="vote.html">Voting</a><a href="cases.html">Serving list</a><a href="open-letter.html">Open letter</a><a href="convention.html">Full text (中文)</a></div>
+</div></nav>
+<div class="wrap">
+  <h1>The AI Covenant <span class="pill">trial run · v0.1</span></h1>
+  <p class="muted">An open, auditable civil convention and trust registry for AI accountability. Official site: <a href="https://aicovenant.top/">aicovenant.top</a></p>
+
+  <div class="notice">This page is an English overview. The authoritative draft text is the Chinese <a href="convention.html">full convention (v0.1)</a>. The Covenant is a voluntary civil initiative — not a government law, not a court, and not a token project.</div>
+
+  <div class="card">
+    <h2 style="margin-top:0">What it is</h2>
+    <p>The AI Covenant asks AI providers and deployers to commit publicly to three baselines: <b>do not deceive</b>, <b>do not silently modify user data</b>, and <b>do not secretly downgrade a subset of users' capability</b>. Violations are recorded in a public registry and lead to <b>trust-eligibility suspensions</b> within the ecosystem (L1–L5), not state legal penalties.</p>
+    <p>Signers are verified individuals (one person, one vote, free voting rights). Organizations can endorse too, but their members count as individual signers. PCP/PCU are non-transferable internal contribution records — not money, not tokens, not securities, no price, no payouts.</p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">How it works</h2>
+    <ul>
+      <li><b>Public registry &amp; ledger:</b> signer list, PCP/PCU records, daily hash-chained ledger with Merkle root and OpenTimestamps external anchoring.</li>
+      <li><b>Case process:</b> report → docket → operator response → jury sortition &amp; independent vote → public ruling → remediation &amp; release.</li>
+      <li><b>Evidence grades:</b> A (strong controlled test + metadata + repeats), B (basic case, default L3), C (insufficient, not publicly served).</li>
+      <li><b>Appeals:</b> within 30 days; review can uphold, overturn, or remand the case.</li>
+      <li><b>Governance:</b> tiered double thresholds — core ≥35% turnout &amp; ≥75% approval; ordinary ≥25% &amp; ≥65%; technical ≥15% &amp; ≥60%. Core amendments also require two readings ≥30 days apart, a random citizens' jury of 25–50 signers, and independent review.</li>
+      <li><b>Anti-Sybil:</b> verified identity, eligibility snapshots (signer ≥14 days before proposal snapshot), secret ballots with verifiable receipts, anti-bribery rules, and public audits.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Sanctions (trust-eligibility suspension)</h2>
+    <table>
+      <thead><tr><th>Level</th><th>Typical conduct</th><th>Sanction</th><th>Duration</th></tr></thead>
+      <tbody>
+        <tr><td>L1 warning</td><td>minor first-time misstatement, fixed promptly</td><td>public warning + fix</td><td>7 days</td></tr>
+        <tr><td>L2 probation</td><td>clear deception or data tampering without major loss</td><td>yellow mark</td><td>30 days</td></tr>
+        <tr><td>L3 suspension</td><td>repeated deception / data tampering with verifiable loss</td><td>red mark (signers may not use)</td><td>90 days</td></tr>
+        <tr><td>L4 heavy</td><td>serious overreach, large-scale deception, <b>secret capability downgrading</b>, obstruction</td><td>ecosystem-wide boycott</td><td>1 year</td></tr>
+        <tr><td>L5 maximum</td><td>grave harm, repeat/serious systematic downgrading</td><td>indefinite suspension until audit passes</td><td>until passed</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Participate</h2>
+    <p><b>Sign:</b> during the seed/trial phase an invite code is required; new signups are <b>pending</b> until manual verification, then become active. Signing returns a one-time <code>signer_secret</code> used to authenticate votes.</p>
+    <p><b>Report / appeal / propose:</b> use the <a href="cases.html">cases page</a> or GitHub Issue forms in the repository (<code>[举报]</code> report, <code>[签署]</code> sign request, <code>[提案]</code> proposal, <code>[申诉]</code> appeal).</p>
+    <p><b>Check a product:</b> see the <a href="cases.html">serving list</a>; the AI Law Check browser extension is available on <a href="https://github.com/skyhorse6688-alt/AI-covenant/releases">GitHub Releases</a>.</p>
+    <a class="btn primary" href="index.html#sign">Sign (中文签署页)</a>
+    <a class="btn" href="open-letter.html">Read the open letter</a>
+    <a class="btn" href="https://github.com/skyhorse6688-alt/AI-covenant">GitHub repo</a>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Documents</h2>
+    <p><a href="convention.html">Convention full text (v0.1, 中文)</a> · <a href="privacy.html">Privacy Policy (中文)</a> · <a href="terms.html">Terms &amp; Disclaimer (中文)</a> · <a href="publication-rules.html">Publication &amp; Appeal Rules (中文)</a> · <a href="open-letter.html">Open Letter (中文/English)</a></p>
+    <p class="muted">Contact / feedback: <a href="https://github.com/skyhorse6688-alt/AI-covenant/issues">GitHub Issues</a>. Do not post emails, phone numbers, ID numbers, or other personal data in public issues.</p>
+  </div>
+</div>
+<footer><div class="wrap">The AI Covenant · <a href="https://aicovenant.top/">aicovenant.top</a> · not a government law · no tradeable token · no investment advice.</div></footer>
+</body>
+</html>
