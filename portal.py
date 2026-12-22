@@ -414,6 +414,17 @@ class Handler(SimpleHTTPRequestHandler):
                                         "today": _date.today().isoformat()})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/skills":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                active_only = (q.get("active") or [""])[0] == "1"
+                ai_law.init_db(); con = ai_law.connect()
+                rows = ai_law.skill_list(con, include_revoked=not active_only)
+                con.close()
+                catalog = [{"key": k, "level": v[0], "desc": v[1]} for k, v in ai_law.SKILL_PERMISSIONS.items()]
+                return self._json(200, {"ok": True, "skills": rows, "permission_catalog": catalog, "prototype": True})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/ai-ids":
             try:
                 ai_law.init_db(); con = ai_law.connect()
@@ -746,6 +757,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_channel_delete()
         if path == "/api/keys/register":
             return self._handle_key_register()
+        if path == "/api/skills/register":
+            return self._handle_skill_register()
+        if path == "/api/skills/revoke":
+            return self._handle_skill_revoke()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -1602,6 +1617,66 @@ class Handler(SimpleHTTPRequestHandler):
                     con.commit()
                 con.close()
             return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_skill_register(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            name = str(body.get("name") or body.get("display_name") or "").strip()
+            version = str(body.get("version") or "0.1.0").strip()
+            description = str(body.get("description") or "").strip()
+            permissions = body.get("permissions") or []
+            endpoint = str(body.get("endpoint") or "").strip()
+            publisher_ai = str(body.get("publisher_ai") or "").strip()
+            signature = str(body.get("signature") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot register skills"})
+                out = ai_law.skill_register(con, name, sid, publisher_ai, version, description, permissions, endpoint, signature)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_skill_revoke(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            skill_id = str(body.get("skill_id") or "").strip()
+            reason = str(body.get("reason") or "").strip()
+            status = str(body.get("status") or "revoked").strip()
+            actor = str(body.get("actor") or "admin").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.skill_revoke(con, skill_id, reason, actor, status)
+                if out.get("ok"):
+                    con.commit()
+                    pub = con.execute("SELECT publisher_signer FROM ai_skills WHERE skill_id=?", (skill_id,)).fetchone()
+                    if pub and pub["publisher_signer"]:
+                        con.execute("INSERT INTO signer_events(signer_id, at, actor, action, note) VALUES(?,?,?,?,?)",
+                                    (pub["publisher_signer"], ai_law.now_iso(), actor, "skill_status", f"{skill_id} -> {status} :: {reason}"[:500]))
+                        con.commit()
+                con.close()
+            code = 200 if out.get("ok") else (404 if out.get("error") == "skill not found" else 400)
+            return self._json(code, out)
         except Exception as e:
             return self._json(500, {"ok": False, "error": str(e)})
 

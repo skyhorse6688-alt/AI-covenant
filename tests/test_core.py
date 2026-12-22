@@ -165,6 +165,36 @@ class CoreTests(unittest.TestCase):
         blocked = self.run_cli("ai-msg-send", "--from-id", a["ai_id"], "--to-id", b["ai_id"], "--payload", '{"text":"blocked"}', "--private-key", a["private_key"])
         self.assertFalse(self._json_last(blocked.stdout)["ok"])
 
+    def test_g_skills_registry(self):
+        self.assertEqual(self.run_cli("init-db").returncode, 0)
+        p = self.run_cli("signer-add", "--display-name", "SkillPublisher", "--real-id", "unit-pub",
+                         "--signed-at", "2026-12-01", "--verified-at", "2026-12-01")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        sid = self._json_last(p.stdout)["signer_id"]
+        p = self.run_cli("skill-register", "--name", "Unit Skill", "--publisher-signer", sid, "--version", "0.1.0",
+                         "--description", "unit test skill", "--permissions", "read_data,send_message")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        s = self._json_last(p.stdout)
+        self.assertTrue(s["ok"], s)
+        self.assertTrue(s["skill_id"].startswith("SK-"))
+        self.assertEqual(len(s["manifest_sha256"]), 64)
+        self.assertEqual([x["key"] for x in s["permissions"]], ["read_data", "send_message"])
+        bad = self._json_last(self.run_cli("skill-register", "--name", "Bad Skill", "--publisher-signer", sid,
+                                           "--permissions", "pay,fly_to_moon").stdout)
+        self.assertFalse(bad["ok"])
+        noperm = self._json_last(self.run_cli("skill-register", "--name", "NoPerm", "--publisher-signer", sid,
+                                              "--permissions", "").stdout)
+        self.assertFalse(noperm["ok"])
+        forb = self._json_last(self.run_cli("skill-register", "--name", "Forbidden", "--publisher-signer", sid,
+                                            "--permissions", "impersonate_human").stdout)
+        self.assertFalse(forb["ok"])
+        self.assertIn("forbidden", forb["error"])
+        self.assertIn("Unit Skill", self.run_cli("skill-list").stdout)
+        rv = self._json_last(self.run_cli("skill-revoke", "--skill-id", s["skill_id"], "--reason", "unit revoke").stdout)
+        self.assertTrue(rv["ok"], rv)
+        self.assertEqual(rv["to"], "revoked")
+        self.assertIn("revoked", self.run_cli("skill-list").stdout)
+
     def test_e_convention_is_clean(self):
         text = (ROOT / "AI约法_v0.1.md").read_text(encoding="utf-8")
         for bad in ["MVP 路线", "参考先例", "修订记录", "配套文件", "依据：", "用户 2026-12-22", "新增；详见", "最大难点"]:

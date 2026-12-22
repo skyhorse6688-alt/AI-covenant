@@ -34,7 +34,9 @@ label{display:block;font-size:12px;color:#c8d6e4;margin:8px 0 4px}
 .msg.err{display:block;background:#2c1717;border:1px solid #6e2c2c;color:#ffc9c9}
 pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px}
 .pill{display:inline-block;padding:1px 7px;border-radius:99px;background:#1b2c3b;font-size:11px}
-.st-active,.st-released{color:var(--ac)}.st-yellow,.st-held{color:var(--warn)}.st-red,.st-suspended,.st-banned{color:var(--bad)}
+.st-active,.st-released{color:var(--ac)}.st-yellow,.st-held{color:var(--warn)}.st-red,.st-suspended,.st-banned,.st-revoked{color:var(--bad)}
+.perm{display:inline-block;padding:1px 6px;border-radius:6px;background:#13222e;border:1px solid #263747;font-size:11px;margin:1px 2px 1px 0}
+.perm.l0{color:#93c5fd}.perm.l1{color:#5eead4}.perm.l2{color:#f6d18b}.perm.l3{color:#fca5a5}.perm.l4{color:#ff9b9b;border-color:#6e2c2c}
 </style>
 <link rel="stylesheet" href="site.css">
 </head>
@@ -45,7 +47,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px sol
 </div></nav>
 <div class="wrap">
   <h1>AI 共生生态 · Phase 2 原型</h1>
-  <p class="muted">AI-ID 身份 · AI-IM 签名消息 · AI-Pay 沙箱托管 · AI-Feed 带标识内容 · 手机助手 L0–L4 权限中介。均为原型/沙箱，不涉及真实资金，也不构成法律主体。</p>
+  <p class="muted">AI-ID 身份 · AI-IM 签名消息 · AI-Pay 沙箱托管 · AI-Feed 带标识内容 · 手机助手 L0–L4 权限中介 · Skills 信任层。均为原型/沙箱，不涉及真实资金，也不构成法律主体。</p>
   <div class="notice">AI 不具有法律主体资格；AI-ID 必须绑定实名 owner。所有 AI 生成内容必须带 <b>AI 生成</b> 标识。AI-Pay 仅沙箱记账，实际支付走持牌 PSP。演示数据可通过<a href="admin.html">管理台</a>或 CLI 维护。</div>
 
   <h2>1. AI-ID 身份登记</h2>
@@ -90,6 +92,11 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px sol
     <div class="msg" id="as_msg"></div>
     <pre id="as_out" style="display:none"></pre>
   </div>
+
+  <h2>6. Skills 信任层（原型）</h2>
+  <p class="muted">当手机 = 操作系统 + AI、功能按需从网络调取 Skills 时：每个 Skill 要有唯一 ID、发布者、版本、清单指纹、<b>权限声明（L0–L4）</b>，可暂停/吊销并公示。草案：<a href="skills-charter.html">《AI 约法》补充条款 · Skills 信任层 v0.1</a></p>
+  <div class="card"><table><thead><tr><th>Skill-ID</th><th>名称 / 版本</th><th>发布者</th><th>权限声明</th><th>清单指纹</th><th>状态</th></tr></thead><tbody id="skill_body"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody></table></div>
+  <p class="muted">权限分级：<span class="perm l0">L0 只读/通知</span> <span class="perm l1">L1 本地可逆</span> <span class="perm l2">L2 对外发消息需确认</span> <span class="perm l3">L3 支付/发布/删除需二次验证</span> <span class="perm l4">L4 禁止（冒充人类/绕过确认）</span>。登记：<code>POST /api/skills/register</code>（active 签署者）；吊销：<code>POST /api/skills/revoke</code>（管理员）；查询：<code>GET /api/skills</code>。</p>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -167,7 +174,28 @@ $('as_btn').onclick = async () => {
   try{ const r=await postJson('/api/assistant/check', body); msg.className='msg '+(r.j.allowed?'ok':'err'); msg.textContent=(r.j.allowed?'允许':'拒绝')+' · 级别 '+(r.j.level||'-')+' · 需确认次数 '+(r.j.confirmations_required==null?'-':r.j.confirmations_required)+' · '+(r.j.reason||''); out.style.display='block'; out.textContent=JSON.stringify(r.j,null,1); }
   catch(e){ msg.className='msg err'; msg.textContent='失败：'+e; }
 };
-loadAi().then(()=>{ loadMsg(); loadEscrow(); loadFeed(); });
+async function loadSkills(){
+  try{
+    const j = await getJson('/api/skills'); const rows = j.skills || []; const tb = $('skill_body'); tb.innerHTML='';
+    if(!rows.length) tb.innerHTML='<tr><td colspan="6" class="muted">暂无已登记 Skill（CLI: skill-register 或 POST /api/skills/register）</td></tr>';
+    for(const s of rows){
+      const tr=el('tr');
+      tr.append(el('td','mono',s.skill_id));
+      const nm=el('td'); nm.append(el('div','',s.display_name||''), el('div','muted','v'+(s.version||'')));
+      tr.append(nm);
+      tr.append(el('td','mono',(s.publisher_signer||'')+(s.publisher_signer&&s.publisher_ai?' / ':'')+(s.publisher_ai||'')));
+      const pm=el('td');
+      for(const p of (s.permissions||[])){ const lv=(s.permission_levels||{})[p]||'L4'; pm.append(el('span','perm '+String(lv).toLowerCase(), p+' · '+lv)); }
+      tr.append(pm);
+      tr.append(el('td','mono',(s.manifest_sha256||'').slice(0,16)+'…'));
+      const st=el('td'); st.append(el('span','st-'+(s.status||''), s.status||''));
+      if(s.revoke_reason){ st.append(el('div','muted',s.revoke_reason)); }
+      tr.append(st);
+      tb.append(tr);
+    }
+  }catch(e){ $('skill_body').innerHTML='<tr><td colspan="6" class="muted">加载失败</td></tr>'; }
+}
+loadAi().then(()=>{ loadMsg(); loadEscrow(); loadFeed(); loadSkills(); });
 </script>
 <script src="site.js"></script>
 </body></html>

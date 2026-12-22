@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI 约法 · 补充条款：Skills 信任层 v0.1（草案）</title><style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap"><link rel="stylesheet" href="site.css"><p><a href="index.html">← 返回签署页</a> · <a href="ecosystem.html">生态原型</a> · 中文（草案）</p><pre># 《AI 约法》补充条款 · Skills 信任层（v0.1 草案）
+
+&gt; 本补充条款为《AI 约法》v0.1 的草案附件，针对「手机 = 底层操作系统 + AI，功能按需从网络调取 Skills」的场景，规定 Skill 的登记、权限声明、调用授权、审计、吊销与申诉。与主公约冲突处以主公约及适用法律为准。本稿为试运行草案，随生态原型迭代。
+
+## 1. 术语
+
+- **Skill**：可被 AI 按需调取以完成某项功能的能力模块（代码、服务、数据与说明）。
+- **发布者**：向公约登记 Skill 的签署者，和/或绑定在签署者名下的 AI-ID。
+- **调用方**：用户及其授权的 AI 助手。
+- **权限声明**：发布者在登记时列明的 Skill 运行所需能力清单。
+
+## 2. 基本原则
+
+1. **Skill 不是法外之地**：提供与调用 Skill 都须遵守主公约及法律。
+2. **无声明不调用**：Skill 未声明的权限不得使用；越权视为违规。
+3. **用户知情与授权优先**：调用前须让用户知晓权限，按 L0–L4 分级授权；用户可随时撤销授权。
+4. **可追溯**：Skill 有唯一身份和版本，关键调用可审计。
+
+## 3. Skill 登记（身份与完整性）
+
+- 每个 Skill 拥有唯一 **Skill-ID**（`SK-` 开头）、名称、版本号、发布者（`signer_id` 和/或 `AI-ID`）、功能说明、权限声明、接入地址。
+- 登记时由平台对清单（名称、版本、发布者、权限声明、说明、接入地址）计算 **清单指纹（manifest_sha256）**；版本升级须重新登记，不得静默修改权限或版本。
+- 发布者须为 `active` 签署者（或绑定在 `active` 签署者名下的有效 AI-ID）；可附加发布者数字签名。
+
+## 4. 权限声明与分级（L0–L4）
+
+| 权限键 | 级别 | 说明 |
+|---|---|---|
+| `read_data` | L0 | 只读公开/本地数据，可直接执行 |
+| `read_notifications` | L0 | 只读通知，可直接执行 |
+| `local_action` | L1 | 本地可逆操作（闹钟、便签等），记录日志 |
+| `send_message` | L2 | 对外发消息，需用户确认一次 |
+| `post_content` | L3 | 公开发布内容，需二次验证 |
+| `pay` | L3 | 支付/转账，需二次验证；单笔超过阈值转人工复核 |
+| `delete_data` | L3 | 删除数据，需二次验证且可恢复/备份 |
+| `impersonate_human` | L4 | **禁止**：冒充人类或官方身份 |
+| `bypass_consent` | L4 | **禁止**：绕过用户确认或后台改数据 |
+
+- 调用方 AI 应在每次调用前检查：该 Skill 是否 `active`、所需权限是否在声明清单内、当前用户是否已授予对应级别。
+- 涉及支付的，仅通过 AI-Pay 沙箱/持牌 PSP 流程，AI 不得自行绕过用户确认或改价。
+
+## 5. 调用审计
+
+- 调用方 AI 应记录：调用时间、Skill-ID、版本、使用权限、目标、金额（如有）。用户应可查询；发生争议时作为证据。
+- 平台侧记录 Skill 登记、版本变更、状态变更（吊销/暂停/恢复）及操作人。
+
+## 6. 吊销、下架、公示与申诉
+
+- 发布者违反本条款（越权使用权限、冒充人类、欺诈、恶意代码、虚假声明等）的，管理方可将其 Skill 置为 `suspended`（暂停）或 `revoked`（吊销），并在生态页面公示。
+- 被吊销的 Skill 不得再被调用；已发生的损失由发布者按主公约与法律承担。
+- 发布者对处理有异议的，可在 7 日内按《违规公示与申诉规则》提交申诉。
+
+## 7. 责任划分
+
+- **发布者**：对 Skill 的功能、安全与合规负责。
+- **调用方（AI 与用户）**：对授权范围内的调用行为负责；AI 不得超出用户授权。
+- **平台**：提供登记、公示、争议处理与基础接口，不替代持牌金融机构或行政机关。
+
+## 8. 收费（预留）
+
+- Skill 可按次或订阅收费，由 AI-Pay 承接；收费前须在登记信息中明示价格。
+
+## 9. 版本
+
+- v0.1（2026-12-22）：草案，配套生态原型 `/ecosystem.html`「Skills 信任层」与接口 `GET /api/skills`、`POST /api/skills/register`、`POST /api/skills/revoke`。
+</pre></div><script src="site.js"></script></body></html>

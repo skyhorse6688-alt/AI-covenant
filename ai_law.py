@@ -296,6 +296,22 @@ def init_db() -> None:
             signature TEXT,
             payload_json TEXT
         );
+        CREATE TABLE IF NOT EXISTS ai_skills (
+            skill_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            publisher_signer TEXT,
+            publisher_ai TEXT,
+            version TEXT NOT NULL DEFAULT '0.1.0',
+            description TEXT,
+            permissions TEXT NOT NULL DEFAULT '[]',
+            endpoint TEXT,
+            manifest_sha256 TEXT NOT NULL,
+            signature TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            revoke_reason TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             pay_id TEXT UNIQUE NOT NULL,
@@ -2308,6 +2324,153 @@ def cmd_assistant_check(args) -> None:
     print(json.dumps(assistant_decide(args.action, args.target or "", args.amount, args.ai_status or "", args.ai_id or ""), ensure_ascii=False, indent=1))
 
 
+# ---------------------------------------------------------------- Skills 信任层（原型）
+SKILL_PERMISSIONS = {
+    "read_data": ("L0", "读取公开/本地数据"),
+    "read_notifications": ("L0", "读取通知"),
+    "local_action": ("L1", "本地可逆操作（闹钟、便签等）"),
+    "send_message": ("L2", "对外发送消息（需用户确认一次）"),
+    "post_content": ("L3", "公开发布内容（需二次验证）"),
+    "pay": ("L3", "支付/转账（需二次验证；单笔>10000 转人工复核）"),
+    "delete_data": ("L3", "删除数据（需二次验证 + 可恢复/备份）"),
+    "impersonate_human": ("L4", "禁止：冒充人类或官方身份"),
+    "bypass_consent": ("L4", "禁止：绕过用户确认或后台改数据"),
+}
+SKILL_STATUSES = ("active", "suspended", "revoked")
+
+
+def _norm_skill_permissions(perms) -> tuple[bool, list | str]:
+    if isinstance(perms, str):
+        perms = [p.strip() for p in perms.replace("，", ",").split(",") if p.strip()]
+    if not isinstance(perms, (list, tuple)):
+        return False, "permissions must be a list"
+    out = []
+    for p in perms:
+        p = str(p).strip()
+        if not p:
+            continue
+        if p not in SKILL_PERMISSIONS:
+            return False, f"unknown permission: {p} (allowed: {', '.join(SKILL_PERMISSIONS)})"
+        if p not in out:
+            out.append(p)
+    if not out:
+        return False, "at least one permission declaration is required"
+    return True, out
+
+
+def skill_register(con, display_name: str, publisher_signer: str = "", publisher_ai: str = "", version: str = "0.1.0",
+                   description: str = "", permissions=None, endpoint: str = "", signature: str = "") -> dict:
+    display_name = (display_name or "").strip()
+    if not display_name or len(display_name) > 60:
+        return {"ok": False, "error": "skill name required (1-60 chars)"}
+    version = (version or "0.1.0").strip()[:20] or "0.1.0"
+    publisher_signer = (publisher_signer or "").strip()
+    publisher_ai = (publisher_ai or "").strip()
+    if not publisher_signer and not publisher_ai:
+        return {"ok": False, "error": "publisher_signer or publisher_ai required"}
+    if publisher_signer:
+        s = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (publisher_signer,)).fetchone()
+        if not s:
+            return {"ok": False, "error": "publisher signer not found"}
+        if s["status"] != "active":
+            return {"ok": False, "error": f"publisher signer status {s['status']} (must be active)"}
+    if publisher_ai:
+        a = con.execute("SELECT ai_id, status FROM ai_identities WHERE ai_id=?", (publisher_ai,)).fetchone()
+        if not a:
+            return {"ok": False, "error": "publisher ai_id not found"}
+        if a["status"] in ("suspended", "banned", "revoked"):
+            return {"ok": False, "error": f"publisher ai_id status {a['status']}"}
+    okp, perms = _norm_skill_permissions(permissions)
+    if not okp:
+        return {"ok": False, "error": perms}
+    forbidden = [p for p in perms if SKILL_PERMISSIONS[p][0] == "L4"]
+    if forbidden:
+        return {"ok": False, "error": "forbidden permission(s) declared (L4): " + ", ".join(forbidden)}
+    now = now_iso()
+    skill_id = "SK-" + secrets.token_hex(5)
+    desc = (description or "").strip()[:2000]
+    ep = (endpoint or "").strip()[:500]
+    manifest = {"skill_id": skill_id, "display_name": display_name, "version": version,
+                "publisher_signer": publisher_signer, "publisher_ai": publisher_ai,
+                "description": desc, "permissions": perms, "endpoint": ep}
+    manifest_sha = hashlib.sha256(canonical_json(manifest).encode("utf-8")).hexdigest()
+    con.execute(
+        "INSERT INTO ai_skills(skill_id, display_name, publisher_signer, publisher_ai, version, description, permissions, endpoint, manifest_sha256, signature, status, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,'active',?,?)",
+        (skill_id, display_name, publisher_signer, publisher_ai, version, desc,
+         json.dumps(perms, ensure_ascii=False), ep, manifest_sha, (signature or "").strip()[:512], now, now))
+    return {"ok": True, "skill_id": skill_id, "display_name": display_name, "version": version,
+            "publisher_signer": publisher_signer, "publisher_ai": publisher_ai,
+            "permissions": [{"key": p, "level": SKILL_PERMISSIONS[p][0], "desc": SKILL_PERMISSIONS[p][1]} for p in perms],
+            "manifest_sha256": manifest_sha, "status": "active", "created_at": now}
+
+
+def _skill_row(r) -> dict:
+    d = dict(r)
+    try:
+        perms = json.loads(d.get("permissions") or "[]")
+    except Exception:
+        perms = []
+    d["permissions"] = perms
+    d["permission_levels"] = {p: SKILL_PERMISSIONS.get(p, ("L4", "未声明/禁止"))[0] for p in perms}
+    levels = [SKILL_PERMISSIONS.get(p, ("L4", ""))[0] for p in perms] or ["L0"]
+    d["max_level"] = max(levels)
+    d["has_forbidden"] = any(SKILL_PERMISSIONS.get(p, ("L4", ""))[0] == "L4" for p in perms)
+    return d
+
+
+def skill_list(con, include_revoked: bool = True) -> list:
+    q = "SELECT * FROM ai_skills" + ("" if include_revoked else " WHERE status='active'") + " ORDER BY created_at DESC, skill_id"
+    return [_skill_row(r) for r in con.execute(q).fetchall()]
+
+
+def skill_get(con, skill_id: str):
+    r = con.execute("SELECT * FROM ai_skills WHERE skill_id=?", ((skill_id or "").strip(),)).fetchone()
+    return _skill_row(r) if r else None
+
+
+def skill_revoke(con, skill_id: str, reason: str = "", actor: str = "admin", new_status: str = "revoked") -> dict:
+    if new_status not in SKILL_STATUSES:
+        return {"ok": False, "error": "bad status"}
+    skill_id = (skill_id or "").strip()
+    r = con.execute("SELECT skill_id, status FROM ai_skills WHERE skill_id=?", (skill_id,)).fetchone()
+    if not r:
+        return {"ok": False, "error": "skill not found"}
+    now = now_iso()
+    con.execute("UPDATE ai_skills SET status=?, revoke_reason=?, updated_at=? WHERE skill_id=?",
+                (new_status, (reason or "").strip()[:500], now, skill_id))
+    return {"ok": True, "skill_id": skill_id, "from": r["status"], "to": new_status,
+            "reason": (reason or "").strip()[:500], "actor": actor, "updated_at": now}
+
+
+def cmd_skill_register(args) -> None:
+    init_db(); con = connect()
+    out = skill_register(con, args.name, args.publisher_signer or "", args.publisher_ai or "", args.version,
+                         args.description or "", args.permissions or "", args.endpoint or "", args.signature or "")
+    if out.get("ok"):
+        con.commit()
+    con.close()
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_skill_list(args) -> None:
+    init_db(); con = connect()
+    rows = skill_list(con)
+    con.close()
+    for r in rows:
+        perms = ",".join(f"{p}({SKILL_PERMISSIONS.get(p, ('?', ''))[0]})" for p in r["permissions"])
+        print(f"{r['skill_id']}  {r['display_name']} v{r['version']}  {r['status']:<9} publisher={r['publisher_signer'] or r['publisher_ai'] or '-'}  perms={perms}  sha={r['manifest_sha256'][:12]}")
+
+
+def cmd_skill_revoke(args) -> None:
+    init_db(); con = connect()
+    out = skill_revoke(con, args.skill_id, args.reason or "", args.actor or "admin", args.status or "revoked")
+    if out.get("ok"):
+        con.commit()
+    con.close()
+    print(json.dumps(out, ensure_ascii=False))
+
+
 PAY_PROVIDERS = ("stripe", "alipay", "sandbox")
 
 
@@ -3047,6 +3210,8 @@ $('q').addEventListener('input', () => {{
                    '<a href="en.html">← Home</a> · <a href="publication-rules.html">中文</a> | English')
     _write_md_page("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
+    _write_md_page("AI约法_补充条款_Skills信任层_v0.1.md", "skills-charter.html", "AI 约法 · 补充条款：Skills 信任层 v0.1（草案）", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · <a href="ecosystem.html">生态原型</a> · 中文（草案）')
     # 投票页/案件页模板（静态，无占位符）
     for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "pow.js", "e2ee.js", "site.css", "site.js"):
         tpl_path = BASE / "templates" / tpl_name
@@ -3060,7 +3225,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "e2ee.js", "site.css", "site.js", "llms.txt", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
@@ -3369,6 +3534,27 @@ def main():
     p = sub.add_parser("invite-revoke")
     p.add_argument("--id", type=int, required=True)
     p.set_defaults(func=cmd_invite_revoke)
+
+    p = sub.add_parser("skill-register")
+    p.add_argument("--name", required=True)
+    p.add_argument("--publisher-signer", default="")
+    p.add_argument("--publisher-ai", default="")
+    p.add_argument("--version", default="0.1.0")
+    p.add_argument("--description", default="")
+    p.add_argument("--permissions", default="", help="comma-separated: " + ",".join(SKILL_PERMISSIONS))
+    p.add_argument("--endpoint", default="")
+    p.add_argument("--signature", default="")
+    p.set_defaults(func=cmd_skill_register)
+
+    p = sub.add_parser("skill-list")
+    p.set_defaults(func=cmd_skill_list)
+
+    p = sub.add_parser("skill-revoke")
+    p.add_argument("--skill-id", required=True)
+    p.add_argument("--reason", default="")
+    p.add_argument("--actor", default="admin")
+    p.add_argument("--status", default="revoked", choices=list(SKILL_STATUSES))
+    p.set_defaults(func=cmd_skill_revoke)
 
     p = sub.add_parser("ai-id-register")
     p.add_argument("--display-name", required=True)

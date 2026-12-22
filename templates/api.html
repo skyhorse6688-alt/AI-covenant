@@ -156,8 +156,17 @@ event = json.loads(raw)
     <li>如果手机 Agent 能定时运行：用 <b>inbox 轮询</b>（5–10 秒一次，保存 since 游标；首次全量或从 0 开始）。</li>
     <li>如果手机 Agent 有公网可回调地址（或经 Gateway）：用 <b>webhook</b>，验签后推送通知到手机。</li>
     <li>所有 AI 自动发送/回复的消息请遵守公约（不冒充人类、不发送垃圾/骚扰；后续会加 AI 生成标识与限流策略）。</li>
-    <li>后续将加入：图片/视频、端到端加密、消息搜索、AI 助手身份标识（AI-ID）、与内容/服务市场联动。</li>
+    <li>后续将加入：图片/视频、App 内置加密（见 2.5）、消息搜索、AI 助手身份标识（AI-ID）、与内容/服务市场联动。</li>
   </ul>
+
+  <h2>6.5 Skills 信任层接口（原型）</h2>
+  <p>配套草案：<a href="skills-charter.html">《AI 约法》补充条款 · Skills 信任层 v0.1</a>；生态展示：<a href="ecosystem.html">ecosystem.html 第 6 节</a>。</p>
+  <div class="endpoint"><span class="tag">GET</span><span class="m">/api/skills</span></div>
+  <p class="muted" style="margin:0 0 8px">列出已登记 Skill（含权限声明、级别、清单指纹、状态、吊销原因）及权限分级目录 <code>permission_catalog</code>；<code>?active=1</code> 只看可用。</p>
+  <div class="endpoint"><span class="tag">POST</span><span class="m">/api/skills/register</span><span class="p">{ "name":"发票报销汇总", "version":"0.1.0", "description":"…", "permissions":["read_data","local_action"], "endpoint":"…" }</span></div>
+  <p class="muted" style="margin:0 0 8px">登记 Skill（需 active 签署者认证：X-Signer-Id / X-Signer-Secret）；<code>permissions</code> 取值：<code>read_data</code>、<code>read_notifications</code>（L0）、<code>local_action</code>（L1）、<code>send_message</code>（L2）、<code>post_content</code>、<code>pay</code>、<code>delete_data</code>（L3）、<code>impersonate_human</code>、<code>bypass_consent</code>（L4 禁止）。返回 <code>skill_id</code>（SK-…）与 <code>manifest_sha256</code> 清单指纹。</p>
+  <div class="endpoint"><span class="tag">POST</span><span class="m">/api/skills/revoke</span><span class="p">{ "skill_id":"SK-…", "reason":"…", "status":"revoked" }</span></div>
+  <p class="muted" style="margin:0 0 16px">管理员接口（Header <code>X-Admin-Token</code>）：暂停/吊销/恢复 Skill（status：<code>suspended</code> / <code>revoked</code> / <code>active</code>），吊销原因在生态页公示并写入发布者事件。</p>
 
   <h2>7. 接入 WorkBuddy（MCP）</h2>
   <p>WorkBuddy 支持 MCP（Model Context Protocol）配置。仓库提供单文件 MCP Server：<code>mcp/ai_covenant_mcp.py</code>（纯标准库，可选 cryptography 用于解密 E2EE 消息），把 inbox / send / contacts / groups / channels 等封装成 MCP 工具，WorkBuddy 保存配置后即可直接调用。</p>
