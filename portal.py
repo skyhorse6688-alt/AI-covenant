@@ -347,6 +347,77 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "payments": rows, "sandbox_test": not bool(os.environ.get("STRIPE_SECRET_KEY", "").strip() or (os.environ.get("ALIPAY_APP_ID", "").strip() and os.environ.get("ALIPAY_PRIVATE_KEY", "").strip()))})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/chat/contacts":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (q.get("signer_id") or [""])[0].strip()
+                sec = (q.get("signer_secret") or [""])[0].strip()
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot chat"})
+                rows = ai_law.chat_contacts(con, sid)
+                con.commit(); con.close()
+                return self._json(200, {"ok": True, "me": {"signer_id": s["signer_id"], "display_name": s["display_name"]}, "contacts": rows})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/chat/thread":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (q.get("signer_id") or [""])[0].strip()
+                sec = (q.get("signer_secret") or [""])[0].strip()
+                peer = (q.get("with") or [""])[0].strip()
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot chat"})
+                if not peer:
+                    con.close(); return self._json(400, {"ok": False, "error": "with required"})
+                pr = con.execute("SELECT signer_id, display_name, status FROM signers WHERE signer_id=?", (peer,)).fetchone()
+                if not pr:
+                    con.close(); return self._json(404, {"ok": False, "error": "peer not found"})
+                msgs = ai_law.chat_thread(con, sid, peer)
+                con.commit(); con.close()
+                return self._json(200, {"ok": True, "with": dict(pr), "messages": msgs})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/chat/groups":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (q.get("signer_id") or [""])[0].strip(); sec = (q.get("signer_secret") or [""])[0].strip()
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot chat"})
+                groups = ai_law.chat_group_list(con, sid)
+                con.commit(); con.close()
+                return self._json(200, {"ok": True, "groups": groups})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/chat/group/thread":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (q.get("signer_id") or [""])[0].strip(); sec = (q.get("signer_secret") or [""])[0].strip()
+                gid = (q.get("group_id") or [""])[0].strip()
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot chat"})
+                out = ai_law.chat_group_thread(con, gid, sid)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+                return self._json(200 if out.get("ok") else 400, out)
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/verify/status":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -457,6 +528,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_pay_webhook_stripe()
         if path == "/api/pay/webhook/alipay":
             return self._handle_pay_webhook_alipay()
+        if path == "/api/chat/send":
+            return self._handle_chat_send()
+        if path == "/api/chat/group":
+            return self._handle_chat_group_create()
+        if path == "/api/chat/group/add":
+            return self._handle_chat_group_add()
+        if path == "/api/chat/group/send":
+            return self._handle_chat_group_send()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -1163,6 +1242,118 @@ class Handler(SimpleHTTPRequestHandler):
         out["prototype"] = True
         return self._json(200 if out.get("ok") else 400, out)
 
+
+    def _handle_chat_group_create(self):
+        try:
+            body = self._read_json()
+            sid = str(body.get("signer_id") or "").strip(); sec = str(body.get("signer_secret") or "").strip()
+            name = str(body.get("name") or "").strip(); members = body.get("members") or []
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if not isinstance(members, list):
+            return self._json(400, {"ok": False, "error": "members must be a list"})
+        allowed, retry = rate_allow(self._ip_hash(), "chat_group", 20, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot chat"})
+                out = ai_law.chat_group_create(con, sid, name, members)
+                if out.get("ok"):
+                    self._record_event(con, "chat_group", sid, out["group_id"])
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_chat_group_add(self):
+        try:
+            body = self._read_json()
+            sid = str(body.get("signer_id") or "").strip(); sec = str(body.get("signer_secret") or "").strip()
+            gid = str(body.get("group_id") or "").strip(); members = body.get("members") or []
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if not isinstance(members, list):
+            return self._json(400, {"ok": False, "error": "members must be a list"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                out = ai_law.chat_group_add_members(con, gid, sid, members)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_chat_group_send(self):
+        try:
+            body = self._read_json()
+            sid = str(body.get("signer_id") or "").strip(); sec = str(body.get("signer_secret") or "").strip()
+            gid = str(body.get("group_id") or "").strip(); text = str(body.get("body") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        allowed, retry = rate_allow(self._ip_hash(), "chat_send", 60, 60)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit: too many messages, slow down", "retry_after": retry})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                out = ai_law.chat_group_send(con, gid, sid, text)
+                if out.get("ok"):
+                    self._record_event(con, "chat_group_msg", sid, gid)
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_chat_send(self):
+        try:
+            body = self._read_json()
+            sid = str(body.get("signer_id") or "").strip()
+            sec = str(body.get("signer_secret") or "").strip()
+            to = str(body.get("to") or "").strip()
+            text = str(body.get("body") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        allowed, retry = rate_allow(self._ip_hash(), "chat_send", 60, 60)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit: too many messages, slow down", "retry_after": retry})
+        if not sid or not sec or not to or not text:
+            return self._json(400, {"ok": False, "error": "signer_id, signer_secret, to, body required"})
+        if len(text) > 2000:
+            return self._json(400, {"ok": False, "error": "message too long (<=2000 chars)"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                out = ai_law.chat_send(con, sid, to, text)
+                if out.get("ok"):
+                    self._record_event(con, "chat", sid, to)
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
 
     def _handle_pay_create(self):
         try:

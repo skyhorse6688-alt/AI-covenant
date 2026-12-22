@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · 签署者私信与群聊 / Signer Chat &amp; Groups</title>
+<style>
+.chat-wrap{max-width:1080px;margin:0 auto;padding:0 clamp(12px,3vw,24px)}
+.chat-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
+.chat-head h1{margin:0}
+.chat-login{max-width:640px}
+.chat-login .row{display:flex;gap:10px;flex-wrap:wrap}
+.chat-login input{flex:1;min-width:220px}
+.chat-shell{display:none;grid-template-columns:300px 1fr;gap:0;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden;background:var(--card);min-height:560px;margin:14px 0 30px;box-shadow:0 2px 12px rgba(30,40,32,.06)}
+.chat-side{border-right:1px solid var(--line);background:var(--card2);display:flex;flex-direction:column;min-width:0}
+.chat-me{padding:12px 14px;border-bottom:1px solid var(--line);font-size:13px;background:var(--card)}
+.chat-me b{font-family:var(--serif)}
+.chat-tabs{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--card)}
+.chat-tabs button{border:1px solid var(--line);background:var(--card2);border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;color:var(--txt)}
+.chat-tabs button.active{background:var(--ac);color:#fdfaf2;border-color:var(--ac)}
+.chat-tabs #new_group_btn{margin-left:auto;border-style:dashed}
+.chat-search{padding:10px 12px;border-bottom:1px solid var(--line)}
+.chat-search input{width:100%}
+.contact-list{overflow-y:auto;flex:1;max-height:460px}
+.contact{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.contact:hover{background:#fffdf8}
+.contact.active{background:#fffdf8;border-left:3px solid var(--ac);padding-left:9px}
+.contact .nm{font-weight:700;font-size:13.5px}
+.contact .id{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.contact .last{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.badge{display:inline-block;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:99px;background:var(--bad);color:#fff;font-size:11px;padding:0 5px;margin-left:4px}
+.chat-main{display:flex;flex-direction:column;min-width:0;background:#f8f3e9}
+.chat-top{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chat-top .peer{font-weight:700;font-family:var(--serif);font-size:17px}
+.chat-top .pid{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:420px;min-height:260px}
+.msg-row{display:flex;flex-direction:column;max-width:78%}
+.msg-row.me{align-self:flex-end;align-items:flex-end}
+.msg-row.them{align-self:flex-start;align-items:flex-start}
+.bubble{padding:8px 12px;border-radius:10px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.msg-row.me .bubble{background:var(--ac);color:#fdfaf2;border-bottom-right-radius:3px}
+.msg-row.them .bubble{background:#fffdf8;border:1px solid var(--line);color:var(--txt);border-bottom-left-radius:3px}
+.msg-sender{font-size:10.5px;color:var(--muted);margin-bottom:2px}
+.msg-time{font-size:10.5px;color:var(--muted);margin-top:3px}
+.chat-empty{color:var(--muted);font-size:13px;padding:28px 16px;text-align:center}
+.chat-compose{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--card)}
+.chat-compose textarea{flex:1;resize:none;min-height:44px;max-height:140px}
+.chat-compose button{min-width:72px}
+.back-btn{display:none;border:1px solid var(--line);background:var(--card);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:12px}
+.chat-note{font-size:12px;color:var(--muted);margin-top:8px}
+.group-box{border:1px solid var(--line);border-radius:4px;padding:8px;max-height:230px;overflow:auto;background:var(--card)}
+.group-box label{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:13px;cursor:pointer}
+@media (max-width:760px){
+  .chat-shell{grid-template-columns:1fr;min-height:auto}
+  .chat-shell.mobile-chat .chat-side{display:none}
+  .chat-shell:not(.mobile-chat) .chat-main{display:none}
+  .back-btn{display:inline-block}
+  .messages{max-height:52vh}
+  .contact .last{max-width:220px}
+}
+</style>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · The AI Covenant</div>
+  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="chat.html">私信</a><a href="ecosystem.html">生态原型</a><a href="verify.html">人工验证</a><a href="open-letter.html">公开信</a><a href="en.html">EN</a></div>
+</div></nav>
+<div class="chat-wrap">
+  <div class="chat-head">
+    <div>
+      <div class="eyebrow" style="font-size:11px;letter-spacing:.15em;color:var(--ac);font-weight:700">SIGNER CHAT · E0</div>
+      <h1>签署者私信与群聊 <span class="muted" style="font-size:15px;font-family:var(--sans);font-weight:400">Chat &amp; Groups</span></h1>
+      <p class="muted" style="margin:4px 0 0">先像最初的 QQ 一样：active 签署者之间 1:1 单聊 + 建群群聊。后续再加图片/视频、AI 助手代收发、内容与商城。</p>
+    </div>
+  </div>
+
+  <div class="card chat-login" id="login_box">
+    <h3>登录聊天</h3>
+    <p class="muted">仅 <b>active</b> 签署者可聊天。使用签署成功时返回的 <b>signer_id</b> 和 <b>signer_secret</b>。</p>
+    <div class="row">
+      <input id="login_id" placeholder="signer_id（如 S-xxxxxxxxxxxx）" autocomplete="off">
+      <input id="login_secret" type="password" placeholder="signer_secret（sk_...）" autocomplete="off">
+      <button class="btn primary" id="login_btn">进入聊天</button>
+    </div>
+    <div class="msg" id="login_msg"></div>
+    <div class="chat-note">内测阶段：消息明文存储在服务器用于投递，请勿发送敏感隐私/密码；如有滥用可举报。</div>
+  </div>
+
+  <div class="chat-shell" id="shell">
+    <aside class="chat-side">
+      <div class="chat-me">我：<b id="me_name">-</b><br><span class="id" id="me_id">-</span></div>
+      <div class="chat-tabs">
+        <button id="tab_dm" class="active" type="button">单聊</button>
+        <button id="tab_group" type="button">群聊</button>
+        <button id="new_group_btn" type="button">+ 建群</button>
+      </div>
+      <div class="chat-search" id="dm_search_wrap"><input id="contact_search" placeholder="搜索 active 签署者…"></div>
+      <div class="contact-list" id="contact_list"></div>
+      <div class="contact-list" id="group_list" style="display:none"></div>
+    </aside>
+    <section class="chat-main">
+      <div class="chat-top">
+        <div>
+          <button class="back-btn" id="back_btn">← 返回</button>
+          <div class="peer" id="peer_name">选择一个签署者或群聊</div>
+          <div class="pid" id="peer_id"></div>
+        </div>
+        <button class="btn" id="logout_btn" type="button">退出</button>
+      </div>
+      <div class="messages" id="messages"><div class="chat-empty">选择左侧联系人开始 1:1 私信，或点「+ 建群」创建群聊</div></div>
+      <div class="chat-compose">
+        <textarea id="compose" maxlength="2000" placeholder="输入消息，Enter 发送，Shift+Enter 换行" disabled></textarea>
+        <button class="btn primary" id="send_btn" disabled>发送</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="card" id="group_modal" style="display:none;max-width:640px;margin-bottom:36px">
+    <h3>创建群聊</h3>
+    <label for="group_name">群名称</label>
+    <input id="group_name" maxlength="40" placeholder="例如：公约讨论群" style="width:100%">
+    <label>选择成员（active 签署者，可多选）</label>
+    <div id="group_members" class="group-box"></div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn primary" id="group_create_btn" type="button">创建群聊</button>
+      <button class="btn" id="group_cancel_btn" type="button">取消</button>
+    </div>
+    <div class="msg" id="group_msg"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let AUTH = {sid: '', sec: ''};
+let ME = null, CONTACTS = [], GROUPS = [], PEER = null, TAB = 'dm', TIMER = null, sending = false;
+
+function getCred(){ try{ return JSON.parse(sessionStorage.getItem('aic_chat_auth') || 'null'); }catch(e){ return null; } }
+function saveCred(c){ sessionStorage.setItem('aic_chat_auth', JSON.stringify(c)); }
+function apiGet(u){ return fetch(u, {cache:'no-store'}).then(r=>r.json()); }
+async function apiPost(u, b){ const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}); return r.json(); }
+function msg(el, ok, text){ el.className = 'msg ' + (ok?'ok':'err'); el.textContent = text; }
+
+async function login(sid, sec, silent){
+  const lm = $('login_msg');
+  if(!silent) msg(lm, true, '正在登录…');
+  try{
+    const j = await apiGet('/api/chat/contacts?signer_id='+encodeURIComponent(sid)+'&signer_secret='+encodeURIComponent(sec));
+    if(!j.ok){ if(!silent) msg(lm, false, '登录失败：'+(j.error||'未知错误')); return false; }
+    AUTH = {sid, sec}; ME = j.me; saveCred(AUTH);
+    $('login_box').style.display='none'; $('shell').style.display='grid';
+    $('me_name').textContent = ME.display_name || ME.signer_id;
+    $('me_id').textContent = ME.signer_id;
+    CONTACTS = j.contacts || [];
+    switchTab('dm');
+    renderContacts(); renderGroups();
+    await refreshGroups();
+    startPolling();
+    return true;
+  }catch(e){ if(!silent) msg(lm, false, '登录失败：'+e); return false; }
+}
+
+function switchTab(tab){
+  TAB = tab;
+  $('tab_dm').classList.toggle('active', tab === 'dm');
+  $('tab_group').classList.toggle('active', tab === 'group');
+  $('dm_search_wrap').style.display = tab === 'dm' ? 'block' : 'none';
+  $('contact_list').style.display = tab === 'dm' ? 'block' : 'none';
+  $('group_list').style.display = tab === 'group' ? 'block' : 'none';
+  if(tab === 'dm') renderContacts(); else renderGroups();
+}
+
+function renderContacts(){
+  const kw = ($('contact_search').value || '').toLowerCase().trim();
+  const box = $('contact_list'); box.innerHTML='';
+  const rows = CONTACTS.filter(c => !kw || ((c.display_name||'') + ' ' + (c.signer_id||'')).toLowerCase().includes(kw));
+  if(!rows.length){ box.innerHTML='<div class="chat-empty">没有可聊天的 active 签署者（或没有匹配结果）</div>'; return; }
+  for(const c of rows){
+    const div = document.createElement('div'); div.className = 'contact' + (PEER && PEER.type === 'dm' && PEER.signer_id === c.signer_id ? ' active' : '');
+    const left = document.createElement('div');
+    left.append(Object.assign(document.createElement('div'), {className:'nm', textContent:(c.display_name || c.signer_id)}));
+    left.append(Object.assign(document.createElement('div'), {className:'id', textContent:c.signer_id}));
+    left.append(Object.assign(document.createElement('div'), {className:'last', textContent:(c.last_body ? (c.last_from === c.signer_id ? '' : '我: ') + c.last_body : '点击开始聊天')}));
+    const right = document.createElement('div');
+    if(c.unread > 0) right.append(Object.assign(document.createElement('span'), {className:'badge', textContent:String(c.unread)}));
+    div.append(left, right);
+    div.onclick = () => openChat(c);
+    box.append(div);
+  }
+}
+function renderGroups(){
+  const box = $('group_list'); box.innerHTML='';
+  if(!GROUPS.length){ box.innerHTML='<div class="chat-empty">还没有群聊，点右上角「+ 建群」创建</div>'; return; }
+  for(const g of GROUPS){
+    const div = document.createElement('div'); div.className = 'contact' + (PEER && PEER.type === 'group' && PEER.group_id === g.group_id ? ' active' : '');
+    const left = document.createElement('div');
+    left.append(Object.assign(document.createElement('div'), {className:'nm', textContent:'👥 ' + (g.name || g.group_id)}));
+    left.append(Object.assign(document.createElement('div'), {className:'id', textContent:g.group_id + ' · ' + g.member_count + ' 人'}));
+    left.append(Object.assign(document.createElement('div'), {className:'last', textContent:(g.last_body ? g.last_body : '暂无消息')}));
+    const right = document.createElement('div');
+    if(g.unread > 0) right.append(Object.assign(document.createElement('span'), {className:'badge', textContent:String(g.unread)}));
+    div.append(left, right);
+    div.onclick = () => openGroup(g);
+    box.append(div);
+  }
+}
+function renderMessages(msgs, isGroup){
+  const box = $('messages'); box.innerHTML='';
+  if(!msgs || !msgs.length){ box.innerHTML='<div class="chat-empty">还没有消息，打个招呼吧</div>'; return; }
+  for(const m of msgs){
+    const mine = m.from_signer === AUTH.sid;
+    const row = document.createElement('div'); row.className = 'msg-row ' + (mine ? 'me' : 'them');
+    if(isGroup && !mine){
+      const who = m.from_name || m.from_signer;
+      row.append(Object.assign(document.createElement('div'), {className:'msg-sender', textContent:who}));
+    }
+    row.append(Object.assign(document.createElement('div'), {className:'bubble', textContent:m.body}));
+    row.append(Object.assign(document.createElement('div'), {className:'msg-time', textContent:(m.created_at || '').slice(5,16)}));
+    box.append(row);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+async function openChat(peer){
+  PEER = {...peer, type:'dm'}; switchTab('dm');
+  $('shell').classList.add('mobile-chat');
+  $('peer_name').textContent = peer.display_name || peer.signer_id;
+  $('peer_id').textContent = peer.signer_id + ' · ' + peer.status;
+  $('compose').disabled = false; $('send_btn').disabled = false;
+  await loadThread();
+  $('compose').focus();
+}
+async function openGroup(group){
+  PEER = {...group, type:'group'}; switchTab('group');
+  $('shell').classList.add('mobile-chat');
+  $('peer_name').textContent = '👥 ' + (group.name || group.group_id);
+  $('peer_id').textContent = group.group_id + ' · ' + (group.member_count || '?') + ' 人';
+  $('compose').disabled = false; $('send_btn').disabled = false;
+  await loadGroupThread();
+  $('compose').focus();
+}
+async function loadThread(){
+  if(!PEER || PEER.type !== 'dm') return;
+  try{
+    const j = await apiGet('/api/chat/thread?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec)+'&with='+encodeURIComponent(PEER.signer_id));
+    if(j.ok){ renderMessages(j.messages || [], false); } else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
+  }catch(e){}
+}
+async function loadGroupThread(){
+  if(!PEER || PEER.type !== 'group') return;
+  try{
+    const j = await apiGet('/api/chat/group/thread?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec)+'&group_id='+encodeURIComponent(PEER.group_id));
+    if(j.ok){ renderMessages(j.messages || [], true); if(j.group){ $('peer_name').textContent = '👥 ' + j.group.name; } if(j.members){ $('peer_id').textContent = PEER.group_id + ' · ' + j.members.length + ' 人'; } }
+    else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
+  }catch(e){}
+}
+async function refreshContacts(){
+  try{
+    const j = await apiGet('/api/chat/contacts?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec));
+    if(j.ok){ CONTACTS = j.contacts || []; if(TAB === 'dm') renderContacts(); }
+    else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
+  }catch(e){}
+}
+async function refreshGroups(){
+  try{
+    const j = await apiGet('/api/chat/groups?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec));
+    if(j.ok){ GROUPS = j.groups || []; if(TAB === 'group') renderGroups(); }
+    else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
+  }catch(e){}
+}
+async function send(){
+  if(sending || !PEER) return;
+  const ta = $('compose'); const text = ta.value.trim();
+  if(!text) return;
+  sending = true; $('send_btn').disabled = true;
+  try{
+    let j;
+    if(PEER.type === 'group'){
+      j = await apiPost('/api/chat/group/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, group_id:PEER.group_id, body:text});
+    }else{
+      j = await apiPost('/api/chat/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, to:PEER.signer_id, body:text});
+    }
+    if(j.ok){ ta.value=''; if(PEER.type === 'group'){ await loadGroupThread(); refreshGroups(); } else { await loadThread(); refreshContacts(); } }
+    else { alert('发送失败：'+(j.error||'未知错误')); }
+  }catch(e){ alert('发送失败：'+e); }
+  finally{ sending=false; $('send_btn').disabled=false; ta.focus(); }
+}
+function showGroupModal(){
+  const box = $('group_members'); box.innerHTML='';
+  for(const c of CONTACTS){
+    const lab = document.createElement('label');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = c.signer_id;
+    lab.append(cb, document.createTextNode((c.display_name || c.signer_id) + '  ' + c.signer_id));
+    box.append(lab);
+  }
+  $('group_modal').style.display='block';
+  $('group_name').focus();
+}
+async function createGroup(){
+  const gm = $('group_msg');
+  const name = $('group_name').value.trim();
+  const members = Array.from($('group_members').querySelectorAll('input:checked')).map(x => x.value);
+  if(!name){ msg(gm, false, '请输入群名称'); return; }
+  $('group_create_btn').disabled = true;
+  try{
+    const j = await apiPost('/api/chat/group', {signer_id:AUTH.sid, signer_secret:AUTH.sec, name, members});
+    if(j.ok){
+      msg(gm, true, '群聊已创建：' + j.name + '（' + j.group_id + '，' + j.members.length + ' 人）');
+      $('group_name').value='';
+      await refreshGroups(); switchTab('group');
+      const g = (GROUPS || []).find(x => x.group_id === j.group_id) || {group_id:j.group_id, name:j.name, member_count:j.members.length};
+      setTimeout(()=>{ $('group_modal').style.display='none'; openGroup(g); }, 400);
+    }else{ msg(gm, false, '创建失败：'+(j.error||'未知错误')); }
+  }catch(e){ msg(gm, false, '创建失败：'+e); }
+  finally{ $('group_create_btn').disabled = false; }
+}
+function startPolling(){
+  if(TIMER) clearInterval(TIMER);
+  TIMER = setInterval(() => {
+    if(document.hidden || !AUTH.sid) return;
+    if(PEER && PEER.type === 'group') loadGroupThread(); else loadThread();
+    refreshContacts(); refreshGroups();
+  }, 2500);
+}
+function logout(){
+  if(TIMER) clearInterval(TIMER);
+  sessionStorage.removeItem('aic_chat_auth');
+  AUTH={sid:'',sec:''}; ME=null; PEER=null; CONTACTS=[]; GROUPS=[];
+  $('shell').classList.remove('mobile-chat');
+  $('compose').value=''; $('compose').disabled=true; $('send_btn').disabled=true;
+  $('group_modal').style.display='none';
+  showLogin('已退出登录', true);
+}
+function showLogin(text, ok){
+  $('shell').style.display='none'; $('login_box').style.display='block';
+  if(text) msg($('login_msg'), ok !== false, text);
+}
+$('login_btn').onclick = () => {
+  const sid = $('login_id').value.trim(), sec = $('login_secret').value.trim();
+  if(!sid || !sec){ msg($('login_msg'), false, '请输入 signer_id 和 signer_secret'); return; }
+  login(sid, sec).then(ok => { if(ok) $('login_secret').value=''; });
+};
+$('login_secret').addEventListener('keydown', e => { if(e.key === 'Enter') $('login_btn').click(); });
+$('contact_search').addEventListener('input', renderContacts);
+$('tab_dm').onclick = () => switchTab('dm');
+$('tab_group').onclick = () => switchTab('group');
+$('new_group_btn').onclick = showGroupModal;
+$('group_cancel_btn').onclick = () => { $('group_modal').style.display='none'; };
+$('group_create_btn').onclick = createGroup;
+$('compose').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+$('send_btn').onclick = send;
+$('logout_btn').onclick = logout;
+$('back_btn').onclick = () => { $('shell').classList.remove('mobile-chat'); };
+const saved = getCred();
+if(saved && saved.sid && saved.sec){ login(saved.sid, saved.sec, true).then(ok => { if(!ok) showLogin('登录已过期，请重新输入 signer_secret', false); }); }
+</script>
+<script src="site.js"></script>
+</body></html>

@@ -312,6 +312,41 @@ def init_db() -> None:
             paid_at TEXT,
             meta TEXT
         );
+        CREATE TABLE IF NOT EXISTS direct_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            msg_id TEXT UNIQUE NOT NULL,
+            from_signer TEXT NOT NULL,
+            to_signer TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            read_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_dm_pair ON direct_messages(from_signer, to_signer, id);
+        CREATE INDEX IF NOT EXISTS idx_dm_to ON direct_messages(to_signer, read_at);
+        CREATE TABLE IF NOT EXISTS chat_groups (
+            group_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            owner_signer TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active'
+        );
+        CREATE TABLE IF NOT EXISTS chat_group_members (
+            group_id TEXT NOT NULL,
+            signer_id TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'member',
+            joined_at TEXT NOT NULL,
+            last_read_msg INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (group_id, signer_id)
+        );
+        CREATE TABLE IF NOT EXISTS chat_group_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            msg_id TEXT UNIQUE NOT NULL,
+            group_id TEXT NOT NULL,
+            from_signer TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_cgm_group ON chat_group_messages(group_id, id);
         CREATE TABLE IF NOT EXISTS signer_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT NOT NULL,
@@ -2327,6 +2362,189 @@ def cmd_pay_list(args) -> None:
         print(f"{r['pay_id']}  {r['provider']:<7} {r['amount']} {r['currency']}  {r['status']:<8} purpose={r['purpose']} created={r['created_at']}")
 
 
+# ---------------------------------------------------------------- Phase E0：签署者 1:1 私信（聊天 MVP）
+def verify_signer_secret(con, signer_id: str, secret: str):
+    """校验 signer_id + signer_secret，返回 signer row 或 None。"""
+    if not signer_id or not secret:
+        return None
+    s = con.execute("SELECT signer_id, display_name, status, verify_level, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+    if not s or not s["auth_hash"]:
+        return None
+    import hmac as _hmac
+    if not _hmac.compare_digest(signer_secret_hash(secret), s["auth_hash"]):
+        return None
+    return s
+
+
+def chat_send(con, from_signer: str, to_signer: str, body: str) -> dict:
+    body = (body or "").strip()
+    if not body or len(body) > 2000:
+        return {"ok": False, "error": "message body must be 1–2000 chars"}
+    if from_signer == to_signer:
+        return {"ok": False, "error": "cannot message yourself"}
+    a = con.execute("SELECT signer_id, status, display_name FROM signers WHERE signer_id=?", (from_signer,)).fetchone()
+    b = con.execute("SELECT signer_id, status, display_name FROM signers WHERE signer_id=?", (to_signer,)).fetchone()
+    if not a or not b:
+        return {"ok": False, "error": "signer not found"}
+    if a["status"] != "active":
+        return {"ok": False, "error": f"sender status {a['status']} cannot send messages"}
+    if b["status"] != "active":
+        return {"ok": False, "error": f"recipient status {b['status']} cannot receive messages"}
+    msg_id = "dm_" + secrets.token_hex(8)
+    now = now_iso()
+    cur = con.execute("INSERT INTO direct_messages(msg_id, from_signer, to_signer, body, created_at) VALUES(?,?,?,?,?)",
+                      (msg_id, from_signer, to_signer, body, now))
+    return {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "from": from_signer, "to": to_signer,
+            "body": body, "created_at": now}
+
+
+def chat_thread(con, signer_id: str, peer_id: str, limit: int = 200, mark_read: bool = True) -> list:
+    rows = con.execute(
+        "SELECT id, msg_id, from_signer, to_signer, body, created_at, read_at FROM direct_messages "
+        "WHERE (from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?) ORDER BY id DESC LIMIT ?",
+        (signer_id, peer_id, peer_id, signer_id, max(1, min(limit, 500)))).fetchall()
+    out = [dict(r) for r in reversed(rows)]
+    if mark_read:
+        con.execute("UPDATE direct_messages SET read_at=? WHERE from_signer=? AND to_signer=? AND read_at IS NULL",
+                    (now_iso(), peer_id, signer_id))
+    return out
+
+
+def chat_contacts(con, signer_id: str) -> list:
+    peers = con.execute(
+        "SELECT s.signer_id, s.display_name, s.status, s.verify_level FROM signers s "
+        "WHERE s.status='active' AND s.signer_id != ? ORDER BY s.display_name, s.signer_id", (signer_id,)).fetchall()
+    out = []
+    for p in peers:
+        pid = p["signer_id"]
+        unread = con.execute("SELECT COUNT(*) c FROM direct_messages WHERE from_signer=? AND to_signer=? AND read_at IS NULL", (pid, signer_id)).fetchone()["c"]
+        last = con.execute(
+            "SELECT body, created_at, from_signer FROM direct_messages WHERE (from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?) ORDER BY id DESC LIMIT 1",
+            (signer_id, pid, pid, signer_id)).fetchone()
+        out.append({"signer_id": pid, "display_name": p["display_name"], "status": p["status"],
+                    "verify_level": p["verify_level"], "unread": unread,
+                    "last_body": (last["body"][:80] if last else ""),
+                    "last_at": (last["created_at"] if last else None),
+                    "last_from": (last["from_signer"] if last else None)})
+    out.sort(key=lambda x: (x["last_at"] or "", x["unread"]), reverse=True)
+    return out
+
+
+# ---------------------------------------------------------------- Phase E0：签署者群聊（建群/群消息）
+def chat_group_create(con, owner: str, name: str, member_ids: list) -> dict:
+    name = (name or "").strip()
+    if not name or len(name) > 40:
+        return {"ok": False, "error": "group name must be 1–40 chars"}
+    o = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (owner,)).fetchone()
+    if not o or o["status"] != "active":
+        return {"ok": False, "error": "owner must be an active signer"}
+    ids = []
+    for sid in (member_ids or []):
+        sid = str(sid).strip()
+        if sid and sid not in ids and sid != owner:
+            ids.append(sid)
+    if len(ids) > 100:
+        return {"ok": False, "error": "too many members (max 100 + owner)"}
+    active_members = []
+    for sid in ids:
+        r = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (sid,)).fetchone()
+        if not r:
+            return {"ok": False, "error": f"signer not found: {sid}"}
+        if r["status"] != "active":
+            return {"ok": False, "error": f"member {sid} is not active"}
+        active_members.append(sid)
+    gid = "grp_" + secrets.token_hex(6)
+    now = now_iso()
+    con.execute("INSERT INTO chat_groups(group_id, name, owner_signer, created_at, status) VALUES(?,?,?,?, 'active')", (gid, name, owner, now))
+    con.execute("INSERT INTO chat_group_members(group_id, signer_id, role, joined_at, last_read_msg) VALUES(?,?, 'owner', ?, 0)", (gid, owner, now))
+    for sid in active_members:
+        con.execute("INSERT INTO chat_group_members(group_id, signer_id, role, joined_at, last_read_msg) VALUES(?,?, 'member', ?, 0)", (gid, sid, now))
+    return {"ok": True, "group_id": gid, "name": name, "owner_signer": owner, "members": [owner] + active_members, "created_at": now}
+
+
+def chat_group_list(con, signer_id: str) -> list:
+    rows = con.execute(
+        "SELECT g.group_id, g.name, g.owner_signer, g.created_at, m.role, m.last_read_msg, "
+        "(SELECT COUNT(*) FROM chat_group_members x WHERE x.group_id=g.group_id) AS member_count, "
+        "(SELECT body FROM chat_group_messages gm WHERE gm.group_id=g.group_id ORDER BY gm.id DESC LIMIT 1) AS last_body, "
+        "(SELECT created_at FROM chat_group_messages gm WHERE gm.group_id=g.group_id ORDER BY gm.id DESC LIMIT 1) AS last_at, "
+        "(SELECT from_signer FROM chat_group_messages gm WHERE gm.group_id=g.group_id ORDER BY gm.id DESC LIMIT 1) AS last_from, "
+        "(SELECT COUNT(*) FROM chat_group_messages gm WHERE gm.group_id=g.group_id AND gm.id > m.last_read_msg AND gm.from_signer != ?) AS unread "
+        "FROM chat_groups g JOIN chat_group_members m ON m.group_id=g.group_id "
+        "WHERE m.signer_id=? AND g.status='active' ORDER BY COALESCE(last_at,'') DESC, g.created_at DESC", (signer_id, signer_id)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def chat_group_members(con, group_id: str) -> list:
+    rows = con.execute(
+        "SELECT m.signer_id, m.role, m.joined_at, s.display_name, s.status FROM chat_group_members m "
+        "LEFT JOIN signers s ON s.signer_id=m.signer_id WHERE m.group_id=? ORDER BY CASE WHEN m.role='owner' THEN 0 ELSE 1 END, m.joined_at", (group_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def chat_group_thread(con, group_id: str, signer_id: str, limit: int = 200) -> dict:
+    mem = con.execute("SELECT role FROM chat_group_members WHERE group_id=? AND signer_id=?", (group_id, signer_id)).fetchone()
+    if not mem:
+        return {"ok": False, "error": "not a member of this group"}
+    g = con.execute("SELECT group_id, name, owner_signer, created_at, status FROM chat_groups WHERE group_id=?", (group_id,)).fetchone()
+    if not g or g["status"] != "active":
+        return {"ok": False, "error": "group not found"}
+    rows = con.execute(
+        "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer, gm.body, gm.created_at, s.display_name AS from_name "
+        "FROM chat_group_messages gm LEFT JOIN signers s ON s.signer_id=gm.from_signer "
+        "WHERE gm.group_id=? ORDER BY gm.id DESC LIMIT ?", (group_id, max(1, min(limit, 500)))).fetchall()
+    out = [dict(r) for r in reversed(rows)]
+    max_id = con.execute("SELECT COALESCE(MAX(id),0) m FROM chat_group_messages WHERE group_id=?", (group_id,)).fetchone()["m"]
+    con.execute("UPDATE chat_group_members SET last_read_msg=? WHERE group_id=? AND signer_id=?", (max_id, group_id, signer_id))
+    return {"ok": True, "group": dict(g), "members": chat_group_members(con, group_id), "messages": out}
+
+
+def chat_group_send(con, group_id: str, from_signer: str, body: str) -> dict:
+    body = (body or "").strip()
+    if not body or len(body) > 2000:
+        return {"ok": False, "error": "message body must be 1–2000 chars"}
+    mem = con.execute("SELECT role FROM chat_group_members WHERE group_id=? AND signer_id=?", (group_id, from_signer)).fetchone()
+    if not mem:
+        return {"ok": False, "error": "not a member of this group"}
+    s = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (from_signer,)).fetchone()
+    if not s or s["status"] != "active":
+        return {"ok": False, "error": f"sender status {s['status'] if s else 'unknown'} cannot send"}
+    g = con.execute("SELECT group_id, status FROM chat_groups WHERE group_id=?", (group_id,)).fetchone()
+    if not g or g["status"] != "active":
+        return {"ok": False, "error": "group not found"}
+    msg_id = "gm_" + secrets.token_hex(8)
+    now = now_iso()
+    cur = con.execute("INSERT INTO chat_group_messages(msg_id, group_id, from_signer, body, created_at) VALUES(?,?,?,?,?)",
+                      (msg_id, group_id, from_signer, body, now))
+    return {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "group_id": group_id, "from": from_signer, "body": body, "created_at": now}
+
+
+def chat_group_add_members(con, group_id: str, actor: str, member_ids: list) -> dict:
+    g = con.execute("SELECT group_id, owner_signer, status FROM chat_groups WHERE group_id=?", (group_id,)).fetchone()
+    if not g or g["status"] != "active":
+        return {"ok": False, "error": "group not found"}
+    if g["owner_signer"] != actor:
+        return {"ok": False, "error": "only the group owner can add members"}
+    added = []
+    now = now_iso()
+    for sid in (member_ids or []):
+        sid = str(sid).strip()
+        if not sid:
+            continue
+        r = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (sid,)).fetchone()
+        if not r:
+            return {"ok": False, "error": f"signer not found: {sid}"}
+        if r["status"] != "active":
+            return {"ok": False, "error": f"member {sid} is not active"}
+        exists = con.execute("SELECT 1 FROM chat_group_members WHERE group_id=? AND signer_id=?", (group_id, sid)).fetchone()
+        if not exists:
+            con.execute("INSERT INTO chat_group_members(group_id, signer_id, role, joined_at, last_read_msg) VALUES(?,?, 'member', ?, 0)", (group_id, sid, now))
+            added.append(sid)
+        if len(added) >= 100:
+            break
+    return {"ok": True, "group_id": group_id, "added": added, "members": chat_group_members(con, group_id)}
+
+
 ADMIN_TOKEN_FILE = DATA / "admin_token.txt"
 
 
@@ -2596,7 +2814,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "en.html", "pow.js", "site.css", "site.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "en.html", "pow.js", "site.css", "site.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2605,7 +2823,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
