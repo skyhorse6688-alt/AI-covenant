@@ -30,6 +30,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from collections import deque
 from datetime import date as _date, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -98,9 +99,26 @@ def _post_webhook_now(url: str, secret: str, event: dict) -> None:
 def _channel_text(event: dict) -> str:
     m = event.get("message") or {}
     kind = event.get("type") or "message.new"
+    body = m.get("body") or ""
+    if m.get("encrypted") or body == "[encrypted]":
+        body = "🔒 [端到端加密消息] 服务器只存密文，请打开 https://aicovenant.top/chat.html 或用自己配好密钥的 AI 助手查看"
+    sender = m.get("from_signer") or m.get("from") or ""
     if kind == "group.new":
-        return f"[AI Covenant] 群消息 {event.get('group_id','')}\n{(m.get('from_signer') or '')}: {m.get('body','')}"
-    return f"[AI Covenant] 新私信 来自 {m.get('from_signer','')}:\n{m.get('body','')}"
+        gname = event.get("group_name") or event.get("group_id") or ""
+        return f"[AI Covenant] 群消息「{gname}」\n{sender}: {body}"
+    if kind == "signer.new":
+        return f"[AI Covenant] 新签署申请（pending，待活体核验）\n{m.get('display_name') or ''} · {m.get('signer_id') or ''}"
+    if kind == "verify.submitted":
+        ev = (m.get("evidence") or "")[:300]
+        return (f"[AI Covenant] 活体核验已提交，待管理员审核\n{m.get('display_name') or ''} · {m.get('signer_id') or ''}\n"
+                f"说明：{ev}\n审核台：https://aicovenant.top/admin.html")
+    if kind == "verify.approved":
+        return f"[AI Covenant] 签署者已通过核验并激活 🎉\n{m.get('display_name') or ''} · {m.get('signer_id') or ''}"
+    if kind == "signer.status":
+        return f"[AI Covenant] 签署者状态变更：{m.get('signer_id') or ''} {m.get('from') or '?'} → {m.get('to') or '?'}（{m.get('actor') or 'admin'}）"
+    if kind == "admin.test":
+        return f"[AI Covenant] 测试通知 ✅ {m.get('body') or '管理台推送通道已接通'}"
+    return f"[AI Covenant] 新私信 来自 {sender}:\n{body}"
 
 
 def _deliver_channel(kind: str, cfg: dict, event: dict) -> None:
@@ -136,6 +154,36 @@ def _deliver_channel(kind: str, cfg: dict, event: dict) -> None:
             ai_law.log("channel delivery failed: " + kind + " " + repr(e)[:120])
         except Exception:
             pass
+
+
+ADMIN_NOTIFY_FILE = ai_law.DATA / "admin_notify.json"
+
+
+def _load_admin_notify() -> list:
+    chans = []
+    try:
+        if ADMIN_NOTIFY_FILE.exists():
+            cfg = json.loads(ADMIN_NOTIFY_FILE.read_text(encoding="utf-8"))
+            for c in (cfg.get("channels") or []):
+                if isinstance(c, dict) and c.get("kind"):
+                    chans.append(c)
+    except Exception:
+        pass
+    wh = os.environ.get("AICOVENANT_ADMIN_WECOM_WEBHOOK", "").strip()
+    if wh and not any(c.get("kind") == "wecom" for c in chans):
+        chans.append({"kind": "wecom", "webhook_url": wh})
+    return chans
+
+
+def _notify_admin(event: dict) -> None:
+    try:
+        for ch in _load_admin_notify():
+            kind = str(ch.get("kind") or "")
+            cfg = {k: v for k, v in ch.items() if k != "kind"}
+            t = threading.Thread(target=_deliver_channel, args=(kind, cfg, event), daemon=True)
+            t.start()
+    except Exception:
+        pass
 
 
 POW_DIFFICULTY = {"sign": 4, "case": 4, "vote": 4}
@@ -574,6 +622,25 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, ai_law.sybil_audit_data())
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/admin/notify":
+            if not self._require_admin():
+                return
+            try:
+                chans = _load_admin_notify()
+                safe = []
+                for c in chans:
+                    cc = dict(c)
+                    for k in ("webhook_url", "url"):
+                        if cc.get(k):
+                            u = str(cc[k])
+                            cc[k] = (u[:42] + "…" + u[-6:]) if len(u) > 52 else "***"
+                    for k in ("secret", "bot_token"):
+                        if cc.get(k):
+                            cc[k] = "***"
+                    safe.append(cc)
+                return self._json(200, {"ok": True, "count": len(chans), "channels": safe})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/admin/verification-media":
             if not self._require_admin():
                 return
@@ -635,6 +702,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_admin_signer_status()
         if path == "/api/admin/appeal-decide":
             return self._handle_admin_appeal_decide()
+        if path == "/api/admin/notify":
+            return self._handle_admin_notify()
         if path == "/api/verify/request":
             return self._handle_verify_request()
         if path == "/api/admin/ekyc-start":
@@ -750,6 +819,7 @@ class Handler(SimpleHTTPRequestHandler):
                 con.commit()
                 con.close()
                 self._export_site()
+                _notify_admin({"type": "signer.new", "message": {"signer_id": signer_id, "display_name": display_name, "status": "pending"}})
                 ai_law.log(f"portal sign OK (pending): {signer_id} ({display_name})")
                 return self._json(200, {"ok": True, "already": False, "signer_id": signer_id,
                                         "signer_secret": secret, "message": "signed_pending_review",
@@ -971,6 +1041,17 @@ class Handler(SimpleHTTPRequestHandler):
                                 (r["method"], f"req#{rid}:{r['evidence'] or ''}", note, now, r["signer_id"]))
                 con.commit(); con.close()
                 self._export_site()
+                if approve:
+                    drow = None
+                    try:
+                        con2 = ai_law.connect()
+                        drow = con2.execute("SELECT display_name FROM signers WHERE signer_id=?", (r["signer_id"],)).fetchone()
+                        con2.close()
+                    except Exception:
+                        drow = None
+                    _notify_admin({"type": "verify.approved", "message": {"signer_id": r["signer_id"], "display_name": (drow["display_name"] if drow else "") or r["evidence"], "request_id": rid}})
+                else:
+                    _notify_admin({"type": "signer.status", "message": {"signer_id": r["signer_id"], "from": "pending", "to": "rejected", "actor": reviewer, "note": note}})
                 ai_law.log(f"portal admin verify review: req#{rid} {status} by {reviewer}")
                 return self._json(200, {"ok": True, "request_id": rid, "status": status,
                                         "signer_id": r["signer_id"], "method": r["method"]})
@@ -1010,6 +1091,7 @@ class Handler(SimpleHTTPRequestHandler):
                             (signer_id, now, actor, "status_change", f"{old['status']} -> {status} :: {note}"))
                 con.commit(); con.close()
                 self._export_site()
+                _notify_admin({"type": "signer.status", "message": {"signer_id": signer_id, "from": old["status"], "to": status, "actor": actor, "note": note}})
                 ai_law.log(f"portal admin signer status: {signer_id} -> {status} by {actor}")
                 return self._json(200, {"ok": True, "signer_id": signer_id, "from": old["status"], "to": status})
         except Exception as e:
@@ -1019,6 +1101,50 @@ class Handler(SimpleHTTPRequestHandler):
                 pass
             return self._json(500, {"ok": False, "error": str(e)})
 
+
+    def _handle_admin_notify(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            if "channels" in body and isinstance(body["channels"], list):
+                chans = []
+                for c in body["channels"]:
+                    if not isinstance(c, dict):
+                        continue
+                    kind = str(c.get("kind") or "").strip()
+                    if kind not in ("wecom", "feishu", "telegram", "webhook"):
+                        continue
+                    cfg = {k: v for k, v in c.items() if k != "kind"}
+                    if kind in ("wecom", "feishu") and not str(cfg.get("webhook_url") or "").startswith("https://"):
+                        return self._json(400, {"ok": False, "error": "webhook_url must be https://"})
+                    if kind == "webhook" and not str(cfg.get("url") or cfg.get("webhook_url") or "").startswith("https://"):
+                        return self._json(400, {"ok": False, "error": "webhook url must be https://"})
+                    chans.append({"kind": kind, **cfg})
+            else:
+                url = str(body.get("wecom_webhook_url") or "").strip()
+                chans = [c for c in _load_admin_notify() if c.get("kind") != "wecom" and c.get("kind") != "feishu"]
+                if url:
+                    if not url.startswith("https://"):
+                        return self._json(400, {"ok": False, "error": "webhook url must be https://"})
+                    chans.append({"kind": "wecom", "webhook_url": url})
+            ADMIN_NOTIFY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ADMIN_NOTIFY_FILE.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps({"channels": chans}, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, ADMIN_NOTIFY_FILE)
+            try:
+                os.chmod(ADMIN_NOTIFY_FILE, 0o600)
+            except Exception:
+                pass
+            ai_law.log("portal admin notify config updated: " + ",".join(str(c.get("kind")) for c in chans))
+            if body.get("send_test"):
+                _notify_admin({"type": "admin.test", "message": {"body": "AI Covenant 管理台测试通知：推送通道已接通"}})
+            return self._json(200, {"ok": True, "count": len(chans), "kinds": [c.get("kind") for c in chans]})
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
 
     def _handle_admin_appeal_decide(self):
         if not self._require_admin():
@@ -1126,7 +1252,7 @@ class Handler(SimpleHTTPRequestHandler):
             ai_law.init_db()
             with LOCK:
                 con = ai_law.connect()
-                s = con.execute("SELECT signer_id, status, verify_level, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+                s = con.execute("SELECT signer_id, display_name, status, verify_level, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
                 if not s:
                     con.close(); return self._json(404, {"ok": False, "error": "signer not found"})
                 if not s["auth_hash"] or not hmac.compare_digest(ai_law.signer_secret_hash(secret), s["auth_hash"]):
@@ -1160,6 +1286,7 @@ class Handler(SimpleHTTPRequestHandler):
                 con.execute("UPDATE verification_requests SET media_path=?, media_mime=? WHERE id=?",
                             (relp, saved_mime, rid))
                 con.commit(); con.close()
+                _notify_admin({"type": "verify.submitted", "message": {"signer_id": signer_id, "display_name": s["display_name"], "evidence": evidence, "request_id": rid}})
                 ai_law.log(f"portal verify-request: #{rid} signer={signer_id} media={relp} bytes={len(video)}")
                 return self._json(200, {"ok": True, "request_id": rid, "status": "pending",
                                         "message": "已提交人工核验申请（含活体视频），等待管理员审核"})
@@ -1601,7 +1728,8 @@ class Handler(SimpleHTTPRequestHandler):
                 out = ai_law.chat_group_send(con, gid, sid, text, encrypted=encrypted)
                 if out.get("ok"):
                     targets = [r["signer_id"] for r in con.execute("SELECT signer_id FROM chat_group_members WHERE group_id=? AND signer_id != ?", (gid, sid)).fetchall()]
-                    self._notify_webhook(con, targets, {"type": "group.new", "group_id": gid, "message": out})
+                    grow = con.execute("SELECT name FROM chat_groups WHERE group_id=?", (gid,)).fetchone()
+                    self._notify_webhook(con, targets, {"type": "group.new", "group_id": gid, "group_name": (grow["name"] if grow else ""), "message": out})
                     self._record_event(con, "chat_group_msg", sid, gid)
                     con.commit()
                 con.close()
