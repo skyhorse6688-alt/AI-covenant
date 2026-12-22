@@ -112,6 +112,17 @@ python -X utf8 ai_law.py ekyc-complete --session-id 1 --result approved --extern
 - 未配置供应商时 `ekyc-start` 建 `demo_manual` 会话（提示先按人工复核走）；配置齐全时建 `awaiting_callback` 会话，等接入方调用供应商 SDK/回调后 `ekyc-complete --result approved`，通过后签署者 `verify_level=ekyc`。
 - 真实 SDK 调用、活体检测、webhook 验签（HMAC）由接入持牌供应商时实现——本仓库不伪造供应商结果。
 
+### 零服务器线上入口（GitHub Issue Forms + Actions，Phase 1）
+
+GitHub Pages 是静态站，线上提交走 GitHub Issues（`.github/ISSUE_TEMPLATE/`）：
+- 新建 Issue 可选 4 种表单：**举报违规**（`[举报]`）、**签署申请**（`[签署]`）、**提案**（`[提案]`）、**申诉**（`[申诉]`）
+- `.github/workflows/issue-intake.yml` 在 issue opened/edited/reopened 时运行 `intake_issue.py`：
+  - 解析 `### 字段` 正文 → 按类型校验必填项/隐私提醒（禁止在公开 Issue 填邮箱）
+  - 加标签：`intake:report|sign|proposal|appeal`、`status:triaged` 或 `status:needs-info`
+  - 发表/更新一条带隐藏标记的回复（含处理结果、下一步、维护者本地处理命令参考）
+- 不存秘密、不改登记处数据库：维护者看到已校验 Issue 后在本地运行对应 `ai_law.py` 命令并回复编号
+- 本地自测：`python -X utf8 intake_issue.py --self-test`；离线预览：`python -X utf8 intake_issue.py --dry-run --title "[举报] Demo" --body-file sample.md`
+
 ### 举报 / 裁决 / 服刑名单（Phase 1）
 
 ```powershell
@@ -143,7 +154,7 @@ python -X utf8 ai_law.py case-release --case-id 1 --actor "panel" --note "..."
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；**OpenTimestamps 真实外部锚定**（anchor-ledger --method ots → data/ots/*.txt + *.ots，2026-12-22 已出证待比特币确认）；申诉/复审（case-appeal / case-appeal-decide）；签署者状态变更留痕（signer-events）；举报报告生成器 report-template（表单可一键填入模板）；种子签署邀请包（邀请话术/登记步骤/台账/DoD）；**AI Law Check 扩展 v0.2 已发布 GitHub Release 资产**（https://github.com/skyhorse6688-alt/AI-covenant/releases/tag/ai-law-check-v0.2.0）；对外内容草稿 3 篇。待做：对接真实持牌 eKYC 供应商、OTS `upgrade` 取比特币证明、执行首批种子邀请。
+- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；**OpenTimestamps 真实外部锚定**（anchor-ledger --method ots → data/ots/*.txt + *.ots，2026-12-22 已出证待比特币确认）；申诉/复审（case-appeal / case-appeal-decide）；签署者状态变更留痕（signer-events）；举报报告生成器 report-template（表单可一键填入模板）；种子签署邀请包（邀请话术/登记步骤/台账/DoD）；**AI Law Check 扩展 v0.2 已发布 GitHub Release 资产**（https://github.com/skyhorse6688-alt/AI-covenant/releases/tag/ai-law-check-v0.2.0）；**零服务器线上提交入口**（Issue Forms 举报/签署/提案/申诉 + Actions 自动校验打标回复）；对外内容草稿 3 篇。待做：对接真实持牌 eKYC 供应商、OTS 等待比特币确认后再次 `ots-upgrade`、执行首批种子邀请。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。

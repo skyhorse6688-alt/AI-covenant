@@ -1,0 +1,46 @@
+name: 提案
+description: 向《AI 约法》提交修订或新条款提案（自动校验格式并打标，维护者在登记处创建提案）
+title: "[提案] "
+labels:
+  - intake:proposal
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 提案会进入登记处的提案/秘密投票流程。核心条款需参与率 ≥35% 且有效赞成 ≥75%，普通 ≥25% 且 ≥65%，技术附录 ≥15% 且 ≥60%。
+  - type: input
+    id: title
+    attributes:
+      label: 提案标题
+      placeholder: 一句话说明改什么
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: 类型
+      options:
+        - technical 技术附录
+        - ordinary 普通条款
+        - core 核心条款
+    validations:
+      required: true
+  - type: textarea
+    id: text
+    attributes:
+      label: 提案正文
+      placeholder: 具体修改/新增条文；尽量给出替换后的完整表述
+    validations:
+      required: true
+  - type: input
+    id: proposer
+    attributes:
+      label: 提案人
+      placeholder: 显示名或 signer_id
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: 理由/说明
+      placeholder: 为什么需要改、影响范围、成本

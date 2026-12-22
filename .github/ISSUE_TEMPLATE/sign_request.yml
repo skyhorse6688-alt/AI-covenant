@@ -1,0 +1,37 @@
+name: 签署申请
+description: 申请成为《AI 约法》签署者（自动校验格式；维护者人工核对后登记并回复 signer_id）
+title: "[签署] "
+labels:
+  - intake:sign
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 签署是公开记录：登记处会显示你的**显示名**、签署日期、状态与 PCP/PCU；不会公开你的联系信息。
+        > **请勿在本 Issue 填写邮箱、手机号、证件号**；唯一标识用于防重复登记（一人一号），由维护者本地加盐哈希。
+  - type: input
+    id: display_name
+    attributes:
+      label: 显示名
+      placeholder: 例如 Alice（可以是昵称/网名）
+    validations:
+      required: true
+  - type: input
+    id: handle
+    attributes:
+      label: 唯一标识（公开昵称/GitHub 用户名等，勿填邮箱/证件号）
+      placeholder: 例如 @alice 或 github:alice
+    validations:
+      required: true
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: 同意条款
+      options:
+        - label: 我同意《AI 约法 v0.1》的原则（不欺骗、不暗改、不后台差别降智，违反时接受公开登记与信任资格暂停），并知悉 PCP/PCU 不是货币/代币且不增投票权。
+          required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: 备注
+      placeholder: 可选：你想反馈的条款问题、希望的显示方式等

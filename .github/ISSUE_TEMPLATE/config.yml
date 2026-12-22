@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: AI 约法登记处 / 页面
+    url: https://skyhorse6688-alt.github.io/AI-covenant/
+    about: 查看签署页、登记处、提案投票、服刑名单
+  - name: AI 约法仓库 README
+    url: https://github.com/skyhorse6688-alt/AI-covenant
+    about: 公约全文、命令行工具与说明

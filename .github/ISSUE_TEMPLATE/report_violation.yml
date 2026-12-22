@@ -1,0 +1,53 @@
+name: 举报违规
+description: 举报 AI 产品或运营方涉嫌欺骗、后台暗改、后台差别降智等违规（提交后自动校验并打标）
+title: "[举报] "
+labels:
+  - intake:report
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 请只提交**可核验的事实与证据**，不得造谣、诽谤或伪造材料。Issue 是公开的，请勿填写邮箱、手机号、证件号等隐私信息。
+        > 提交后 GitHub Actions 会自动校验格式并回复处理指引；是否立案由维护者/审查流程决定。
+  - type: input
+    id: product
+    attributes:
+      label: 被举报产品/运营方
+      placeholder: 例如 DemoAI Inc / DemoChat
+    validations:
+      required: true
+  - type: dropdown
+    id: rule
+    attributes:
+      label: 涉及规则
+      options:
+        - §3.1 欺骗/虚假完成
+        - §3.3 后台暗改
+        - §3.7 后台差别降智
+        - 其他违规（在事实描述中说明）
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 事实描述
+      placeholder: 发生了什么、时间、对照账号/套餐/地区、预期与实际
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据链接/说明
+      placeholder: 可粘贴截图链接、日志路径、测试说明；请勿上传含隐私/密钥的内容
+  - type: input
+    id: reporter
+    attributes:
+      label: 举报人
+      placeholder: 可选，可匿名
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 声明
+      options:
+        - label: 我确认以上内容为真实可核验事实，愿意配合审查，知悉恶意举报/伪造证据将按公约处理。
+          required: true

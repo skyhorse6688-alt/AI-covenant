@@ -1,0 +1,32 @@
+name: 申诉
+description: 对已裁决案件提出申诉/复审（自动校验格式并打标）
+title: "[申诉] "
+labels:
+  - intake:appeal
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 仅 `serving` / `dismissed` / `released` 案件可申诉；同一案件同时只允许 1 条 pending 申诉。
+        > 复审结果可能为：维持原判（uphold）、改判驳回（overturn）、发回重审（remand）。
+  - type: input
+    id: case_id
+    attributes:
+      label: 案件编号
+      placeholder: 例如 1（只要数字）
+    validations:
+      required: true
+  - type: input
+    id: appellant
+    attributes:
+      label: 申诉人
+      placeholder: 被举报方名称或 signer_id
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: 申诉理由/新证据
+      placeholder: 说明原裁决哪里有问题、有哪些新证据
+    validations:
+      required: true
