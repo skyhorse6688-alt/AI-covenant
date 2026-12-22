@@ -69,10 +69,25 @@ python -X utf8 ai_law.py pcu-grant --pool team_pool --signer-id <id> --units 100
 python -X utf8 ai_law.py pcu-ledger
 ```
 
+### 提案与秘密投票（Phase 1 MVP，CLI）
+
+```powershell
+python -X utf8 ai_law.py proposal-create --title "提案标题" --tier technical --text "内容" --snapshot-date 2026-12-22 --start 2026-12-22 --days 14
+python -X utf8 ai_law.py proposal-list
+python -X utf8 ai_law.py vote-cast --proposal 1 --signer-id <id> --choice yes   # 返回 ballot_code（保存用于验票）
+python -X utf8 ai_law.py vote-verify --proposal 1 --ballot-code <ballot_code>
+python -X utf8 ai_law.py proposal-tally --proposal 1
+python -X utf8 ai_law.py proposal-finalize --proposal 1
+```
+
+- 资格快照：`snapshot_date` 前登记满 14 天且 active 的实名签署者可投；每人每提案一票（重复拒绝）。
+- 秘密票据：返回随机 `ballot_code` 用于验票；公开统计只输出 yes/no/abstain、参与率/赞成率/tally_hash，不公开 signer→vote 映射（Phase 2 升级盲签名/ZK nullifier）。
+- 分层门槛：核心 ≥35% 参与且 ≥75% 有效赞成；普通 ≥25% 且 ≥65%；技术 ≥15% 且 ≥60%。
+
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [ ] **Phase 1**：实名+活体 eKYC（替换演示 real_id）；提案/投票/秘密投票票据；反女巫/水军检测；日账本哈希锚定（OpenTimestamps）；对外内容与种子签署。
+- [~] **Phase 1**：~~提案/秘密投票票据 CLI MVP~~（已做：快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；待做：实名+活体 eKYC、投票 Web UI 与 API、反女巫/水军检测、日账本哈希锚定（OpenTimestamps）、对外内容与种子签署。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。

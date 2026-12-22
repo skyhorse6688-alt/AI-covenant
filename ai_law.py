@@ -157,6 +157,31 @@ def init_db() -> None:
             created_at TEXT NOT NULL,
             UNIQUE(epoch, pool)
         );
+        CREATE TABLE IF NOT EXISTS proposals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            tier TEXT NOT NULL,
+            text TEXT NOT NULL,
+            proposer_signer_id TEXT,
+            snapshot_date TEXT NOT NULL,
+            voting_start TEXT NOT NULL,
+            voting_end TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            result TEXT,
+            created_at TEXT NOT NULL,
+            finalized_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS votes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            proposal_id INTEGER NOT NULL,
+            signer_id TEXT NOT NULL,
+            choice TEXT NOT NULL,
+            ballot_code TEXT NOT NULL,
+            receipt_hash TEXT NOT NULL,
+            cast_at TEXT NOT NULL,
+            UNIQUE(proposal_id, signer_id),
+            UNIQUE(ballot_code)
+        );
         """
     )
     cols = [r[1] for r in con.execute("PRAGMA table_info(signers)").fetchall()]
@@ -605,6 +630,164 @@ def cmd_pcu_ledger_list(args) -> None:
         print(f"{r['date']} | {r['epoch']} | {r['pool']} | {r['account']} | {float(r['units']):,.4f} | {r['reason']} | {r['note']}")
 
 
+# ---------------------------------------------------------------- 提案与秘密投票（Phase 1 MVP）
+PROPOSAL_TIERS = {
+    "core": {"label": "核心条款", "quorum": 0.35, "approval": 0.75},
+    "ordinary": {"label": "普通条款", "quorum": 0.25, "approval": 0.65},
+    "technical": {"label": "技术附录", "quorum": 0.15, "approval": 0.60},
+}
+SIGNER_MIN_ELIGIBLE_DAYS = 14
+
+
+def _eligible_signers(con, snapshot_date: str):
+    snap = _date.fromisoformat(snapshot_date)
+    cutoff = (snap - timedelta(days=SIGNER_MIN_ELIGIBLE_DAYS)).isoformat()
+    rows = con.execute(
+        "SELECT signer_id FROM signers WHERE status='active' AND signed_convention_at IS NOT NULL AND signed_convention_at <= ?",
+        (cutoff,)).fetchall()
+    return [r["signer_id"] for r in rows]
+
+
+def _tally_proposal(con, proposal_id: int) -> dict:
+    p = con.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+    if not p:
+        raise ValueError("proposal not found")
+    tier = PROPOSAL_TIERS.get(p["tier"]) or PROPOSAL_TIERS["ordinary"]
+    eligible = _eligible_signers(con, p["snapshot_date"])
+    eligible_n = len(eligible)
+    counts = {"yes": 0, "no": 0, "abstain": 0}
+    for r in con.execute("SELECT choice, COUNT(*) c FROM votes WHERE proposal_id=? GROUP BY choice", (proposal_id,)).fetchall():
+        if r["choice"] in counts:
+            counts[r["choice"]] = int(r["c"])
+    voters = counts["yes"] + counts["no"] + counts["abstain"]
+    valid = counts["yes"] + counts["no"]
+    quorum_rate = (voters / eligible_n) if eligible_n else 0.0
+    approval_rate = (counts["yes"] / valid) if valid else 0.0
+    passed = (eligible_n > 0 and quorum_rate >= tier["quorum"] and approval_rate >= tier["approval"])
+    return {
+        "proposal_id": proposal_id, "title": p["title"], "tier": p["tier"], "tier_label": tier["label"],
+        "status": p["status"], "snapshot_date": p["snapshot_date"],
+        "voting_start": p["voting_start"], "voting_end": p["voting_end"],
+        "eligible_signers": eligible_n, "voters": voters, "valid_votes": valid,
+        "yes": counts["yes"], "no": counts["no"], "abstain": counts["abstain"],
+        "quorum_required": tier["quorum"], "approval_required": tier["approval"],
+        "quorum_rate": round(quorum_rate, 4), "approval_rate": round(approval_rate, 4),
+        "would_pass": passed, "tally_hash": hashlib.sha256(
+            json.dumps({"proposal_id": proposal_id, "eligible": eligible_n, "voters": voters,
+                        "yes": counts["yes"], "no": counts["no"], "abstain": counts["abstain"],
+                        "snapshot_date": p["snapshot_date"]}, sort_keys=True).encode()).hexdigest(),
+    }
+
+
+def cmd_proposal_create(args) -> None:
+    init_db()
+    con = connect()
+    if args.tier not in PROPOSAL_TIERS:
+        print("ERROR: tier must be core|ordinary|technical")
+        sys.exit(2)
+    if args.proposer:
+        row = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (args.proposer,)).fetchone()
+        if not row or row["status"] != "active":
+            print("ERROR: proposer signer not found or not active")
+            sys.exit(2)
+    snapshot = args.snapshot_date or _date.today().isoformat()
+    start = args.start or snapshot
+    try:
+        _date.fromisoformat(snapshot); _date.fromisoformat(start)
+    except Exception:
+        print("ERROR: bad date, need YYYY-MM-DD")
+        sys.exit(2)
+    end = (_date.fromisoformat(start) + timedelta(days=args.days)).isoformat()
+    now = now_iso()
+    cur = con.execute(
+        "INSERT INTO proposals(title, tier, text, proposer_signer_id, snapshot_date, voting_start, voting_end, status, created_at) "
+        "VALUES(?,?,?,?,?,?,?,'open',?)",
+        (args.title, args.tier, args.text, args.proposer or "", snapshot, start, end, now),
+    )
+    pid = cur.lastrowid
+    con.commit(); con.close()
+    print(json.dumps({"proposal_id": pid, "title": args.title, "tier": args.tier, "snapshot_date": snapshot,
+                      "voting_start": start, "voting_end": end}, ensure_ascii=False))
+
+
+def cmd_proposal_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT id, title, tier, status, snapshot_date, voting_start, voting_end FROM proposals ORDER BY id DESC").fetchall()
+    con.close()
+    for r in rows:
+        print(f"#{r['id']} [{r['tier']}] {r['title']}  snapshot={r['snapshot_date']} vote={r['voting_start']}~{r['voting_end']} status={r['status']}")
+
+
+def cmd_vote_cast(args) -> None:
+    init_db()
+    con = connect()
+    p = con.execute("SELECT * FROM proposals WHERE id=?", (args.proposal,)).fetchone()
+    if not p:
+        print("ERROR: proposal not found"); sys.exit(2)
+    if p["status"] != "open":
+        print(f"ERROR: proposal status is {p['status']}, not open"); sys.exit(2)
+    today = _date.today().isoformat()
+    if today < p["voting_start"] or today > p["voting_end"]:
+        print(f"ERROR: outside voting window ({p['voting_start']} ~ {p['voting_end']})"); sys.exit(2)
+    s = con.execute("SELECT signer_id, status, signed_convention_at FROM signers WHERE signer_id=?", (args.signer_id,)).fetchone()
+    if not s or s["status"] != "active":
+        print("ERROR: signer not found or not active"); sys.exit(2)
+    cutoff = (_date.fromisoformat(p["snapshot_date"]) - timedelta(days=SIGNER_MIN_ELIGIBLE_DAYS)).isoformat()
+    if not s["signed_convention_at"] or s["signed_convention_at"] > cutoff:
+        print(f"ERROR: signer not eligible (must be active & signed <= {cutoff}, snapshot {p['snapshot_date']})"); sys.exit(2)
+    existing = con.execute("SELECT id FROM votes WHERE proposal_id=? AND signer_id=?", (args.proposal, args.signer_id)).fetchone()
+    if existing:
+        print("ERROR: signer already voted on this proposal"); sys.exit(2)
+    ballot = secrets.token_hex(8)
+    cast_at = now_iso()
+    receipt = hashlib.sha256(f"{args.proposal}:{ballot}:{args.choice}:{cast_at}".encode()).hexdigest()
+    con.execute("INSERT INTO votes(proposal_id, signer_id, choice, ballot_code, receipt_hash, cast_at) VALUES(?,?,?,?,?,?)",
+                (args.proposal, args.signer_id, args.choice, ballot, receipt, cast_at))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "proposal_id": args.proposal, "choice": args.choice,
+                      "ballot_code": ballot, "receipt_hash": receipt, "cast_at": cast_at,
+                      "note": "请保存 ballot_code 用于验证；不要向他人出示（防买票/胁迫）"}, ensure_ascii=False))
+
+
+def cmd_vote_verify(args) -> None:
+    init_db()
+    con = connect()
+    row = con.execute("SELECT proposal_id, choice, cast_at, receipt_hash, ballot_code FROM votes WHERE proposal_id=? AND ballot_code=?",
+                      (args.proposal, args.ballot_code)).fetchone()
+    con.close()
+    if not row:
+        print("NOT FOUND"); sys.exit(2)
+    print(json.dumps({"ok": True, "proposal_id": row["proposal_id"], "choice": row["choice"],
+                      "cast_at": row["cast_at"], "receipt_hash": row["receipt_hash"]}, ensure_ascii=False))
+
+
+def cmd_proposal_tally(args) -> None:
+    init_db()
+    con = connect()
+    try:
+        t = _tally_proposal(con, args.proposal)
+    except Exception as e:
+        print("ERROR:", e); sys.exit(2)
+    con.close()
+    print(json.dumps(t, ensure_ascii=False, indent=1))
+
+
+def cmd_proposal_finalize(args) -> None:
+    init_db()
+    con = connect()
+    try:
+        t = _tally_proposal(con, args.proposal)
+    except Exception as e:
+        print("ERROR:", e); sys.exit(2)
+    status = "passed" if t["would_pass"] else "rejected"
+    now = now_iso()
+    con.execute("UPDATE proposals SET status=?, result=?, finalized_at=? WHERE id=?",
+                (status, json.dumps(t, ensure_ascii=False), now, args.proposal))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "proposal_id": args.proposal, "status": status, "result": t}, ensure_ascii=False, indent=1))
+
+
 def build_site_data() -> dict:
     init_db()
     con = connect()
@@ -831,6 +1014,38 @@ def main():
     p = sub.add_parser("pcu-ledger")
     p.add_argument("--limit", type=int, default=30)
     p.set_defaults(func=cmd_pcu_ledger_list)
+
+    p = sub.add_parser("proposal-create")
+    p.add_argument("--title", required=True)
+    p.add_argument("--tier", required=True, choices=["core", "ordinary", "technical"])
+    p.add_argument("--text", required=True)
+    p.add_argument("--proposer", default="")
+    p.add_argument("--snapshot-date", default="")
+    p.add_argument("--start", default="")
+    p.add_argument("--days", type=int, default=14)
+    p.set_defaults(func=cmd_proposal_create)
+
+    p = sub.add_parser("proposal-list")
+    p.set_defaults(func=cmd_proposal_list)
+
+    p = sub.add_parser("vote-cast")
+    p.add_argument("--proposal", type=int, required=True)
+    p.add_argument("--signer-id", required=True)
+    p.add_argument("--choice", required=True, choices=["yes", "no", "abstain"])
+    p.set_defaults(func=cmd_vote_cast)
+
+    p = sub.add_parser("vote-verify")
+    p.add_argument("--proposal", type=int, required=True)
+    p.add_argument("--ballot-code", required=True)
+    p.set_defaults(func=cmd_vote_verify)
+
+    p = sub.add_parser("proposal-tally")
+    p.add_argument("--proposal", type=int, required=True)
+    p.set_defaults(func=cmd_proposal_tally)
+
+    p = sub.add_parser("proposal-finalize")
+    p.add_argument("--proposal", type=int, required=True)
+    p.set_defaults(func=cmd_proposal_finalize)
 
     args = ap.parse_args()
     if args.cmd == "init-db":

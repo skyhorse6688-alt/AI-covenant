@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-12-22 13:20:34",
+ "generated_at": "2026-12-22 13:22:27",
  "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
  "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
  "summary": {
-  "signers_total": 4,
-  "signers_active": 3,
+  "signers_total": 5,
+  "signers_active": 4,
   "pcp_total": "0.0002",
   "ledger_days": 1,
   "pcu_total": 1000000,
@@ -56,6 +56,18 @@
    "pcp_units": 0,
    "pcu_units": 0.0,
    "created_at": "2026-12-22 10:16:02",
+   "pcp": "0.0000",
+   "pcu": 0.0
+  },
+  {
+   "signer_id": "S-19e5c6570521",
+   "display_name": "OldTester",
+   "status": "active",
+   "verified_at": "2026-12-01",
+   "signed_convention_at": "2026-12-01",
+   "pcp_units": 0,
+   "pcu_units": 0.0,
+   "created_at": "2026-12-22 13:22:08",
    "pcp": "0.0000",
    "pcu": 0.0
   }
