@@ -68,10 +68,20 @@
     if (root.tagName && /^(SCRIPT|STYLE)$/i.test(root.tagName)) return;
     for (var i = 0; i < root.childNodes.length; i++) walk(root.childNodes[i]);
   }
+  var PAIRS = {
+    "index.html": "en.html", "en.html": "index.html",
+    "convention.html": "convention_en.html", "convention_en.html": "convention.html",
+    "privacy.html": "privacy_en.html", "privacy_en.html": "privacy.html",
+    "terms.html": "terms_en.html", "terms_en.html": "terms.html",
+    "publication-rules.html": "publication_rules_en.html", "publication_rules_en.html": "publication-rules.html"
+  };
+  var curPath = location.pathname.split("/").pop() || "index.html";
   var stored = localStorage.getItem("ai_covenant_lang");
   var q = new URLSearchParams(location.search).get("lang");
   if (q === "en" || q === "zh") { stored = q; localStorage.setItem("ai_covenant_lang", q); }
-  var lang = stored || (navigator.language && navigator.language.indexOf("zh") !== 0 ? "en" : "zh");
+  var pairLang = null;
+  if (PAIRS[curPath]) { pairLang = curPath.indexOf("_en.html") >= 0 || curPath === "en.html" ? "en" : "zh"; }
+  var lang = pairLang || stored || (navigator.language && navigator.language.indexOf("zh") !== 0 ? "en" : "zh");
   function injectToggle() {
     var nav = document.querySelector("nav .wrap") || document.querySelector("nav");
     if (!nav) return;
@@ -81,11 +91,10 @@
     b.textContent = lang === "en" ? "中文" : "EN";
     b.setAttribute("aria-label", "Switch language / 切换语言");
     b.onclick = function () {
+      var path = location.pathname.split("/").pop() || "index.html";
+      if (PAIRS[path]) { location.href = PAIRS[path]; return; }
       var next = lang === "en" ? "zh" : "en";
       localStorage.setItem("ai_covenant_lang", next);
-      var path = location.pathname.split("/").pop() || "index.html";
-      if (next === "en" && (path === "index.html" || path === "")) { location.href = "en.html"; return; }
-      if (next === "zh" && path === "en.html") { location.href = "index.html"; return; }
       var u = new URL(location.href); u.searchParams.set("lang", next); location.href = u.toString();
     };
     nav.appendChild(b);

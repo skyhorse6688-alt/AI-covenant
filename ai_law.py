@@ -2558,47 +2558,43 @@ $('q').addEventListener('input', () => {{
         SITE_HTML.write_text(landing, encoding="utf-8")
     else:
         SITE_HTML.write_text(html, encoding="utf-8")
-    # convention.html from markdown
-    md_path = BASE / "AI约法_v0.1.md"
-    if md_path.exists():
-        md_text = md_path.read_text(encoding="utf-8")
-        conv_html = (
-            '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    # 长文页（中文 + English 成对生成，带语言切换链接）
+    def _write_md_page(md_name, out_name, title, lang, altar_links):
+        lp = BASE / md_name
+        if not lp.exists():
+            return
+        text = lp.read_text(encoding="utf-8")
+        page = (
+            f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>AI 约法 v0.1 · The AI Covenant · 全文</title>'
+            f'<title>{html_lib.escape(title)}</title>'
             '<style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}'
             '.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} '
             'pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap">'
             '<link rel="stylesheet" href="site.css">'
-            '<p><a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · <a href="en.html">EN overview</a></p>'
-            f'<pre>{html_lib.escape(md_text)}</pre></div><script src="site.js"></script></body></html>'
+            f'<p>{altar_links}</p>'
+            f'<pre>{html_lib.escape(text)}</pre></div><script src="site.js"></script></body></html>'
         )
-        (SITE / "convention.html").write_text(conv_html, encoding="utf-8")
-    # 法务/规则页（由仓库 Markdown 生成）
-    legal_pages = [
-        ("隐私政策_v0.1.md", "privacy.html", "AI 约法 · 隐私政策"),
-        ("服务条款与免责声明_v0.1.md", "terms.html", "AI 约法 · 服务条款与免责声明"),
-        ("违规公示与申诉规则_v0.1.md", "publication-rules.html", "AI 约法 · 违规公示与申诉规则"),
-        ("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信"),
-    ]
-    for md_name, out_name, title in legal_pages:
-        lp = BASE / md_name
-        if lp.exists():
-            text = lp.read_text(encoding="utf-8")
-            page = (
-                '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
-                '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                f'<title>{html_lib.escape(title)}</title>'
-                '<style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}'
-                '.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} '
-                'pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap">'
-                '<link rel="stylesheet" href="site.css">'
-                '<p><a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · '
-                '<a href="privacy.html">隐私政策</a> · <a href="terms.html">服务条款</a> · '
-                '<a href="publication-rules.html">公示与申诉规则</a> · <a href="en.html">EN overview</a></p>'
-                f'<pre>{html_lib.escape(text)}</pre></div><script src="site.js"></script></body></html>'
-            )
-            (SITE / out_name).write_text(page, encoding="utf-8")
+        (SITE / out_name).write_text(page, encoding="utf-8")
+
+    _write_md_page("AI约法_v0.1.md", "convention.html", "AI 约法 v0.1 · The AI Covenant · 全文", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · 中文 | <a href="convention_en.html">English</a>')
+    _write_md_page("AI约法_v0.1_EN.md", "convention_en.html", "The AI Covenant v0.1 · Full Text (English)", "en",
+                   '<a href="index.html">← Home</a> · <a href="registry.html">Registry</a> · <a href="convention.html">中文</a> | English')
+    _write_md_page("隐私政策_v0.1.md", "privacy.html", "AI 约法 · 隐私政策", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · 中文 | <a href="privacy_en.html">English</a>')
+    _write_md_page("Privacy_Policy_v0.1_EN.md", "privacy_en.html", "AI Covenant · Privacy Policy", "en",
+                   '<a href="en.html">← Home</a> · <a href="registry.html">Registry</a> · <a href="privacy.html">中文</a> | English')
+    _write_md_page("服务条款与免责声明_v0.1.md", "terms.html", "AI 约法 · 服务条款与免责声明", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · 中文 | <a href="terms_en.html">English</a>')
+    _write_md_page("Terms_and_Disclaimer_v0.1_EN.md", "terms_en.html", "AI Covenant · Terms of Service and Disclaimer", "en",
+                   '<a href="en.html">← Home</a> · <a href="terms.html">中文</a> | English')
+    _write_md_page("违规公示与申诉规则_v0.1.md", "publication-rules.html", "AI 约法 · 违规公示与申诉规则", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · 中文 | <a href="publication_rules_en.html">English</a>')
+    _write_md_page("Publication_and_Appeal_Rules_v0.1_EN.md", "publication_rules_en.html", "AI Covenant · Publication and Appeal Rules", "en",
+                   '<a href="en.html">← Home</a> · <a href="publication-rules.html">中文</a> | English')
+    _write_md_page("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
     # 投票页/案件页模板（静态，无占位符）
     for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "en.html", "pow.js", "site.css", "site.js"):
         tpl_path = BASE / "templates" / tpl_name
@@ -2609,7 +2605,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
