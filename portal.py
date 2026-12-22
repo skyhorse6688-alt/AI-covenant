@@ -339,6 +339,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "escrows": rows, "sandbox": True})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/pay/list":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = [dict(r) for r in con.execute("SELECT pay_id, provider, purpose, amount, currency, status, created_at, paid_at FROM payments ORDER BY id DESC LIMIT 30").fetchall()]
+                con.close()
+                return self._json(200, {"ok": True, "payments": rows, "sandbox_test": not bool(os.environ.get("STRIPE_SECRET_KEY", "").strip() or (os.environ.get("ALIPAY_APP_ID", "").strip() and os.environ.get("ALIPAY_PRIVATE_KEY", "").strip()))})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/verify/status":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -441,6 +449,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_escrow_action(path.rsplit("/", 1)[-1])
         if path == "/api/assistant/check":
             return self._handle_assistant_check()
+        if path == "/api/pay/create":
+            return self._handle_pay_create()
+        if path == "/api/pay/complete":
+            return self._handle_pay_complete()
+        if path == "/api/pay/webhook/stripe":
+            return self._handle_pay_webhook_stripe()
+        if path == "/api/pay/webhook/alipay":
+            return self._handle_pay_webhook_alipay()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -1146,6 +1162,120 @@ class Handler(SimpleHTTPRequestHandler):
         out = ai_law.assistant_decide(action, target, amount, ai_status, ai_id)
         out["prototype"] = True
         return self._json(200 if out.get("ok") else 400, out)
+
+
+    def _handle_pay_create(self):
+        try:
+            body = self._read_json()
+            provider = str(body.get("provider") or "sandbox").strip()
+            amount = float(body.get("amount"))
+            currency = str(body.get("currency") or "").strip()
+            purpose = str(body.get("purpose") or "membership").strip()
+            signer_id = str(body.get("signer_id") or "").strip()[:80]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        allowed, retry = rate_allow(self._ip_hash(), "pay", 30, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.payment_create(con, provider, amount, currency, purpose, signer_id)
+                if out.get("ok"):
+                    meta = json.loads(con.execute("SELECT meta FROM payments WHERE pay_id=?", (out["pay_id"],)).fetchone()["meta"] or "{}")
+                    meta["test_mode"] = (out.get("mode") == "sandbox_test_mode")
+                    con.execute("UPDATE payments SET meta=? WHERE pay_id=?", (json.dumps(meta, ensure_ascii=False), out["pay_id"]))
+                    out["test_mode"] = meta["test_mode"]
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_pay_complete(self):
+        try:
+            body = self._read_json()
+            pay_id = str(body.get("pay_id") or "").strip()
+            result = str(body.get("result") or "paid").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                r = con.execute("SELECT * FROM payments WHERE pay_id=?", (pay_id,)).fetchone()
+                if not r:
+                    con.close(); return self._json(404, {"ok": False, "error": "payment not found"})
+                meta = {}
+                try: meta = json.loads(r["meta"] or "{}")
+                except Exception: pass
+                if not meta.get("test_mode") and r["provider"] != "sandbox":
+                    con.close(); return self._json(403, {"ok": False, "error": "simulate complete only allowed in test mode"})
+                out = ai_law.payment_set_status(con, pay_id, "paid" if result == "paid" else "failed", "simulated:" + pay_id, "sandbox simulate " + result)
+                if out.get("ok"): con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_pay_webhook_stripe(self):
+        secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+        if not secret:
+            return self._json(503, {"ok": False, "error": "STRIPE_WEBHOOK_SECRET not configured"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(min(length, 262144))
+            sig_hdr = self.headers.get("Stripe-Signature") or ""
+            parts = dict(p.split("=", 1) for p in sig_hdr.split(",") if "=" in p)
+            t = parts.get("t", "")
+            v1 = parts.get("v1", "")
+            expected = hmac.new(secret.encode(), (t + ".").encode() + raw, hashlib.sha256).hexdigest()
+            if not t or not v1 or not hmac.compare_digest(v1, expected):
+                return self._json(400, {"ok": False, "error": "invalid stripe signature"})
+            ev = json.loads(raw.decode("utf-8", "replace") or "{}")
+            obj = ev.get("data", {}).get("object", {}) or {}
+            pay_id = (obj.get("metadata") or {}).get("pay_id") or obj.get("client_reference_id")
+            if not pay_id:
+                return self._json(400, {"ok": False, "error": "missing pay_id metadata"})
+            if ev.get("type") in ("checkout.session.completed", "payment_intent.succeeded"):
+                out = None
+                ai_law.init_db()
+                with LOCK:
+                    con = ai_law.connect()
+                    out = ai_law.payment_set_status(con, pay_id, "paid", str(ev.get("id") or ""), "stripe webhook")
+                    if out.get("ok"): con.commit()
+                    con.close()
+                return self._json(200, {"ok": True, "received": True, **(out or {})})
+            return self._json(200, {"ok": True, "received": True, "ignored": ev.get("type")})
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": str(e)})
+
+    def _handle_pay_webhook_alipay(self):
+        secret = os.environ.get("ALIPAY_WEBHOOK_SECRET", "").strip()
+        if not secret:
+            return self._json(503, {"ok": False, "error": "ALIPAY_WEBHOOK_SECRET not configured (RSA2 正式接入需配置支付宝公钥/应用私钥；测试模式请用 /api/pay/complete)"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(min(length, 262144))
+            sig = (self.headers.get("X-Alipay-Signature") or "").strip()
+            expect = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+            if not sig or not hmac.compare_digest(sig, expect):
+                return self._json(401, {"ok": False, "error": "invalid alipay signature"})
+            body = json.loads(raw.decode("utf-8", "replace") or "{}")
+            pay_id = str(body.get("pay_id") or "")
+            trade_status = str(body.get("trade_status") or "")
+            if trade_status in ("TRADE_SUCCESS", "TRADE_FINISHED"):
+                ai_law.init_db()
+                with LOCK:
+                    con = ai_law.connect()
+                    out = ai_law.payment_set_status(con, pay_id, "paid", str(body.get("trade_no") or ""), "alipay sandbox webhook")
+                    if out.get("ok"): con.commit()
+                    con.close()
+                return self._json(200, {"ok": True, "received": True, **(out or {})})
+            return self._json(200, {"ok": True, "received": True, "ignored": trade_status})
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": str(e)})
 
 
 def main():

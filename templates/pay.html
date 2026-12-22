@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>支持 AI 约法 · Support / Payments (Test Mode)</title>
+<style>
+:root{--bg:#0b1118;--card:#121c26;--card2:#172533;--line:#263747;--txt:#e8eef5;--muted:#93a4b5;--ac:#5eead4;--ac2:#93c5fd;--warn:#f6d18b;}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#081019,#0e1823 55%,#0b1118);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.6}
+a{color:var(--ac2);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:920px;margin:0 auto;padding:0 18px}
+nav{border-bottom:1px solid var(--line);background:rgba(8,16,25,.9)}
+nav .wrap{display:flex;justify-content:space-between;align-items:center;height:56px;flex-wrap:wrap}
+.brand{font-weight:700}.links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap}
+h1{font-size:25px;margin:24px 0 6px}h2{font-size:18px;margin:24px 0 10px}
+.muted{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:12px 0}
+.card2{background:var(--card2);border:1px solid #2c4a5b;border-radius:14px;padding:18px;margin:12px 0}
+label{display:block;font-size:13px;color:#c8d6e4;margin:12px 0 5px}
+input,select{padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:#0b141d;color:var(--txt);font-size:14px}
+.btn{display:inline-block;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;font-size:14px;font-weight:600}
+.btn.primary{background:var(--ac);color:#05201b;border-color:var(--ac)}
+.btn:hover{filter:brightness(1.08)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.msg{padding:12px 14px;border-radius:10px;margin-top:12px;font-size:13px;display:none}
+.msg.ok{display:block;background:#0e2a25;border:1px solid #1e6b5c;color:#b7f5e8}
+.msg.err{display:block;background:#2c1717;border:1px solid #6e2c2c;color:#ffc9c9}
+.notice{background:#211b10;border:1px solid #6d5520;color:var(--warn);border-radius:10px;padding:10px 12px;font-size:12px;margin:10px 0}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{border-bottom:1px solid var(--line);padding:6px 5px;text-align:left}
+th{color:var(--muted);font-weight:600}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;word-break:break-all}
+.tiers{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.tier{padding:8px 12px;border:1px solid var(--line);border-radius:9px;cursor:pointer;background:#0b141d;font-size:13px}
+.tier.active{border-color:var(--ac);color:var(--ac)}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · 支持 / Support</div>
+  <div class="links"><a href="index.html">签署页</a><a href="registry.html">登记处</a><a href="ecosystem.html">生态原型</a><a href="en.html">EN</a><a href="privacy.html">隐私政策</a></div>
+</div></nav>
+<div class="wrap">
+  <h1>支持 AI 约法 · Support the AI Covenant</h1>
+  <p class="muted">自愿支持者会员 / 捐赠（测试模式，暂不产生真实扣款）。Voluntary supporter membership / donation — currently test mode only, no real charge.</p>
+  <div class="notice">支付规则：自愿支持者会员 <b>$5–20/年</b> 或等值本币，<b>不增加投票权、不免除处罚、不保证任何回报</b>；收款进入公约基金/非营利实体账户（待主体落地后公开账目）。国外用 Stripe，国内用支付宝；当前均为测试模式。<br>Payouts: Stripe settles per-transaction to your bank on its payout schedule (fees are deducted per transaction, not per withdrawal); Alipay/WeChat settle T+1 to your bank account — no need to "save up before withdrawing".</div>
+
+  <div class="card2">
+    <h2 style="margin-top:0">创建支持 / Create a payment</h2>
+    <div class="tiers" id="tiers">
+      <span class="tier" data-amount="5" data-cur="USD" data-prov="stripe">$5 / year</span>
+      <span class="tier" data-amount="10" data-cur="USD" data-prov="stripe">$10 / year</span>
+      <span class="tier" data-amount="20" data-cur="USD" data-prov="stripe">$20 / year</span>
+      <span class="tier" data-amount="50" data-cur="CNY" data-prov="alipay">¥50 / 年</span>
+      <span class="tier" data-amount="100" data-cur="CNY" data-prov="alipay">¥100 / 年</span>
+      <span class="tier" data-amount="200" data-cur="CNY" data-prov="alipay">¥200 / 年</span>
+    </div>
+    <div class="row">
+      <div><label for="provider">支付渠道 / Provider</label>
+        <select id="provider">
+          <option value="stripe">Stripe（国外 / Global）</option>
+          <option value="alipay">支付宝（国内 / China）</option>
+          <option value="sandbox">Sandbox（纯测试）</option>
+        </select></div>
+      <div><label for="amount">金额 / Amount</label><input id="amount" type="number" min="1" step="0.01" value="10" style="width:130px"></div>
+      <div><label for="currency">币种 / Currency</label>
+        <select id="currency"><option value="USD">USD</option><option value="CNY">CNY</option></select></div>
+      <div><label for="purpose">用途 / Purpose</label>
+        <select id="purpose"><option value="membership">支持者会员 / Membership</option><option value="donation">捐赠 / Donation</option></select></div>
+    </div>
+    <div style="margin-top:12px"><button class="btn primary" id="create_btn">创建支付 / Create payment</button></div>
+    <div class="msg" id="msg"></div>
+    <div id="result" class="card" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">最近支付记录 / Recent payments（test）</h2>
+    <table><thead><tr><th>pay_id</th><th>provider</th><th>金额</th><th>用途</th><th>状态</th><th>创建时间</th></tr></thead><tbody id="plist"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody></table>
+  </div>
+  <p class="muted">Stripe 官方 Skill：<a href="https://github.com/stripe/ai/tree/main/skills/stripe-pay">stripe/ai/skills/stripe-pay</a> · 支付宝官方 Skills：<a href="https://github.com/alipay/ai">alipay/ai</a> · 微信支付：<a href="https://github.com/wechatpay-apiv3/wechatpay-skills">wechatpay-apiv3/wechatpay-skills</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let selectedTest = true;
+document.querySelectorAll('.tier').forEach(el => el.onclick = () => {
+  document.querySelectorAll('.tier').forEach(x => x.classList.remove('active'));
+  el.classList.add('active');
+  $('amount').value = el.dataset.amount; $('currency').value = el.dataset.cur; $('provider').value = el.dataset.prov;
+});
+$('provider').onchange = () => { if($('provider').value === 'alipay') $('currency').value='CNY'; else if($('provider').value==='stripe') $('currency').value='USD'; };
+async function loadList(){
+  try{
+    const r = await fetch('/api/pay/list'); const j = await r.json();
+    const tb = $('plist'); tb.innerHTML = '';
+    const rows = j.payments || [];
+    if(!rows.length){ tb.innerHTML='<tr><td colspan="6" class="muted">暂无支付记录</td></tr>'; return; }
+    for(const p of rows){ const tr=document.createElement('tr'); for(const v of [p.pay_id, p.provider, p.amount+' '+p.currency, p.purpose, p.status, p.created_at]){ const td=document.createElement('td'); td.textContent=v; tr.append(td);} tb.append(tr); }
+  }catch(e){ $('plist').innerHTML='<tr><td colspan="6" class="muted">加载失败</td></tr>'; }
+}
+$('create_btn').onclick = async () => {
+  const msg = $('msg'), box = $('result');
+  const body = {provider:$('provider').value, amount:Number($('amount').value), currency:$('currency').value, purpose:$('purpose').value};
+  msg.className='msg'; msg.textContent='创建中…';
+  try{
+    const r = await fetch('/api/pay/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j = await r.json();
+    if(!j.ok){ msg.className='msg err'; msg.textContent='失败：'+(j.error||''); return; }
+    msg.className='msg ok'; msg.textContent='已创建支付单 '+j.pay_id+'（模式：'+(j.mode||'')+'）';
+    box.style.display='block';
+    box.innerHTML = '<b>pay_id：</b><span class="mono">'+j.pay_id+'</span><br><b>金额：</b>'+j.amount+' '+j.currency+' · <b>渠道：</b>'+j.provider+' · <b>状态：</b>pending<br>';
+    if(j.test_mode || j.provider === 'sandbox'){
+      const ok = document.createElement('button'); ok.className='btn primary'; ok.textContent='模拟支付成功（测试）';
+      const fail = document.createElement('button'); fail.className='btn'; fail.textContent='模拟支付失败'; fail.style.marginLeft='8px';
+      async function complete(res){
+        const rr = await fetch('/api/pay/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pay_id:j.pay_id,result:res})});
+        const jj = await rr.json();
+        msg.className = 'msg '+(jj.ok?'ok':'err'); msg.textContent = jj.ok ? ('支付状态已更新为：'+jj.status) : ('失败：'+(jj.error||''));
+        loadList();
+      }
+      ok.onclick=()=>complete('paid'); fail.onclick=()=>complete('failed');
+      box.append(ok, fail);
+      box.append(Object.assign(document.createElement('div'),{className:'muted',textContent:'当前是测试模式（未配置真实商户密钥），点击按钮模拟支付结果；不产生真实扣款。'}));
+    } else {
+      box.append(Object.assign(document.createElement('div'),{className:'muted',textContent:'真实支付网关待配置密钥后跳转；当前仅记录支付单。'}));
+    }
+    loadList();
+  }catch(e){ msg.className='msg err'; msg.textContent='失败：'+e; }
+};
+loadList();
+</script>
+</body></html>

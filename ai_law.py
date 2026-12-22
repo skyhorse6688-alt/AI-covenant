@@ -296,6 +296,22 @@ def init_db() -> None:
             signature TEXT,
             payload_json TEXT
         );
+        CREATE TABLE IF NOT EXISTS payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pay_id TEXT UNIQUE NOT NULL,
+            provider TEXT NOT NULL,
+            purpose TEXT NOT NULL DEFAULT 'membership',
+            amount REAL NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'USD',
+            status TEXT NOT NULL DEFAULT 'pending',
+            signer_id TEXT,
+            external_ref TEXT,
+            checkout_url TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            paid_at TEXT,
+            meta TEXT
+        );
         CREATE TABLE IF NOT EXISTS signer_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT NOT NULL,
@@ -2235,6 +2251,82 @@ def cmd_assistant_check(args) -> None:
     print(json.dumps(assistant_decide(args.action, args.target or "", args.amount, args.ai_status or "", args.ai_id or ""), ensure_ascii=False, indent=1))
 
 
+PAY_PROVIDERS = ("stripe", "alipay", "sandbox")
+
+
+def payment_create(con, provider: str, amount: float, currency: str = "", purpose: str = "membership",
+                   signer_id: str = "", meta=None) -> dict:
+    if provider not in PAY_PROVIDERS:
+        return {"ok": False, "error": "provider must stripe|alipay|sandbox"}
+    try:
+        amt = float(amount)
+    except Exception:
+        return {"ok": False, "error": "bad amount"}
+    if amt <= 0 or amt > 100000:
+        return {"ok": False, "error": "amount must be > 0 and <= 100,000"}
+    cur = (currency or ("CNY" if provider == "alipay" else "USD")).upper()[:8]
+    pay_id = "pay_" + secrets.token_hex(8)
+    now = now_iso()
+    checkout_url = f"/pay.html?pay_id={pay_id}"
+    con.execute("INSERT INTO payments(pay_id, provider, purpose, amount, currency, status, signer_id, checkout_url, created_at, updated_at, meta) VALUES(?,?,?,?,?,'pending',?,?,?,?,?)",
+                (pay_id, provider, purpose[:40], amt, cur, signer_id or None, checkout_url, now, now,
+                 json.dumps(meta or {}, ensure_ascii=False)))
+    live = False
+    if provider == "stripe":
+        live = bool(os.environ.get("STRIPE_SECRET_KEY", "").strip())
+    elif provider == "alipay":
+        live = bool(os.environ.get("ALIPAY_APP_ID", "").strip() and os.environ.get("ALIPAY_PRIVATE_KEY", "").strip())
+    return {"ok": True, "pay_id": pay_id, "provider": provider, "amount": amt, "currency": cur,
+            "status": "pending", "checkout_url": checkout_url,
+            "mode": ("live_adapter_ready" if live else "sandbox_test_mode"),
+            "note": "sandbox/test mode: no real charge unless provider credentials are configured"}
+
+
+def payment_set_status(con, pay_id: str, status: str, external_ref: str = "", note: str = "") -> dict:
+    if status not in ("paid", "failed", "refunded"):
+        return {"ok": False, "error": "status must paid|failed|refunded"}
+    r = con.execute("SELECT * FROM payments WHERE pay_id=?", (pay_id,)).fetchone()
+    if not r:
+        return {"ok": False, "error": "payment not found"}
+    now = now_iso()
+    paid_at = now if status == "paid" else r["paid_at"]
+    meta = {}
+    try:
+        meta = json.loads(r["meta"] or "{}")
+    except Exception:
+        pass
+    if note:
+        meta["last_note"] = note
+    con.execute("UPDATE payments SET status=?, external_ref=?, updated_at=?, paid_at=?, meta=? WHERE pay_id=?",
+                (status, external_ref or r["external_ref"], now, paid_at, json.dumps(meta, ensure_ascii=False), pay_id))
+    return {"ok": True, "pay_id": pay_id, "status": status, "provider": r["provider"],
+            "amount": r["amount"], "currency": r["currency"], "paid_at": paid_at}
+
+
+def cmd_pay_create(args) -> None:
+    init_db(); con = connect()
+    out = payment_create(con, args.provider, args.amount, args.currency or "", args.purpose, args.signer_id or "")
+    if out.get("ok"):
+        con.commit()
+    con.close(); print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_pay_complete(args) -> None:
+    init_db(); con = connect()
+    out = payment_set_status(con, args.pay_id, args.result, args.external_ref or "", args.note or "")
+    if out.get("ok"):
+        con.commit()
+    con.close(); print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_pay_list(args) -> None:
+    init_db(); con = connect()
+    rows = con.execute("SELECT pay_id, provider, purpose, amount, currency, status, created_at, paid_at FROM payments ORDER BY id DESC LIMIT ?", (args.limit,)).fetchall()
+    con.close()
+    for r in rows:
+        print(f"{r['pay_id']}  {r['provider']:<7} {r['amount']} {r['currency']}  {r['status']:<8} purpose={r['purpose']} created={r['created_at']}")
+
+
 ADMIN_TOKEN_FILE = DATA / "admin_token.txt"
 
 
@@ -2505,7 +2597,7 @@ $('q').addEventListener('input', () => {{
             )
             (SITE / out_name).write_text(page, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "en.html", "pow.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "en.html", "pow.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2514,7 +2606,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
@@ -2908,6 +3000,25 @@ def main():
     p.add_argument("--ai-status", default="")
     p.add_argument("--ai-id", default="")
     p.set_defaults(func=cmd_assistant_check)
+
+    p = sub.add_parser("pay-create")
+    p.add_argument("--provider", required=True, choices=list(PAY_PROVIDERS))
+    p.add_argument("--amount", type=float, required=True)
+    p.add_argument("--currency", default="")
+    p.add_argument("--purpose", default="membership")
+    p.add_argument("--signer-id", default="")
+    p.set_defaults(func=cmd_pay_create)
+
+    p = sub.add_parser("pay-complete")
+    p.add_argument("--pay-id", required=True)
+    p.add_argument("--result", required=True, choices=["paid", "failed", "refunded"])
+    p.add_argument("--external-ref", default="")
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_pay_complete)
+
+    p = sub.add_parser("pay-list")
+    p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(func=cmd_pay_list)
 
     args = ap.parse_args()
     if args.cmd == "init-db":
