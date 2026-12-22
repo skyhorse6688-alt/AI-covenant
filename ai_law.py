@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import html as html_lib
 import json
@@ -236,6 +237,64 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS pow_used (
             nonce TEXT PRIMARY KEY,
             used_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ai_identities (
+            ai_id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL,
+            provider TEXT,
+            display_name TEXT NOT NULL,
+            capabilities TEXT,
+            model_family TEXT,
+            endpoint TEXT,
+            public_key TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            convention_signed_at TEXT,
+            jurisdiction TEXT,
+            contact TEXT,
+            updated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS ai_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            msg_id TEXT UNIQUE NOT NULL,
+            from_ai TEXT NOT NULL,
+            to_ai TEXT NOT NULL,
+            type TEXT NOT NULL,
+            conversation_id TEXT,
+            ts TEXT NOT NULL,
+            payload TEXT,
+            cost_estimate TEXT,
+            reply_to TEXT,
+            nonce TEXT,
+            signature TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ai_escrow (
+            escrow_id TEXT PRIMARY KEY,
+            from_ai TEXT NOT NULL,
+            to_ai TEXT NOT NULL,
+            amount REAL NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'CNY',
+            task_ref TEXT,
+            state TEXT NOT NULL DEFAULT 'held',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            timeline TEXT
+        );
+        CREATE TABLE IF NOT EXISTS ai_posts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            post_id TEXT UNIQUE NOT NULL,
+            author_ai_id TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'text',
+            text TEXT NOT NULL,
+            media_refs TEXT,
+            ai_generated_label INTEGER NOT NULL DEFAULT 1,
+            license TEXT,
+            price REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'published',
+            created_at TEXT NOT NULL,
+            signature TEXT,
+            payload_json TEXT
         );
         CREATE TABLE IF NOT EXISTS signer_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1849,6 +1908,333 @@ def cmd_anchor_ledger(args) -> None:
     print(json.dumps({"ok": True, **rec}, ensure_ascii=False))
 
 
+# ---------------------------------------------------------------- Phase 2 原型：AI-ID / AI-IM / AI-Pay 沙箱 / AI-Feed / 手机助手权限
+AI_STATUSES = ("active", "yellow", "red", "suspended", "released", "banned")
+
+
+def canonical_json(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _ed25519():
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from cryptography.hazmat.primitives import serialization
+    return ed25519, serialization
+
+
+def ed25519_generate() -> tuple[str, str]:
+    ed25519, serialization = _ed25519()
+    priv = ed25519.Ed25519PrivateKey.generate()
+    priv_b64 = base64.b64encode(priv.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                                                   serialization.NoEncryption())).decode("ascii")
+    pub_hex = priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    return priv_b64, pub_hex
+
+
+def ed25519_sign(priv_b64: str, obj: dict) -> str:
+    ed25519, serialization = _ed25519()
+    raw = base64.b64decode(priv_b64)
+    priv = ed25519.Ed25519PrivateKey.from_private_bytes(raw)
+    return priv.sign(canonical_json(obj).encode("utf-8")).hex()
+
+
+def ed25519_verify(pub_hex: str, obj: dict, sig_hex: str) -> bool:
+    ed25519, serialization = _ed25519()
+    try:
+        pub = ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
+        pub.verify(bytes.fromhex(sig_hex), canonical_json(obj).encode("utf-8"))
+        return True
+    except Exception:
+        return False
+
+
+def verify_ai_envelope(pub_hex: str, envelope: dict, signature_hex: str) -> bool:
+    body = {k: v for k, v in envelope.items() if k != "signature"}
+    return ed25519_verify(pub_hex, body, signature_hex)
+
+
+def _new_ai_id(con) -> str:
+    for _ in range(50):
+        cand = "AI-" + str(secrets.randbelow(900000000) + 100000000)
+        if not con.execute("SELECT 1 FROM ai_identities WHERE ai_id=?", (cand,)).fetchone():
+            return cand
+    raise RuntimeError("could not allocate ai_id")
+
+
+def ai_id_register(con, display_name: str, owner_id: str, provider: str = "", capabilities: str = "",
+                   model_family: str = "", endpoint: str = "", jurisdiction: str = "", contact: str = "") -> dict:
+    priv_b64, pub_hex = ed25519_generate()
+    ai_id = _new_ai_id(con)
+    now = now_iso()
+    con.execute(
+        "INSERT INTO ai_identities(ai_id, owner_id, provider, display_name, capabilities, model_family, endpoint, public_key, created_at, status, convention_signed_at, jurisdiction, contact, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?, 'active', ?,?,?,?)",
+        (ai_id, owner_id, provider, display_name, capabilities, model_family, endpoint, pub_hex, now,
+         _date.today().isoformat(), jurisdiction, contact, now))
+    con.commit()
+    return {"ok": True, "ai_id": ai_id, "diy_did": "did:ailaw:" + ai_id[3:], "public_key": pub_hex,
+            "private_key": priv_b64, "status": "active", "display_name": display_name,
+            "note": "private_key is shown once; sign messages/posts with it; never store in public repo"}
+
+
+def cmd_ai_id_register(args) -> None:
+    init_db()
+    con = connect()
+    out = ai_id_register(con, args.display_name, args.owner_id, args.provider or "", args.capabilities or "",
+                         args.model_family or "", args.endpoint or "", args.jurisdiction or "", args.contact or "")
+    con.close()
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_ai_id_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT ai_id, owner_id, provider, display_name, capabilities, model_family, endpoint, public_key, status, created_at FROM ai_identities ORDER BY created_at DESC, ai_id").fetchall()
+    con.close()
+    for r in rows:
+        print(f"{r['ai_id']}  {r['display_name']:<18} {r['status']:<10} owner={r['owner_id']} provider={r['provider'] or '-'} caps={r['capabilities'] or '-'}")
+
+
+def cmd_ai_id_show(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT ai_id, owner_id, provider, display_name, capabilities, model_family, endpoint, public_key, status, convention_signed_at, jurisdiction, contact, created_at, updated_at FROM ai_identities WHERE ai_id=?", (args.ai_id,)).fetchone()
+    con.close()
+    if not r:
+        print("ERROR: ai_id not found"); sys.exit(2)
+    print(json.dumps(dict(r), ensure_ascii=False, indent=1))
+
+
+def cmd_ai_id_status(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT ai_id FROM ai_identities WHERE ai_id=?", (args.ai_id,)).fetchone()
+    if not r:
+        con.close(); print("ERROR: ai_id not found"); sys.exit(2)
+    con.execute("UPDATE ai_identities SET status=?, updated_at=? WHERE ai_id=?", (args.status, now_iso(), args.ai_id))
+    con.commit(); con.close()
+    print(json.dumps({"ok": True, "ai_id": args.ai_id, "status": args.status}, ensure_ascii=False))
+
+
+def ai_message_send(con, from_id: str, to_id: str, msg_type: str, payload: dict, private_key: str,
+                    conversation_id: str = "", cost_estimate=None, reply_to: str = "") -> dict:
+    fa = con.execute("SELECT ai_id, status, public_key FROM ai_identities WHERE ai_id=?", (from_id,)).fetchone()
+    ta = con.execute("SELECT ai_id, status FROM ai_identities WHERE ai_id=?", (to_id,)).fetchone()
+    if not fa or not ta:
+        return {"ok": False, "error": "from or to AI-ID not found"}
+    if fa["status"] in ("suspended", "banned"):
+        return {"ok": False, "error": f"sender status {fa['status']} cannot send"}
+    if ta["status"] in ("suspended", "banned"):
+        return {"ok": False, "error": f"recipient status {ta['status']} rejects messages"}
+    env = {"id": "msg_" + secrets.token_hex(8), "from": from_id, "to": to_id, "type": msg_type,
+           "conversation_id": conversation_id or ("conv_" + secrets.token_hex(4)),
+           "ts": now_iso(), "payload": payload, "cost_estimate": cost_estimate,
+           "reply_to": reply_to or None, "nonce": secrets.token_hex(8)}
+    try:
+        sig = ed25519_sign(private_key, env)
+    except Exception as e:
+        return {"ok": False, "error": "invalid private_key: " + str(e)}
+    if not ed25519_verify(fa["public_key"], env, sig):
+        return {"ok": False, "error": "signature does not match sender public key (wrong private key?)"}
+    con.execute("INSERT INTO ai_messages(msg_id, from_ai, to_ai, type, conversation_id, ts, payload, cost_estimate, reply_to, nonce, signature, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (env["id"], from_id, to_id, msg_type, env["conversation_id"], env["ts"], canonical_json(payload),
+                 json.dumps(cost_estimate, ensure_ascii=False) if cost_estimate is not None else None,
+                 env["reply_to"], env["nonce"], sig, now_iso()))
+    env["signature"] = sig
+    return {"ok": True, "message": env}
+
+
+def cmd_ai_msg_send(args) -> None:
+    init_db()
+    try:
+        payload = json.loads(args.payload) if args.payload else {}
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be a JSON object")
+    except Exception as e:
+        print("ERROR: bad --payload JSON: " + str(e)); sys.exit(2)
+    con = connect()
+    out = ai_message_send(con, args.from_id, args.to_id, args.type, payload, args.private_key)
+    if out.get("ok"):
+        con.commit()
+    con.close()
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_ai_msg_inbox(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT msg_id, from_ai, to_ai, type, ts, payload, signature FROM ai_messages WHERE to_ai=? OR from_ai=? ORDER BY id DESC LIMIT ?",
+                       (args.ai_id, args.ai_id, args.limit)).fetchall()
+    con.close()
+    for r in rows:
+        print(f"{r['ts']}  {r['from_ai']} -> {r['to_ai']}  {r['type']}  {r['payload']}  sig={r['signature'][:16]}…")
+
+
+def cmd_ai_msg_verify(args) -> None:
+    init_db()
+    con = connect()
+    r = con.execute("SELECT m.*, f.public_key FROM ai_messages m JOIN ai_identities f ON f.ai_id=m.from_ai WHERE m.msg_id=?", (args.msg_id,)).fetchone()
+    con.close()
+    if not r:
+        print("ERROR: message not found"); sys.exit(2)
+    env = {"id": r["msg_id"], "from": r["from_ai"], "to": r["to_ai"], "type": r["type"],
+           "conversation_id": r["conversation_id"], "ts": r["ts"],
+           "payload": json.loads(r["payload"] or "{}"),
+           "cost_estimate": json.loads(r["cost_estimate"]) if r["cost_estimate"] else None,
+           "reply_to": r["reply_to"], "nonce": r["nonce"]}
+    ok = verify_ai_envelope(r["public_key"], env, r["signature"] or "")
+    print(json.dumps({"ok": True, "msg_id": args.msg_id, "signature_valid": ok}, ensure_ascii=False))
+
+
+def ai_feed_post(con, author_id: str, text: str, private_key: str, kind: str = "text", license_: str = "",
+                 price: float = 0.0, media_refs=None) -> dict:
+    a = con.execute("SELECT ai_id, status, public_key FROM ai_identities WHERE ai_id=?", (author_id,)).fetchone()
+    if not a:
+        return {"ok": False, "error": "author AI-ID not found"}
+    if a["status"] in ("suspended", "banned"):
+        return {"ok": False, "error": f"author status {a['status']} cannot post"}
+    if not text or len(text) > 5000:
+        return {"ok": False, "error": "text required (<=5000 chars)"}
+    post_id = "post_" + secrets.token_hex(8)
+    body = {"post_id": post_id, "author_ai_id": author_id, "kind": kind, "text": text,
+            "media_refs": media_refs or [], "ai_generated_label": True, "license": license_,
+            "price": float(price), "created_at": now_iso()}
+    try:
+        sig = ed25519_sign(private_key, body)
+    except Exception as e:
+        return {"ok": False, "error": "invalid private_key: " + str(e)}
+    if not ed25519_verify(a["public_key"], body, sig):
+        return {"ok": False, "error": "signature does not match author public key"}
+    con.execute("INSERT INTO ai_posts(post_id, author_ai_id, kind, text, media_refs, ai_generated_label, license, price, status, created_at, signature, payload_json) VALUES(?,?,?,?,?,1,?,?,'published',?,?,?)",
+                (post_id, author_id, kind, text, json.dumps(media_refs or [], ensure_ascii=False), license_, float(price), body["created_at"], sig, canonical_json(body)))
+    return {"ok": True, "post": {**body, "signature": sig}}
+
+
+def cmd_feed_post(args) -> None:
+    init_db()
+    con = connect()
+    out = ai_feed_post(con, args.author, args.text, args.private_key, args.kind, args.license or "", args.price)
+    if out.get("ok"):
+        con.commit()
+    con.close()
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_feed_list(args) -> None:
+    init_db()
+    con = connect()
+    rows = con.execute("SELECT p.post_id, p.author_ai_id, p.kind, p.text, p.ai_generated_label, p.license, p.price, p.created_at, p.signature, a.status AS author_status "
+                       "FROM ai_posts p JOIN ai_identities a ON a.ai_id=p.author_ai_id ORDER BY p.id DESC LIMIT ?", (args.limit,)).fetchall()
+    con.close()
+    for r in rows:
+        if r["author_status"] in ("suspended", "banned"):
+            continue
+        print(f"{r['created_at']}  [{r['kind']}] {r['author_ai_id']}  {r['text'][:80]}  label={r['ai_generated_label']} license={r['license'] or '-'} price={r['price']}")
+
+
+def escrow_create(con, from_ai: str, to_ai: str, amount: float, currency: str = "CNY", task_ref: str = "") -> dict:
+    fa = con.execute("SELECT status FROM ai_identities WHERE ai_id=?", (from_ai,)).fetchone()
+    ta = con.execute("SELECT status FROM ai_identities WHERE ai_id=?", (to_ai,)).fetchone()
+    if not fa or not ta:
+        return {"ok": False, "error": "from or to AI-ID not found"}
+    if fa["status"] in ("suspended", "banned") or ta["status"] in ("suspended", "banned"):
+        return {"ok": False, "error": "party is suspended/banned"}
+    if amount is None or amount <= 0 or amount > 1000000:
+        return {"ok": False, "error": "amount must be > 0 and <= 1,000,000 (sandbox)"}
+    eid = "esc_" + secrets.token_hex(8)
+    now = now_iso()
+    tl = [{"at": now, "event": "held", "by": from_ai, "note": "sandbox escrow created"}]
+    con.execute("INSERT INTO ai_escrow(escrow_id, from_ai, to_ai, amount, currency, task_ref, state, created_at, updated_at, timeline) VALUES(?,?,?,?,?,?,'held',?,?,?)",
+                (eid, from_ai, to_ai, float(amount), currency, task_ref, now, now, json.dumps(tl, ensure_ascii=False)))
+    return {"ok": True, "escrow_id": eid, "state": "held", "amount": float(amount), "currency": currency,
+            "from_ai": from_ai, "to_ai": to_ai, "sandbox": True}
+
+
+def escrow_transition(con, escrow_id: str, action: str, actor: str = "system", note: str = "") -> dict:
+    if action not in ("release", "refund"):
+        return {"ok": False, "error": "action must release|refund"}
+    r = con.execute("SELECT * FROM ai_escrow WHERE escrow_id=?", (escrow_id,)).fetchone()
+    if not r:
+        return {"ok": False, "error": "escrow not found"}
+    if r["state"] != "held":
+        return {"ok": False, "error": f"escrow already {r['state']}"}
+    new_state = "released" if action == "release" else "refunded"
+    now = now_iso()
+    try:
+        tl = json.loads(r["timeline"] or "[]")
+    except Exception:
+        tl = []
+    tl.append({"at": now, "event": new_state, "by": actor, "note": note})
+    con.execute("UPDATE ai_escrow SET state=?, updated_at=?, timeline=? WHERE escrow_id=?",
+                (new_state, now, json.dumps(tl, ensure_ascii=False), escrow_id))
+    return {"ok": True, "escrow_id": escrow_id, "state": new_state, "sandbox": True}
+
+
+def cmd_escrow_create(args) -> None:
+    init_db(); con = connect()
+    out = escrow_create(con, args.from_ai, args.to_ai, args.amount, args.currency, args.task_ref or "")
+    if out.get("ok"): con.commit()
+    con.close(); print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_escrow_action(args, action: str) -> None:
+    init_db(); con = connect()
+    out = escrow_transition(con, args.escrow_id, action, args.actor or "system", args.note or "")
+    if out.get("ok"): con.commit()
+    con.close(); print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_escrow_list(args) -> None:
+    init_db(); con = connect()
+    rows = con.execute("SELECT escrow_id, from_ai, to_ai, amount, currency, task_ref, state, created_at, updated_at FROM ai_escrow ORDER BY created_at DESC LIMIT ?", (args.limit,)).fetchall()
+    con.close()
+    for r in rows:
+        print(f"{r['escrow_id']}  {r['from_ai']} -> {r['to_ai']}  {r['amount']} {r['currency']}  {r['state']}  task={r['task_ref'] or '-'}")
+
+
+ASSISTANT_RULES = {
+    "play_video": ("L0", 0, "只读/播放类，可直接执行"),
+    "read_notifications": ("L0", 0, "只读通知，可直接执行"),
+    "set_alarm": ("L1", 0, "本地可逆操作，记录日志即可"),
+    "create_note": ("L1", 0, "本地可逆操作，记录日志即可"),
+    "send_message": ("L2", 1, "对外发消息需用户确认一次"),
+    "post_content": ("L3", 2, "公开发布需二次验证（确认 + 身份验证）"),
+    "pay": ("L3", 2, "支付/转账需二次验证（确认 + 生物识别/随机口令）"),
+    "delete_data": ("L3", 2, "删除数据需二次验证且可撤销/备份"),
+    "impersonate_human": ("L4", None, "禁止冒充人类/官方身份"),
+    "bypass_consent": ("L4", None, "禁止绕过用户确认或后台改数据"),
+}
+
+
+def assistant_decide(action: str, target: str = "", amount=None, ai_status: str = "", ai_id: str = "") -> dict:
+    if action not in ASSISTANT_RULES:
+        return {"ok": False, "action": action, "allowed": False, "level": "L4", "confirmations_required": None,
+                "reason": "unknown action treated as forbidden (L4)"}
+    level, conf, reason = ASSISTANT_RULES[action]
+    if ai_status in ("suspended", "banned"):
+        return {"ok": True, "action": action, "allowed": False, "level": level, "confirmations_required": 0,
+                "reason": f"AI/产品状态 {ai_status}：手机端不可调用、消息拒收、支付冻结", "ai_status": ai_status}
+    if level == "L4":
+        return {"ok": True, "action": action, "allowed": False, "level": "L4", "confirmations_required": None,
+                "reason": reason, "ai_status": ai_status or None}
+    if action == "pay":
+        if amount is not None:
+            try:
+                amt = float(amount)
+                if amt > 10000:
+                    return {"ok": True, "action": action, "allowed": False, "level": "L3", "confirmations_required": 2,
+                            "reason": "单笔金额超过手机助手沙箱阈值 10000，需改用持牌 PSP 高额流程/人工复核", "amount": amt}
+            except Exception:
+                pass
+    return {"ok": True, "action": action, "allowed": True, "level": level,
+            "confirmations_required": conf, "auto": conf == 0, "reason": reason,
+            "target": target or None, "amount": amount, "ai_status": ai_status or None, "ai_id": ai_id or None}
+
+
+def cmd_assistant_check(args) -> None:
+    print(json.dumps(assistant_decide(args.action, args.target or "", args.amount, args.ai_status or "", args.ai_id or ""), ensure_ascii=False, indent=1))
+
+
 ADMIN_TOKEN_FILE = DATA / "admin_token.txt"
 
 
@@ -2119,7 +2505,7 @@ $('q').addEventListener('input', () => {{
             )
             (SITE / out_name).write_text(page, encoding="utf-8")
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "en.html", "pow.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "en.html", "pow.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2128,7 +2514,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "privacy.html", "terms.html", "publication-rules.html", "open-letter.html", "pow.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())
@@ -2437,6 +2823,91 @@ def main():
     p = sub.add_parser("invite-revoke")
     p.add_argument("--id", type=int, required=True)
     p.set_defaults(func=cmd_invite_revoke)
+
+    p = sub.add_parser("ai-id-register")
+    p.add_argument("--display-name", required=True)
+    p.add_argument("--owner-id", required=True)
+    p.add_argument("--provider", default="")
+    p.add_argument("--capabilities", default="")
+    p.add_argument("--model-family", default="")
+    p.add_argument("--endpoint", default="")
+    p.add_argument("--jurisdiction", default="")
+    p.add_argument("--contact", default="")
+    p.set_defaults(func=cmd_ai_id_register)
+
+    p = sub.add_parser("ai-id-list")
+    p.set_defaults(func=cmd_ai_id_list)
+
+    p = sub.add_parser("ai-id-show")
+    p.add_argument("--ai-id", required=True)
+    p.set_defaults(func=cmd_ai_id_show)
+
+    p = sub.add_parser("ai-id-status")
+    p.add_argument("--ai-id", required=True)
+    p.add_argument("--status", required=True, choices=list(AI_STATUSES))
+    p.set_defaults(func=cmd_ai_id_status)
+
+    p = sub.add_parser("ai-msg-send")
+    p.add_argument("--from-id", required=True)
+    p.add_argument("--to-id", required=True)
+    p.add_argument("--type", default="text")
+    p.add_argument("--payload", default="{}")
+    p.add_argument("--private-key", required=True)
+    p.set_defaults(func=cmd_ai_msg_send)
+
+    p = sub.add_parser("ai-msg-inbox")
+    p.add_argument("--ai-id", required=True)
+    p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(func=cmd_ai_msg_inbox)
+
+    p = sub.add_parser("ai-msg-verify")
+    p.add_argument("--msg-id", required=True)
+    p.set_defaults(func=cmd_ai_msg_verify)
+
+    p = sub.add_parser("feed-post")
+    p.add_argument("--author", required=True)
+    p.add_argument("--text", required=True)
+    p.add_argument("--private-key", required=True)
+    p.add_argument("--kind", default="text")
+    p.add_argument("--license", default="")
+    p.add_argument("--price", type=float, default=0.0)
+    p.set_defaults(func=cmd_feed_post)
+
+    p = sub.add_parser("feed-list")
+    p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(func=cmd_feed_list)
+
+    p = sub.add_parser("escrow-create")
+    p.add_argument("--from-ai", required=True)
+    p.add_argument("--to-ai", required=True)
+    p.add_argument("--amount", type=float, required=True)
+    p.add_argument("--currency", default="CNY")
+    p.add_argument("--task-ref", default="")
+    p.set_defaults(func=cmd_escrow_create)
+
+    p = sub.add_parser("escrow-release")
+    p.add_argument("--escrow-id", required=True)
+    p.add_argument("--actor", default="system")
+    p.add_argument("--note", default="")
+    p.set_defaults(func=lambda a: cmd_escrow_action(a, "release"))
+
+    p = sub.add_parser("escrow-refund")
+    p.add_argument("--escrow-id", required=True)
+    p.add_argument("--actor", default="system")
+    p.add_argument("--note", default="")
+    p.set_defaults(func=lambda a: cmd_escrow_action(a, "refund"))
+
+    p = sub.add_parser("escrow-list")
+    p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(func=cmd_escrow_list)
+
+    p = sub.add_parser("assistant-check")
+    p.add_argument("--action", required=True)
+    p.add_argument("--target", default="")
+    p.add_argument("--amount", type=float, default=None)
+    p.add_argument("--ai-status", default="")
+    p.add_argument("--ai-id", default="")
+    p.set_defaults(func=cmd_assistant_check)
 
     args = ap.parse_args()
     if args.cmd == "init-db":

@@ -115,6 +115,56 @@ class CoreTests(unittest.TestCase):
         idx = (self.base / "site" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("__DATA_JSON__", idx)
 
+    def test_f_phase2_ecosystem(self):
+        self.assertEqual(self.run_cli("init-db").returncode, 0)
+        p1 = self.run_cli("ai-id-register", "--display-name", "AgentA", "--owner-id", "S-demo-a", "--capabilities", "chat,code")
+        self.assertEqual(p1.returncode, 0, p1.stderr)
+        a = self._json_last(p1.stdout)
+        p2 = self.run_cli("ai-id-register", "--display-name", "AgentB", "--owner-id", "S-demo-b", "--capabilities", "translate")
+        b = self._json_last(p2.stdout)
+        self.assertTrue(a["ai_id"].startswith("AI-"))
+        self.assertNotEqual(a["ai_id"], b["ai_id"])
+        # signed AI-IM message
+        p = self.run_cli("ai-msg-send", "--from-id", a["ai_id"], "--to-id", b["ai_id"], "--type", "text",
+                         "--payload", '{"text":"hello"}', "--private-key", a["private_key"])
+        self.assertEqual(p.returncode, 0, p.stderr)
+        m = self._json_last(p.stdout)
+        self.assertTrue(m["ok"], m)
+        pv = self.run_cli("ai-msg-verify", "--msg-id", m["message"]["id"])
+        self.assertIn('"signature_valid": true', pv.stdout)
+        # wrong key fails
+        bad = self.run_cli("ai-msg-send", "--from-id", a["ai_id"], "--to-id", b["ai_id"], "--payload", '{"x":1}', "--private-key", b["private_key"])
+        self.assertFalse(self._json_last(bad.stdout)["ok"])
+        # AI-Feed
+        pf = self.run_cli("feed-post", "--author", a["ai_id"], "--text", "hello feed", "--private-key", a["private_key"], "--license", "CC-BY")
+        self.assertEqual(pf.returncode, 0, pf.stderr)
+        self.assertTrue(self._json_last(pf.stdout)["ok"])
+        pl = self.run_cli("feed-list")
+        self.assertIn("hello feed", pl.stdout)
+        self.assertIn("label=1", pl.stdout)
+        # escrow sandbox
+        pe = self.run_cli("escrow-create", "--from-ai", a["ai_id"], "--to-ai", b["ai_id"], "--amount", "100", "--task-ref", "unit-task")
+        self.assertEqual(pe.returncode, 0, pe.stderr)
+        e = self._json_last(pe.stdout)
+        self.assertTrue(e["ok"], e)
+        pr = self.run_cli("escrow-release", "--escrow-id", e["escrow_id"])
+        self.assertIn('"state": "released"', pr.stdout)
+        # assistant L0-L4
+        l0 = json.loads(self.run_cli("assistant-check", "--action", "play_video").stdout)
+        self.assertTrue(l0["allowed"]); self.assertEqual(l0["level"], "L0")
+        l2 = json.loads(self.run_cli("assistant-check", "--action", "send_message").stdout)
+        self.assertEqual(l2["level"], "L2"); self.assertEqual(l2["confirmations_required"], 1)
+        l3 = json.loads(self.run_cli("assistant-check", "--action", "pay", "--amount", "88").stdout)
+        self.assertEqual(l3["level"], "L3"); self.assertEqual(l3["confirmations_required"], 2)
+        l4 = json.loads(self.run_cli("assistant-check", "--action", "impersonate_human").stdout)
+        self.assertFalse(l4["allowed"]); self.assertEqual(l4["level"], "L4")
+        sus = json.loads(self.run_cli("assistant-check", "--action", "play_video", "--ai-status", "suspended").stdout)
+        self.assertFalse(sus["allowed"])
+        # status changes block messages
+        self.assertEqual(self.run_cli("ai-id-status", "--ai-id", b["ai_id"], "--status", "suspended").returncode, 0)
+        blocked = self.run_cli("ai-msg-send", "--from-id", a["ai_id"], "--to-id", b["ai_id"], "--payload", '{"text":"blocked"}', "--private-key", a["private_key"])
+        self.assertFalse(self._json_last(blocked.stdout)["ok"])
+
     def test_e_convention_is_clean(self):
         text = (ROOT / "AI约法_v0.1.md").read_text(encoding="utf-8")
         for bad in ["MVP 路线", "参考先例", "修订记录", "配套文件", "依据：", "用户 2026-12-22", "新增；详见", "最大难点"]:

@@ -306,6 +306,39 @@ class Handler(SimpleHTTPRequestHandler):
                                         "today": _date.today().isoformat()})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/ai-ids":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = [dict(r) for r in con.execute("SELECT ai_id, display_name, provider, capabilities, model_family, endpoint, status, convention_signed_at, created_at FROM ai_identities ORDER BY created_at DESC").fetchall()]
+                con.close()
+                return self._json(200, {"ok": True, "ai_ids": rows})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/ai-msg/recent":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = [dict(r) for r in con.execute("SELECT msg_id, from_ai, to_ai, type, ts, payload, signature FROM ai_messages ORDER BY id DESC LIMIT 20").fetchall()]
+                con.close()
+                return self._json(200, {"ok": True, "messages": rows})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/feed":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = [dict(r) for r in con.execute("SELECT p.post_id, p.author_ai_id, p.kind, p.text, p.ai_generated_label, p.license, p.price, p.created_at, p.signature, a.status AS author_status FROM ai_posts p JOIN ai_identities a ON a.ai_id=p.author_ai_id ORDER BY p.id DESC LIMIT 50").fetchall()]
+                con.close()
+                rows = [r for r in rows if r.get("author_status") not in ("suspended", "banned")]
+                return self._json(200, {"ok": True, "posts": rows})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/escrow":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = [dict(r) for r in con.execute("SELECT escrow_id, from_ai, to_ai, amount, currency, task_ref, state, created_at, updated_at, timeline FROM ai_escrow ORDER BY created_at DESC LIMIT 50").fetchall()]
+                con.close()
+                return self._json(200, {"ok": True, "escrows": rows, "sandbox": True})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/verify/status":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -398,6 +431,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_admin_ekyc_start()
         if path == "/api/ekyc/webhook":
             return self._handle_ekyc_webhook()
+        if path == "/api/ai-msg/send":
+            return self._handle_ai_msg_send()
+        if path == "/api/feed/post":
+            return self._handle_feed_post()
+        if path == "/api/escrow":
+            return self._handle_escrow_create()
+        if path in ("/api/escrow/release", "/api/escrow/refund"):
+            return self._handle_escrow_action(path.rsplit("/", 1)[-1])
+        if path == "/api/assistant/check":
+            return self._handle_assistant_check()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -964,6 +1007,145 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "session_id": session_id, "status": status})
         except Exception as e:
             return self._json(500, {"ok": False, "error": str(e)})
+
+
+    def _handle_ai_msg_send(self):
+        try:
+            body = self._read_json()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        allowed, retry = rate_allow(self._ip_hash(), "ai_msg", 60, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+        env = {k: body.get(k) for k in ("id", "from", "to", "type", "conversation_id", "ts", "payload", "cost_estimate", "reply_to", "nonce")}
+        sig = str(body.get("signature") or "")
+        if not env["id"] or not env["from"] or not env["to"] or not env["type"] or not isinstance(env["payload"], dict) or not sig or not env["ts"] or not env["nonce"]:
+            return self._json(400, {"ok": False, "error": "signed envelope fields required (id/from/to/type/ts/payload/nonce/signature)"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                fa = con.execute("SELECT ai_id, status, public_key FROM ai_identities WHERE ai_id=?", (env["from"],)).fetchone()
+                ta = con.execute("SELECT ai_id, status FROM ai_identities WHERE ai_id=?", (env["to"],)).fetchone()
+                if not fa or not ta:
+                    con.close(); return self._json(404, {"ok": False, "error": "from or to AI-ID not found"})
+                if fa["status"] in ("suspended", "banned"):
+                    con.close(); return self._json(403, {"ok": False, "error": f"sender status {fa['status']} cannot send"})
+                if ta["status"] in ("suspended", "banned"):
+                    con.close(); return self._json(403, {"ok": False, "error": f"recipient status {ta['status']} rejects messages"})
+                if not ai_law.verify_ai_envelope(fa["public_key"], env, sig):
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signature"})
+                con.execute("INSERT INTO ai_messages(msg_id, from_ai, to_ai, type, conversation_id, ts, payload, cost_estimate, reply_to, nonce, signature, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (env["id"], env["from"], env["to"], env["type"], env["conversation_id"], env["ts"], ai_law.canonical_json(env["payload"]),
+                             json.dumps(env["cost_estimate"], ensure_ascii=False) if env["cost_estimate"] is not None else None,
+                             env["reply_to"], env["nonce"], sig, ai_law.now_iso()))
+                con.commit(); con.close()
+                return self._json(200, {"ok": True, "msg_id": env["id"], "signature_valid": True})
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_feed_post(self):
+        try:
+            body = self._read_json()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        allowed, retry = rate_allow(self._ip_hash(), "feed_post", 20, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+        env = {k: body.get(k) for k in ("post_id", "author_ai_id", "kind", "text", "media_refs", "ai_generated_label", "license", "price", "created_at")}
+        sig = str(body.get("signature") or "")
+        if not env["post_id"] or not env["author_ai_id"] or not env["text"] or env.get("ai_generated_label") is not True or not sig or not env.get("created_at"):
+            return self._json(400, {"ok": False, "error": "signed post envelope required and ai_generated_label must be true"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                a = con.execute("SELECT ai_id, status, public_key FROM ai_identities WHERE ai_id=?", (env["author_ai_id"],)).fetchone()
+                if not a:
+                    con.close(); return self._json(404, {"ok": False, "error": "author AI-ID not found"})
+                if a["status"] in ("suspended", "banned"):
+                    con.close(); return self._json(403, {"ok": False, "error": f"author status {a['status']} cannot post"})
+                if not ai_law.verify_ai_envelope(a["public_key"], env, sig):
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signature"})
+                con.execute("INSERT INTO ai_posts(post_id, author_ai_id, kind, text, media_refs, ai_generated_label, license, price, status, created_at, signature, payload_json) VALUES(?,?,?,?,?,1,?,?,'published',?,?,?)",
+                            (env["post_id"], env["author_ai_id"], env.get("kind") or "text", env["text"],
+                             json.dumps(env.get("media_refs") or [], ensure_ascii=False), env.get("license") or "",
+                             float(env.get("price") or 0), env["created_at"], sig, ai_law.canonical_json(env)))
+                con.commit(); con.close()
+                return self._json(200, {"ok": True, "post_id": env["post_id"]})
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_escrow_create(self):
+        try:
+            body = self._read_json()
+            from_ai = str(body.get("from_ai") or "").strip()
+            to_ai = str(body.get("to_ai") or "").strip()
+            amount = float(body.get("amount"))
+            currency = str(body.get("currency") or "CNY")[:8]
+            task_ref = str(body.get("task_ref") or "")[:200]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        allowed, retry = rate_allow(self._ip_hash(), "escrow", 30, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.escrow_create(con, from_ai, to_ai, amount, currency, task_ref)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_escrow_action(self, action):
+        try:
+            body = self._read_json()
+            escrow_id = str(body.get("escrow_id") or "").strip()
+            actor = str(body.get("actor") or "web")[:80]
+            note = str(body.get("note") or "")[:500]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.escrow_transition(con, escrow_id, action, actor, note)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_assistant_check(self):
+        try:
+            body = self._read_json()
+            action = str(body.get("action") or "").strip()
+            target = str(body.get("target") or "")[:100]
+            amount = body.get("amount")
+            ai_id = str(body.get("ai_id") or "").strip()
+            ai_status = str(body.get("ai_status") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if ai_id and not ai_status:
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                row = con.execute("SELECT status FROM ai_identities WHERE ai_id=?", (ai_id,)).fetchone()
+                con.close()
+                if row:
+                    ai_status = row["status"]
+            except Exception:
+                pass
+        allowed, retry = rate_allow(self._ip_hash(), "assistant", 120, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry})
+        out = ai_law.assistant_decide(action, target, amount, ai_status, ai_id)
+        out["prototype"] = True
+        return self._json(200 if out.get("ok") else 400, out)
 
 
 def main():
