@@ -75,6 +75,18 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px sol
   <h2>待处理申诉 / eKYC 会话</h2>
   <div class="card"><div id="appeal_box" class="muted">加载中…</div></div>
 
+  <h2>Skills 管理（暂停 / 吊销 / 恢复）</h2>
+  <div class="card">
+    <div class="row">
+      <input id="sk_id" placeholder="skill_id，如 SK-..." style="flex:1;min-width:180px">
+      <select id="sk_status"><option value="revoked">吊销 revoked</option><option value="suspended">暂停 suspended</option><option value="active">恢复 active</option></select>
+      <input id="sk_reason" placeholder="原因（吊销时公示）" style="flex:1;min-width:180px">
+      <button class="btn warn" id="sk_apply">执行</button>
+    </div>
+    <div class="msg" id="sk_msg"></div>
+    <div id="sk_list" class="muted" style="margin-top:8px">加载中…</div>
+  </div>
+
   <h2>反女巫审计（sybil-audit，A5）</h2>
   <div class="card">
     <div id="audit_summary" class="muted">点「反女巫审计」或「加载队列」后显示。</div>
@@ -233,7 +245,46 @@ async function loadAudit(){
   try{ const a = await api('/api/admin/sybil-audit'); renderAudit(a); }
   catch(e){ msg($('main_msg'), false, '审计失败：'+e.message); }
 }
-function loadAll(){ loadQueue().then(loadAudit); }
+async function loadSkills(){
+  const box = $('sk_list'); box.innerHTML='';
+  try{
+    const r = await fetch('/api/skills', {cache:'no-store'}); const j = await r.json();
+    const rows = j.skills || [];
+    if(!rows.length){ box.textContent = '暂无已登记 Skill'; return; }
+    for(const s of rows){
+      const card = document.createElement('div'); card.className = 'card2'; card.style.margin = '6px 0';
+      const head = document.createElement('div');
+      head.append(Object.assign(document.createElement('b'), {textContent: s.display_name || s.skill_id}));
+      head.append(document.createTextNode('  ' + s.skill_id + ' v' + (s.version || '') + ' · '));
+      head.append(Object.assign(document.createElement('span'), {className: 'st-' + (s.status || ''), textContent: s.status || ''}));
+      head.append(document.createTextNode(' · 发布者 ' + (s.publisher_signer || s.publisher_ai || '-')));
+      card.append(head);
+      const perms = document.createElement('div'); perms.className = 'muted';
+      perms.textContent = '权限：' + (s.permissions || []).map(p => p + '(' + ((s.permission_levels || {})[p] || '?') + ')').join('、') + (s.revoke_reason ? ' · 原因：' + s.revoke_reason : '');
+      card.append(perms);
+      const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '6px';
+      for(const [st, label] of [['revoked','吊销'],['suspended','暂停'],['active','恢复']]){
+        const b = document.createElement('button'); b.className = 'btn' + (st === 'revoked' ? ' danger' : ''); b.textContent = label;
+        b.onclick = async () => {
+          if(st !== 'active' && !confirm('确认将 ' + s.skill_id + ' 置为 ' + st + '？')) return;
+          const reason = ($('sk_reason').value || '').trim() || (st === 'active' ? 'restored' : st);
+          try{ await api('/api/skills/revoke', {method:'POST', json:{skill_id: s.skill_id, status: st, reason, actor:'admin'}}); msg($('sk_msg'), true, s.skill_id + ' → ' + st); loadSkills(); }
+          catch(e){ msg($('sk_msg'), false, '操作失败：' + e.message); }
+        };
+        row.append(b);
+      }
+      card.append(row); box.append(card);
+    }
+  }catch(e){ box.textContent = '加载失败：' + e.message; }
+}
+$('sk_apply').onclick = async () => {
+  const id = $('sk_id').value.trim(); if(!id){ msg($('sk_msg'), false, '请输入 skill_id'); return; }
+  try{
+    await api('/api/skills/revoke', {method:'POST', json:{skill_id: id, status: $('sk_status').value, reason: $('sk_reason').value.trim(), actor:'admin'}});
+    msg($('sk_msg'), true, id + ' → ' + $('sk_status').value); loadSkills();
+  }catch(e){ msg($('sk_msg'), false, '操作失败：' + e.message); }
+};
+function loadAll(){ loadQueue().then(loadAudit); loadSkills(); }
 $('load').onclick = loadAll;
 $('load_audit').onclick = loadAudit;
 if(location.protocol === 'file:'){ $('ver_box').textContent='请通过 https://aicovenant.top/admin.html 打开'; }

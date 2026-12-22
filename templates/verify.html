@@ -145,7 +145,7 @@ async function checkStatus(){
   const sid = $('signer_id').value.trim(), sec = $('signer_secret').value.trim();
   if(!sid || !sec){ msg.className='msg err'; msg.textContent='请填写 signer_id 与 signer_secret'; return; }
   try{
-    const r = await fetch('/api/verify/status?signer_id='+encodeURIComponent(sid)+'&signer_secret='+encodeURIComponent(sec));
+    const r = await fetch('/api/verify/status', {cache:'no-store', headers:{'X-Signer-Id': sid, 'X-Signer-Secret': sec}});
     const j = await r.json();
     if(j.ok){
       let s = '账号状态：' + j.status + ' · verify_level=' + j.verify_level;

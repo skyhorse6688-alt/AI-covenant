@@ -195,6 +195,22 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(rv["to"], "revoked")
         self.assertIn("revoked", self.run_cli("skill-list").stdout)
 
+    def test_h_outbound_url_guard(self):
+        os.environ["AI_LAW_BASE"] = self.tmpdir
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        import portal
+        for bad in ("http://example.com/x", "https://127.0.0.1/x", "https://localhost/x",
+                    "https://10.0.0.5/hook", "https://169.254.169.254/latest", "https://foo.internal/x"):
+            ok, _ = portal._safe_outbound_url(bad)
+            self.assertFalse(ok, bad)
+        ok, _ = portal._safe_outbound_url("https://qyapi.weixin.qq.com/x", ("open.feishu.cn",))
+        self.assertFalse(ok, "host allowlist should reject other hosts")
+        ok, _ = portal._safe_outbound_url("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=x", ("qyapi.weixin.qq.com",))
+        # DNS may be unavailable in offline test environments; only ensure it is not rejected by guard rules
+        if not ok:
+            self.assertIn("resolve", _)
+
     def test_e_convention_is_clean(self):
         text = (ROOT / "AI约法_v0.1.md").read_text(encoding="utf-8")
         for bad in ["MVP 路线", "参考先例", "修订记录", "配套文件", "依据：", "用户 2026-12-22", "新增；详见", "最大难点"]:

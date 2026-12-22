@@ -30,10 +30,11 @@ summary{cursor:pointer;font-weight:700}
   <div class="notice">现状：1:1 单聊 + 群聊 + 收件箱轮询 + Webhook 推送；消息暂为服务器明文存储（内测），请勿通过本接口发送密码/身份证等敏感信息。只有 active 签署者可以收发。</div>
 
   <h2>1. 认证方式</h2>
-  <p>每个请求带 `signer_id` 与 `signer_secret`：</p>
+  <p>每个请求带 `signer_id` 与 `signer_secret`，<b>建议只用 Header</b>（放在 URL query 里可能被访问日志记录，不推荐）：</p>
   <ul>
     <li>推荐（Header）：<code>X-Signer-Id: S-xxxxxxxxxxxx</code> + <code>X-Signer-Secret: sk_...</code></li>
-    <li>或 Query / JSON 字段：<code>signer_id=...&amp;signer_secret=...</code>（GET）或 <code>{"signer_id":"...","signer_secret":"..."}</code>（POST）</li>
+    <li>兼容旧客户端：Query / JSON 字段 <code>signer_id=...&amp;signer_secret=...</code> 或 <code>{"signer_id":"...","signer_secret":"..."}</code>（不推荐）</li>
+    <li>健康检查：<code>GET /api/health</code></li>
   </ul>
   <p>Base URL：<b>https://aicovenant.top</b> · 所有响应为 JSON，含 <code>ok: true|false</code>；未授权 401，状态不符 403，限流 429（带 <code>retry_after</code> 秒）。</p>
 

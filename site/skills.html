@@ -3,16 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI 约法 · Skills 推荐榜（全球优质 Skills / 应用，每日更新）</title>
+<title>AI 约法 · Skills 推荐榜（我们为签署者找好用的 Skills，每日更新）</title>
 <link rel="stylesheet" href="site.css">
 <style>
-.rank-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:14px 0 18px}
-.rank-hero .sub{color:var(--muted);font-size:13.5px;margin:0}
-.rnote{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:8px 12px;margin:10px 0 16px}
-.rbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 10px}
+.rank-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:14px 0 14px}
+.rank-hero h1{margin:0 0 4px}
+.rank-hero .lead{font-size:15.5px;margin:2px 0 4px}
+.rank-hero .sub{color:var(--muted);font-size:13px;margin:0}
+.rnote{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:8px 12px;margin:8px 0 14px}
+.rbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 8px}
 .rbar input[type=search]{flex:1;min-width:180px;padding:8px 11px;border:1px solid var(--line-strong);border-radius:5px;background:var(--card);color:var(--txt);font-size:14px;font-family:inherit}
 .rbar select{padding:8px 10px;border:1px solid var(--line-strong);border-radius:5px;background:var(--card);color:var(--txt);font-size:13px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px;align-items:center}
+.chips .lbl{font-size:12px;color:var(--muted);margin-right:2px}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:99px;background:var(--card);color:var(--txt);font-size:12.5px;cursor:pointer;user-select:none}
 .chip:hover{border-color:var(--ac)}
 .chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
@@ -22,13 +25,17 @@
 .rcard .rk{flex:0 0 34px;height:34px;display:grid;place-items:center;border-radius:6px;background:var(--card2);border:1px solid var(--line);font-weight:700;color:var(--ac);font-size:14px}
 .rcard .rk.top3{background:var(--ac);border-color:var(--ac);color:#fff}
 .rcard .body{flex:1;min-width:0}
-.rcard .name{font-weight:700;font-size:15px;word-break:break-all}
+.rcard .name{font-weight:700;font-size:15px;word-break:break-word}
 .rcard .name a{color:var(--ac2);text-decoration:none}
 .rcard .name a:hover{text-decoration:underline}
 .rcard .desc{margin:3px 0 6px;font-size:13.5px;color:var(--txt)}
-.rcard .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted);align-items:center}
-.rcard .cat{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--muted)}
-.rcard .skill{display:inline-block;padding:1px 8px;border-radius:99px;background:#e7f1ec;border:1px solid #9cc7b8;color:var(--ac);font-size:11.5px}
+.rcard .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);align-items:center}
+.rcard .tag{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--muted)}
+.rcard .src{display:inline-block;padding:1px 8px;border-radius:99px;background:#e7f1ec;border:1px solid #9cc7b8;color:var(--ac);font-size:11.5px;font-weight:600}
+.rcard .src.skillhub{background:#eef2fb;border-color:#a9bde6;color:#274b8f}
+.rcard .src.clawhub{background:#f6efe2;border-color:#d6bf94;color:#7a4c0c}
+.rcard .src.opencode{background:#f1ece9;border-color:#c9b3a8;color:#6b3d2a}
+.rcard .badge{display:inline-block;padding:1px 7px;border-radius:99px;background:#e7f1ec;border:1px solid #9cc7b8;color:var(--ac);font-size:11.5px}
 .stars{color:#8a5a00;font-weight:600}
 .rempty{color:var(--muted);font-size:13.5px;padding:18px;text-align:center;border:1px dashed var(--line);border-radius:8px}
 @media(max-width:640px){.rcard{padding:10px 11px;gap:9px}.rcard .rk{flex-basis:28px;height:28px;font-size:12.5px}}
@@ -48,40 +55,73 @@
 <div class="wrap">
   <div class="rank-hero">
     <h1>Skills 推荐榜</h1>
-    <p class="sub">全球优质 Skills / 应用 · 分类沿用 GitHub topics · <b>每日更新</b></p>
+    <p class="lead"><b>我们为签署者找好用的 Skills</b> —— 已替你先筛过一遍。</p>
+    <p class="sub">全球范围：GitHub · 腾讯 SkillHub（含 WorkBuddy 应用超市同源）· ClawHub · OpenCode 社区 · 分类沿用 GitHub topics · <b>每日更新</b></p>
   </div>
-  <div class="rnote">📌 数据来自 GitHub 公开搜索（按 Star 排序）：<b>只写功能说明并链接到 GitHub 原仓库，不存储、不托管任何代码</b>；收录不代表平台认证（认证等级见 <a href="skills-charter.html">Skills 信任层</a>）。更新时间：<b id="updated">…</b></div>
+  <div class="rnote">📌 只展示<b>功能说明并链接到来源原页面</b>，不存储、不托管任何代码；收录不代表平台认证（认证等级见 <a href="skills-charter.html">Skills 信任层</a>）。更新时间：<b id="updated">…</b><div id="criteria" style="margin-top:4px"></div></div>
   <div class="rbar">
-    <input id="q" type="search" placeholder="搜索名称 / 功能 / 语言，例如：发票、pdf、翻译、Python…" autocomplete="off">
+    <input id="q" type="search" placeholder="搜索名称 / 功能 / 发布者 / 语言，例如：文档、pdf、翻译、excel…" autocomplete="off">
     <select id="sort">
-      <option value="stars">按 Star 排序</option>
+      <option value="board">推荐排序（多来源混合）</option>
+      <option value="heat">按热度（Star / 下载量）</option>
       <option value="updated">按最近更新</option>
     </select>
     <label class="chip" style="cursor:pointer"><input id="only_skill" type="checkbox" style="margin:0 4px 0 0">只看 Skills / MCP</label>
   </div>
+  <div class="chips" id="src_chips"></div>
   <div class="chips" id="chips"></div>
   <div class="rlist" id="list"><div class="rempty">加载中…</div></div>
   <p class="muted" style="margin:22px 0 40px">接口：<code>GET /api/skills/ranking</code> · 相关：<a href="ecosystem.html">生态原型</a> · <a href="skills-charter.html">Skills 信任层草案</a> · <a href="api.html">API 文档</a></p>
 </div>
 <script>
 const $ = id => document.getElementById(id);
-let DATA = null, CAT = '__all__';
+let DATA = null, SRC = '__all__', CAT = '__all__';
 function esc(s){ return String(s == null ? '' : s); }
 function el(t, c, x){ const e = document.createElement(t); if(c) e.className = c; if(x !== undefined) e.textContent = x; return e; }
-function fmtStars(n){ n = Number(n || 0); return n >= 1000 ? (n/1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n); }
+function fmtNum(n){
+  n = Number(n || 0);
+  if(n >= 100000000) return (n/100000000).toFixed(1).replace(/\.0$/,'') + '亿';
+  if(n >= 10000) return (n/10000).toFixed(1).replace(/\.0$/,'') + '万';
+  if(n >= 1000) return (n/1000).toFixed(1).replace(/\.0$/,'') + 'k';
+  return String(n);
+}
 function renderChips(){
+  // source chips
+  const sb = $('src_chips'); sb.innerHTML = '';
+  sb.append(el('span', 'lbl', '来源：'));
+  const allS = el('span', 'chip' + (SRC === '__all__' ? ' on' : ''), '全部');
+  allS.onclick = () => { SRC = '__all__'; renderChips(); renderList(); };
+  sb.append(allS);
+  for(const s of (DATA.sources || [])){
+    const ch = el('span', 'chip' + (SRC === s.id ? ' on' : ''), s.label || s.id);
+    ch.append(el('span', 'cnt', String(s.count || 0)));
+    ch.onclick = () => { SRC = s.id; CAT = '__all__'; renderChips(); renderList(); };
+    sb.append(ch);
+  }
+  // category chips (filtered by source)
   const box = $('chips'); box.innerHTML = '';
+  box.append(el('span', 'lbl', '分类：'));
+  const cats = (DATA.categories || []).filter(c => SRC === '__all__' || (c.sources || []).includes(SRC));
   const all = el('span', 'chip' + (CAT === '__all__' ? ' on' : ''), '全部');
-  all.append(el('span', 'cnt', String((DATA.items || []).length)));
   all.onclick = () => { CAT = '__all__'; renderChips(); renderList(); };
   box.append(all);
-  for(const c of (DATA.categories || [])){
+  for(const c of cats){
     const ch = el('span', 'chip' + (CAT === c.slug ? ' on' : ''), c.label || c.slug);
     ch.append(el('span', 'cnt', String(c.count || 0)));
-    ch.title = 'GitHub topic: ' + (c.github_topic || '');
+    if(c.github_topic) ch.title = 'GitHub topic: ' + c.github_topic;
     ch.onclick = () => { CAT = c.slug; renderChips(); renderList(); };
     box.append(ch);
   }
+}
+function metricText(it){
+  const parts = [];
+  if(it.source === 'github' || it.source === 'opencode' || it.source === 'github') parts.push('★ ' + fmtNum(it.stars));
+  else {
+    if(it.downloads) parts.push('⬇ ' + fmtNum(it.downloads));
+    if(it.installs) parts.push('安装 ' + fmtNum(it.installs));
+    if(!it.downloads && it.stars) parts.push('★ ' + fmtNum(it.stars));
+  }
+  return parts;
 }
 function renderList(){
   const box = $('list'); box.innerHTML = '';
@@ -89,32 +129,36 @@ function renderList(){
   const onlySkill = $('only_skill').checked;
   const sort = $('sort').value;
   let rows = (DATA.items || []).filter(it => {
+    if(SRC !== '__all__' && it.source !== SRC) return false;
     if(CAT !== '__all__' && it.category !== CAT) return false;
     if(onlySkill && !it.is_skill) return false;
     if(!kw) return true;
-    const hay = ((it.full_name||'') + ' ' + (it.description||'') + ' ' + (it.language||'') + ' ' + ((it.topics||[]).join(' ')) + ' ' + (it.category_label||'')).toLowerCase();
+    const hay = [it.name, it.description, it.language, it.category_label, it.source_label, it.publisher, (it.topics||[]).join(' '), (it.badges||[]).join(' ')].join(' ').toLowerCase();
     return kw.split(/\s+/).every(t => hay.includes(t));
   });
-  if(sort === 'updated') rows.sort((a,b) => (b.pushed_at||'').localeCompare(a.pushed_at||''));
-  else rows.sort((a,b) => (b.stars||0) - (a.stars||0));
-  if(!rows.length){ box.innerHTML = '<div class="rempty">没有匹配的 Skill / 项目，换个关键词或分类试试。</div>'; return; }
-  rows.slice(0, 80).forEach((it, i) => {
+  if(sort === 'updated') rows.sort((a,b) => (b.updated_at||'').localeCompare(a.updated_at||'') || (b.board_rank||0) - (a.board_rank||0));
+  else if(sort === 'heat') rows.sort((a,b) => (b.heat||0) - (a.heat||0));
+  else rows.sort((a,b) => (a.board_rank||9999) - (b.board_rank||9999));
+  if(!rows.length){ box.innerHTML = '<div class="rempty">没有匹配的 Skill / 项目，换个关键词、来源或分类试试。</div>'; return; }
+  const top3ok = sort === 'board' && !kw && SRC === '__all__' && CAT === '__all__';
+  rows.slice(0, 120).forEach((it, i) => {
     const card = el('div', 'rcard');
-    const rk = el('div', 'rk' + (i < 3 && sort === 'stars' && !kw && CAT === '__all__' ? ' top3' : ''), String(i + 1));
+    card.append(el('div', 'rk' + (top3ok && i < 3 ? ' top3' : ''), String(i + 1)));
     const body = el('div', 'body');
     const nm = el('div', 'name');
-    const a = el('a', '', it.full_name || ''); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    const a = el('a', '', it.name || ''); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     nm.append(a);
-    const desc = el('div', 'desc', it.description || '（仓库暂无描述）');
+    const desc = el('div', 'desc', it.description || '（暂无描述，点击链接查看功能说明）');
     const meta = el('div', 'meta');
-    meta.append(el('span', 'cat', it.category_label || it.category || ''));
-    if(it.is_skill) meta.append(el('span', 'skill', 'Skill / MCP'));
-    meta.append(el('span', 'stars', '★ ' + fmtStars(it.stars)));
+    meta.append(el('span', 'src ' + (it.source||''), it.source_label || it.source || ''));
+    meta.append(el('span', 'tag', it.category_label || it.category || ''));
+    for(const t of metricText(it)) meta.append(el('span', 'stars', t));
     if(it.language) meta.append(el('span', '', it.language));
-    meta.append(el('span', '', '更新 ' + (it.pushed_at || '-')));
-    meta.append(el('span', '', 'GitHub 链接 ↗'));
+    if(it.publisher) meta.append(el('span', '', it.publisher));
+    for(const b of (it.badges || []).slice(0,2)) meta.append(el('span', 'badge', b));
+    meta.append(el('span', '', '更新 ' + (it.updated_at || '-')));
     body.append(nm, desc, meta);
-    card.append(rk, body);
+    card.append(body);
     box.append(card);
   });
 }
@@ -125,6 +169,7 @@ async function load(){
     if(!j.ok) throw new Error(j.error || 'no data');
     DATA = j;
     $('updated').textContent = j.updated_at || '-';
+    $('criteria').textContent = j.criteria || '';
     renderChips(); renderList();
   }catch(e){
     $('list').innerHTML = '<div class="rempty">暂无榜单数据（等待每日抓取生成）。</div>';

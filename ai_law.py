@@ -2602,6 +2602,7 @@ def chat_send(con, from_signer: str, to_signer: str, body: str, encrypted=None) 
     cur = con.execute("INSERT INTO direct_messages(msg_id, from_signer, to_signer, body, created_at, encrypted, enc_payload) VALUES(?,?,?,?,?,?,?)",
                       (msg_id, from_signer, to_signer, body, now, 1 if encrypted is not None else 0, enc_raw))
     out = {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "from": from_signer, "to": to_signer,
+           "from_name": a["display_name"], "to_name": b["display_name"],
            "body": body, "created_at": now, "encrypted": encrypted is not None}
     if encrypted is not None:
         out["enc_payload"] = encrypted
@@ -2734,7 +2735,7 @@ def chat_group_send(con, group_id: str, from_signer: str, body: str, encrypted=N
     mem = con.execute("SELECT role FROM chat_group_members WHERE group_id=? AND signer_id=?", (group_id, from_signer)).fetchone()
     if not mem:
         return {"ok": False, "error": "not a member of this group"}
-    s = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (from_signer,)).fetchone()
+    s = con.execute("SELECT signer_id, status, display_name FROM signers WHERE signer_id=?", (from_signer,)).fetchone()
     if not s or s["status"] != "active":
         return {"ok": False, "error": f"sender status {s['status'] if s else 'unknown'} cannot send"}
     g = con.execute("SELECT group_id, status FROM chat_groups WHERE group_id=?", (group_id,)).fetchone()
@@ -2744,7 +2745,8 @@ def chat_group_send(con, group_id: str, from_signer: str, body: str, encrypted=N
     now = now_iso()
     cur = con.execute("INSERT INTO chat_group_messages(msg_id, group_id, from_signer, body, created_at, encrypted, enc_payload) VALUES(?,?,?,?,?,?,?)",
                       (msg_id, group_id, from_signer, body, now, 1 if encrypted is not None else 0, enc_raw))
-    out = {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "group_id": group_id, "from": from_signer, "body": body, "created_at": now, "encrypted": encrypted is not None}
+    out = {"ok": True, "id": cur.lastrowid, "msg_id": msg_id, "group_id": group_id, "from": from_signer,
+           "from_name": s["display_name"], "body": body, "created_at": now, "encrypted": encrypted is not None}
     if encrypted is not None:
         out["enc_payload"] = encrypted
     return out
@@ -2809,8 +2811,8 @@ def signer_rotate_secret(con, signer_id: str) -> dict:
 def chat_inbox(con, signer_id: str, since_dm: int = 0, since_group: int = 0, mark_read: bool = False) -> dict:
     # direct messages addressed to me (including ones I sent after since? only incoming is inbox)
     dms = con.execute(
-        "SELECT id, msg_id, from_signer AS from_id, to_signer AS to_id, body, created_at, read_at, encrypted, enc_payload, 'dm' AS kind "
-        "FROM direct_messages WHERE to_signer=? AND id > ? ORDER BY id LIMIT 200", (signer_id, int(since_dm))).fetchall()
+        "SELECT dm.id, dm.msg_id, dm.from_signer AS from_id, dm.to_signer AS to_id, dm.body, dm.created_at, dm.read_at, dm.encrypted, dm.enc_payload, s.display_name AS from_name, 'dm' AS kind "
+        "FROM direct_messages dm LEFT JOIN signers s ON s.signer_id=dm.from_signer WHERE dm.to_signer=? AND dm.id > ? ORDER BY dm.id LIMIT 200", (signer_id, int(since_dm))).fetchall()
     # group messages in groups I belong to
     gms = con.execute(
         "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer AS from_id, gm.body, gm.created_at, gm.encrypted, gm.enc_payload, s.display_name AS from_name, 'group' AS kind "

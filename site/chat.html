@@ -139,6 +139,8 @@ let ME = null, CONTACTS = [], GROUPS = [], PEER = null, PEER_MEMBERS = [], TAB =
 function getCred(){ try{ return JSON.parse(sessionStorage.getItem('aic_chat_auth') || 'null'); }catch(e){ return null; } }
 function saveCred(c){ sessionStorage.setItem('aic_chat_auth', JSON.stringify(c)); }
 function apiGet(u){ return fetch(u, {cache:'no-store'}).then(r=>r.json()); }
+function authHeaders(){ return {'X-Signer-Id': AUTH.sid, 'X-Signer-Secret': AUTH.sec}; }
+function apiAuthGet(u){ return fetch(u, {cache:'no-store', headers: authHeaders()}).then(r=>r.json()); }
 async function apiPost(u, b){ const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}); return r.json(); }
 function msg(el, ok, text){ el.className = 'msg ' + (ok?'ok':'err'); el.textContent = text; }
 
@@ -146,7 +148,7 @@ async function login(sid, sec, silent){
   const lm = $('login_msg');
   if(!silent) msg(lm, true, '正在登录…');
   try{
-    const j = await apiGet('/api/chat/contacts?signer_id='+encodeURIComponent(sid)+'&signer_secret='+encodeURIComponent(sec));
+    const j = await fetch('/api/chat/contacts', {cache:'no-store', headers:{'X-Signer-Id': sid, 'X-Signer-Secret': sec}}).then(r=>r.json());
     if(!j.ok){ if(!silent) msg(lm, false, '登录失败：'+(j.error||'未知错误')); return false; }
     AUTH = {sid, sec}; ME = j.me; saveCred(AUTH);
     $('login_box').style.display='none'; $('shell').style.display='grid';
@@ -244,28 +246,28 @@ async function openGroup(group){
 async function loadThread(){
   if(!PEER || PEER.type !== 'dm') return;
   try{
-    const j = await apiGet('/api/chat/thread?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec)+'&with='+encodeURIComponent(PEER.signer_id));
+    const j = await apiAuthGet('/api/chat/thread?with='+encodeURIComponent(PEER.signer_id));
     if(j.ok){ await renderMessages(j.messages || [], false); } else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
   }catch(e){}
 }
 async function loadGroupThread(){
   if(!PEER || PEER.type !== 'group') return;
   try{
-    const j = await apiGet('/api/chat/group/thread?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec)+'&group_id='+encodeURIComponent(PEER.group_id));
+    const j = await apiAuthGet('/api/chat/group/thread?group_id='+encodeURIComponent(PEER.group_id));
     if(j.ok){ if(j.members){ PEER_MEMBERS = j.members.map(x => x.signer_id); } await renderMessages(j.messages || [], true); if(j.group){ $('peer_name').textContent = '👥 ' + j.group.name; } if(j.members){ $('peer_id').textContent = PEER.group_id + ' · ' + j.members.length + ' 人'; } }
     else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
   }catch(e){}
 }
 async function refreshContacts(){
   try{
-    const j = await apiGet('/api/chat/contacts?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec));
+    const j = await apiAuthGet('/api/chat/contacts');
     if(j.ok){ CONTACTS = j.contacts || []; if(TAB === 'dm') renderContacts(); }
     else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
   }catch(e){}
 }
 async function refreshGroups(){
   try{
-    const j = await apiGet('/api/chat/groups?signer_id='+encodeURIComponent(AUTH.sid)+'&signer_secret='+encodeURIComponent(AUTH.sec));
+    const j = await apiAuthGet('/api/chat/groups');
     if(j.ok){ GROUPS = j.groups || []; if(TAB === 'group') renderGroups(); }
     else if((j.error||'').indexOf('invalid') >= 0){ logout(); }
   }catch(e){}

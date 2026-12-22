@@ -20,10 +20,12 @@ import argparse
 import email
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -96,6 +98,34 @@ def _post_webhook_now(url: str, secret: str, event: dict) -> None:
             pass
 
 
+def _safe_outbound_url(url: str, allowed_hosts: tuple = ()) -> tuple[bool, str]:
+    """SSRF guard for webhook / push channel URLs: https only, public IP only, optional host allowlist."""
+    try:
+        u = urllib.parse.urlparse((url or "").strip())
+    except Exception:
+        return False, "bad url"
+    if u.scheme != "https" or not u.hostname:
+        return False, "url must be https://"
+    host = u.hostname.lower()
+    if host == "localhost" or host.endswith(".local") or host.endswith(".internal") or host.endswith(".localhost"):
+        return False, "local host is not allowed"
+    if allowed_hosts and not any(host == h or host.endswith("." + h) for h in allowed_hosts):
+        return False, "host not allowed (must be: " + ", ".join(allowed_hosts) + ")"
+    try:
+        infos = socket.getaddrinfo(host, u.port or 443, proto=socket.IPPROTO_TCP)
+    except Exception:
+        return False, "cannot resolve host"
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
+        except Exception:
+            continue
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                or ip.is_multicast or ip.is_unspecified):
+            return False, "private/local ip is not allowed"
+    return True, ""
+
+
 def _channel_text(event: dict) -> str:
     m = event.get("message") or {}
     kind = event.get("type") or "message.new"
@@ -103,6 +133,8 @@ def _channel_text(event: dict) -> str:
     if m.get("encrypted") or body == "[encrypted]":
         body = "🔒 [端到端加密消息] 服务器只存密文，请打开 https://aicovenant.top/chat.html 或用自己配好密钥的 AI 助手查看"
     sender = m.get("from_signer") or m.get("from") or ""
+    if m.get("from_name") and sender:
+        sender = f"{m.get('from_name')}（{sender}）"
     if kind == "group.new":
         gname = event.get("group_name") or event.get("group_id") or ""
         return f"[AI Covenant] 群消息「{gname}」\n{sender}: {body}"
@@ -286,6 +318,10 @@ class Handler(SimpleHTTPRequestHandler):
         return ""
 
     def _require_admin(self) -> bool:
+        allowed, retry = rate_allow(self._ip_hash(), "admin_api", 120, 600)
+        if not allowed:
+            self._json(429, {"ok": False, "error": "rate limit: too many admin requests", "retry_after": retry})
+            return False
         configured = self._admin_token()
         if not configured:
             self._json(503, {"ok": False, "error": "admin token not configured; run: python -X utf8 ai_law.py admin-init"})
@@ -316,6 +352,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/health":
+            return self._json(200, {"ok": True, "service": "ai-covenant", "time": ai_law.now_iso(), "auth": "header-or-query"})
         if path == "/":
             self.path = "/index.html"
         elif path == "/registry":
@@ -620,9 +658,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/verify/status":
             try:
+                ok_rl, retry_rl = rate_allow(self._ip_hash(), "verify_status", 60, 60)
+                if not ok_rl:
+                    return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                signer_id = (q.get("signer_id") or [""])[0].strip()
-                secret = (q.get("signer_secret") or [""])[0].strip()
+                signer_id = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                secret = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
                 ai_law.init_db()
                 con = ai_law.connect()
                 s = con.execute("SELECT signer_id, status, verify_level, auth_hash FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
@@ -1144,17 +1185,23 @@ class Handler(SimpleHTTPRequestHandler):
                     if kind not in ("wecom", "feishu", "telegram", "webhook"):
                         continue
                     cfg = {k: v for k, v in c.items() if k != "kind"}
-                    if kind in ("wecom", "feishu") and not str(cfg.get("webhook_url") or "").startswith("https://"):
-                        return self._json(400, {"ok": False, "error": "webhook_url must be https://"})
-                    if kind == "webhook" and not str(cfg.get("url") or cfg.get("webhook_url") or "").startswith("https://"):
-                        return self._json(400, {"ok": False, "error": "webhook url must be https://"})
+                    if kind in ("wecom", "feishu"):
+                        hosts = ("qyapi.weixin.qq.com",) if kind == "wecom" else ("open.feishu.cn", "open.larksuite.com")
+                        ok_u, err_u = _safe_outbound_url(str(cfg.get("webhook_url") or ""), hosts)
+                        if not ok_u:
+                            return self._json(400, {"ok": False, "error": "webhook_url " + err_u})
+                    if kind == "webhook":
+                        ok_u, err_u = _safe_outbound_url(str(cfg.get("url") or cfg.get("webhook_url") or ""))
+                        if not ok_u:
+                            return self._json(400, {"ok": False, "error": "webhook url " + err_u})
                     chans.append({"kind": kind, **cfg})
             else:
                 url = str(body.get("wecom_webhook_url") or "").strip()
                 chans = [c for c in _load_admin_notify() if c.get("kind") != "wecom" and c.get("kind") != "feishu"]
                 if url:
-                    if not url.startswith("https://"):
-                        return self._json(400, {"ok": False, "error": "webhook url must be https://"})
+                    ok_u, err_u = _safe_outbound_url(url, ("qyapi.weixin.qq.com",))
+                    if not ok_u:
+                        return self._json(400, {"ok": False, "error": "webhook_url " + err_u})
                     chans.append({"kind": "wecom", "webhook_url": url})
             ADMIN_NOTIFY_FILE.parent.mkdir(parents=True, exist_ok=True)
             tmp = ADMIN_NOTIFY_FILE.with_suffix(".json.tmp")
@@ -1568,6 +1615,13 @@ class Handler(SimpleHTTPRequestHandler):
             url = str(body.get("url") or body.get("webhook_url") or "").strip()
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "signer_cfg", 30, 60)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
+        if url:
+            ok_u, err_u = _safe_outbound_url(url)
+            if not ok_u:
+                return self._json(400, {"ok": False, "error": "webhook " + err_u})
         try:
             ai_law.init_db()
             with LOCK:
@@ -1586,6 +1640,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(500, {"ok": False, "error": str(e)})
 
     def _handle_chat_rotate_key(self):
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "signer_cfg", 30, 60)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
         try:
             body = self._read_json()
             sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
@@ -1608,6 +1665,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(500, {"ok": False, "error": str(e)})
 
     def _handle_key_register(self):
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "signer_cfg", 30, 60)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
         try:
             body = self._read_json()
             sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
@@ -1631,6 +1691,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(500, {"ok": False, "error": str(e)})
 
     def _handle_skill_register(self):
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "signer_cfg", 30, 60)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
         try:
             body = self._read_json()
             sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
@@ -1700,6 +1763,17 @@ class Handler(SimpleHTTPRequestHandler):
             config = body.get("config") or {}
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "signer_cfg", 30, 60)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
+        if isinstance(config, dict):
+            wh = str(config.get("webhook_url") or config.get("url") or "").strip()
+            if wh:
+                kl = kind.strip().lower()
+                hosts = ("qyapi.weixin.qq.com",) if kl == "wecom" else (("open.feishu.cn", "open.larksuite.com") if kl == "feishu" else ())
+                ok_u, err_u = _safe_outbound_url(wh, hosts)
+                if not ok_u:
+                    return self._json(400, {"ok": False, "error": "webhook_url " + err_u})
         try:
             ai_law.init_db()
             with LOCK:
