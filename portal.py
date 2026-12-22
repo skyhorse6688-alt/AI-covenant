@@ -78,6 +78,23 @@ def transcode_verify_video(src: Path, dst: Path) -> bool:
         return False
 
 
+def _post_webhook_now(url: str, secret: str, event: dict) -> None:
+    try:
+        raw = json.dumps(event, ensure_ascii=False).encode("utf-8")
+        sig = hmac.new((secret or "").encode("utf-8"), raw, hashlib.sha256).hexdigest()
+        req = urllib.request.Request(url, data=raw, method="POST", headers={
+            "Content-Type": "application/json", "User-Agent": "ai-covenant-webhook/1.0",
+            "X-AICovenant-Event": str(event.get("type") or "message.new"),
+            "X-AICovenant-Signature": "sha256=" + sig})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            resp.read(512)
+    except Exception as e:
+        try:
+            ai_law.log("webhook delivery failed: " + str(url)[:60] + " " + repr(e)[:120])
+        except Exception:
+            pass
+
+
 POW_DIFFICULTY = {"sign": 4, "case": 4, "vote": 4}
 
 
@@ -418,6 +435,40 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200 if out.get("ok") else 400, out)
             except Exception as e:
                 return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/chat/inbox":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
+                since_dm = int((q.get("since_dm") or ["0"])[0] or 0)
+                since_group = int((q.get("since_group") or ["0"])[0] or 0)
+                mark_read = (q.get("mark_read") or ["0"])[0] in ("1", "true", "yes")
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot receive messages"})
+                out = ai_law.chat_inbox(con, sid, since_dm, since_group, mark_read)
+                con.commit(); con.close()
+                return self._json(200, out)
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/chat/webhook":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
+                ai_law.init_db(); con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                row = con.execute("SELECT webhook_url, webhook_secret FROM signers WHERE signer_id=?", (sid,)).fetchone()
+                con.close()
+                return self._json(200, {"ok": True, "webhook_url": row["webhook_url"], "enabled": bool(row["webhook_url"]),
+                                        "webhook_secret": row["webhook_secret"] if row["webhook_url"] else None})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/verify/status":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -536,6 +587,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_chat_group_add()
         if path == "/api/chat/group/send":
             return self._handle_chat_group_send()
+        if path == "/api/chat/webhook":
+            return self._handle_chat_webhook_set()
+        if path == "/api/chat/rotate-key":
+            return self._handle_chat_rotate_key()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -1243,6 +1298,68 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json(200 if out.get("ok") else 400, out)
 
 
+    def _notify_webhook(self, con, signer_ids, event: dict) -> None:
+        try:
+            for sid in set(s for s in (signer_ids or []) if s):
+                row = con.execute("SELECT webhook_url, webhook_secret FROM signers WHERE signer_id=?", (sid,)).fetchone()
+                if row and row["webhook_url"]:
+                    ev = dict(event)
+                    ev["to"] = sid
+                    t = threading.Thread(target=_post_webhook_now, args=(row["webhook_url"], row["webhook_secret"] or "", ev), daemon=True)
+                    t.start()
+        except Exception as e:
+            try:
+                ai_law.log("notify webhook error: " + repr(e))
+            except Exception:
+                pass
+
+    def _handle_chat_webhook_set(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            url = str(body.get("url") or body.get("webhook_url") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": "signer not active"})
+                out = ai_law.signer_set_webhook(con, sid, url)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_chat_rotate_key(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid current signer_id or signer_secret"})
+                out = ai_law.signer_rotate_secret(con, sid)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
     def _handle_chat_group_create(self):
         try:
             body = self._read_json()
@@ -1300,7 +1417,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _handle_chat_group_send(self):
         try:
             body = self._read_json()
-            sid = str(body.get("signer_id") or "").strip(); sec = str(body.get("signer_secret") or "").strip()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip(); sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
             gid = str(body.get("group_id") or "").strip(); text = str(body.get("body") or "").strip()
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
@@ -1316,6 +1433,8 @@ class Handler(SimpleHTTPRequestHandler):
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
                 out = ai_law.chat_group_send(con, gid, sid, text)
                 if out.get("ok"):
+                    targets = [r["signer_id"] for r in con.execute("SELECT signer_id FROM chat_group_members WHERE group_id=? AND signer_id != ?", (gid, sid)).fetchall()]
+                    self._notify_webhook(con, targets, {"type": "group.new", "group_id": gid, "message": out})
                     self._record_event(con, "chat_group_msg", sid, gid)
                     con.commit()
                 con.close()
@@ -1326,8 +1445,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _handle_chat_send(self):
         try:
             body = self._read_json()
-            sid = str(body.get("signer_id") or "").strip()
-            sec = str(body.get("signer_secret") or "").strip()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
             to = str(body.get("to") or "").strip()
             text = str(body.get("body") or "").strip()
         except Exception as e:
@@ -1348,6 +1467,7 @@ class Handler(SimpleHTTPRequestHandler):
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
                 out = ai_law.chat_send(con, sid, to, text)
                 if out.get("ok"):
+                    self._notify_webhook(con, [to], {"type": "dm.new", "message": out})
                     self._record_event(con, "chat", sid, to)
                     con.commit()
                 con.close()

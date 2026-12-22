@@ -418,7 +418,7 @@ def init_db() -> None:
     if "pcu_units" not in cols:
         con.execute("ALTER TABLE signers ADD COLUMN pcu_units REAL NOT NULL DEFAULT 0")
     for col, ddl in (("verify_level", "TEXT NOT NULL DEFAULT 'demo'"), ("verify_ref", "TEXT"), ("verify_note", "TEXT"),
-                     ("auth_hash", "TEXT")):
+                     ("auth_hash", "TEXT"), ("webhook_url", "TEXT"), ("webhook_secret", "TEXT")):
         if col not in cols:
             con.execute(f"ALTER TABLE signers ADD COLUMN {col} {ddl}")
     ccols = [r[1] for r in con.execute("PRAGMA table_info(cases)").fetchall()]
@@ -2545,6 +2545,59 @@ def chat_group_add_members(con, group_id: str, actor: str, member_ids: list) -> 
     return {"ok": True, "group_id": group_id, "added": added, "members": chat_group_members(con, group_id)}
 
 
+# ---------------------------------------------------------------- API-first 签署者消息接口（AI 助手接入）
+def signer_set_webhook(con, signer_id: str, url: str) -> dict:
+    url = (url or "").strip()
+    if url:
+        if not (url.startswith("https://") or url.startswith("http://")):
+            return {"ok": False, "error": "webhook url must start with https:// or http://"}
+        from urllib.parse import urlparse as _up
+        host = (_up(url).hostname or "").lower()
+        if not host or host in ("localhost", "127.0.0.1", "::1") or host.startswith("10.") or host.startswith("192.168.") or host.startswith("172.16.") or host.startswith("172.17.") or host.startswith("172.18.") or host.startswith("172.19.") or host.startswith("172.2") or host.startswith("172.30.") or host.startswith("172.31."):
+            return {"ok": False, "error": "webhook host not allowed (private/loopback)"}
+    r = con.execute("SELECT webhook_secret FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+    if not r:
+        return {"ok": False, "error": "signer not found"}
+    secret = r["webhook_secret"] or ("whsec_" + secrets.token_hex(16))
+    con.execute("UPDATE signers SET webhook_url=?, webhook_secret=?, updated_at=? WHERE signer_id=?",
+                (url or None, secret if url else None, now_iso(), signer_id))
+    return {"ok": True, "signer_id": signer_id, "webhook_url": url or None, "webhook_secret": secret if url else None,
+            "note": "POST events to your webhook_url with header X-AICovenant-Signature: sha256=<hmac_sha256(secret, raw_body)>"}
+
+
+def signer_rotate_secret(con, signer_id: str) -> dict:
+    s = con.execute("SELECT signer_id FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+    if not s:
+        return {"ok": False, "error": "signer not found"}
+    secret = new_signer_secret()
+    con.execute("UPDATE signers SET auth_hash=?, updated_at=? WHERE signer_id=?", (signer_secret_hash(secret), now_iso(), signer_id))
+    return {"ok": True, "signer_id": signer_id, "signer_secret": secret,
+            "note": "old signer_secret is now invalid; update your AI config"}
+
+
+def chat_inbox(con, signer_id: str, since_dm: int = 0, since_group: int = 0, mark_read: bool = False) -> dict:
+    # direct messages addressed to me (including ones I sent after since? only incoming is inbox)
+    dms = con.execute(
+        "SELECT id, msg_id, from_signer AS from_id, to_signer AS to_id, body, created_at, read_at, 'dm' AS kind "
+        "FROM direct_messages WHERE to_signer=? AND id > ? ORDER BY id LIMIT 200", (signer_id, int(since_dm))).fetchall()
+    # group messages in groups I belong to
+    gms = con.execute(
+        "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer AS from_id, gm.body, gm.created_at, s.display_name AS from_name, 'group' AS kind "
+        "FROM chat_group_messages gm JOIN chat_group_members m ON m.group_id=gm.group_id AND m.signer_id=? "
+        "LEFT JOIN signers s ON s.signer_id=gm.from_signer WHERE gm.id > ? ORDER BY gm.id LIMIT 200", (signer_id, int(since_group))).fetchall()
+    dms_out = [dict(r) for r in dms]
+    gms_out = [dict(r) for r in gms]
+    if mark_read:
+        ts = now_iso()
+        con.execute("UPDATE direct_messages SET read_at=? WHERE to_signer=? AND read_at IS NULL", (ts, signer_id))
+        now_max = con.execute("SELECT COALESCE(MAX(gm.id),0) m FROM chat_group_messages gm JOIN chat_group_members m ON m.group_id=gm.group_id AND m.signer_id=? WHERE gm.from_signer != ?", (signer_id, signer_id)).fetchone()["m"]
+        con.execute("UPDATE chat_group_members SET last_read_msg=? WHERE signer_id=?", (now_max, signer_id))
+    dm_next = max([x["id"] for x in dms_out], default=int(since_dm))
+    gm_next = max([x["id"] for x in gms_out], default=int(since_group))
+    return {"ok": True, "signer_id": signer_id, "messages": dms_out + gms_out,
+            "count": len(dms_out) + len(gms_out), "next_since_dm": dm_next, "next_since_group": gm_next}
+
+
 ADMIN_TOKEN_FILE = DATA / "admin_token.txt"
 
 
@@ -2814,7 +2867,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "en.html", "pow.js", "site.css", "site.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "en.html", "pow.js", "site.css", "site.js"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -2823,7 +2876,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "pow.js", "site.css", "site.js", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())

@@ -40,7 +40,7 @@
     "批准": "Approve", "拒绝": "Reject", "激活为 active": "Activate", "拒绝/撤销": "Reject / revoke",
     "记录答辩": "Record answer", "裁决判罚": "Judge", "驳回": "Dismiss", "释放": "Release", "记录证据等级": "Set evidence grade",
     "支持者会员": "Supporter membership", "会员 / 捐赠": "Membership / donation",
-    "聊天": "Chat", "私信": "Chat", "签署者私信": "Signer Chat", "签署者私信与群聊": "Signer Chat & Groups",
+    "聊天": "Chat", "私信": "Chat", "API 接入": "API", "签署者私信": "Signer Chat", "签署者私信与群聊": "Signer Chat & Groups",
     "登录聊天": "Sign in to chat", "进入聊天": "Enter chat", "单聊": "Direct", "群聊": "Groups",
     "+ 建群": "+ New group", "创建群聊": "Create group", "群名称": "Group name", "取消": "Cancel", "发送": "Send", "退出": "Log out",
     "选择成员（active 签署者，可多选）": "Select members (active signers, multi-select)",
