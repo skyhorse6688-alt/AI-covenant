@@ -410,8 +410,8 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/chat/contacts":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                sid = (q.get("signer_id") or [""])[0].strip()
-                sec = (q.get("signer_secret") or [""])[0].strip()
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
                 ai_law.init_db(); con = ai_law.connect()
                 s = ai_law.verify_signer_secret(con, sid, sec)
                 if not s:
@@ -426,8 +426,8 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/chat/thread":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                sid = (q.get("signer_id") or [""])[0].strip()
-                sec = (q.get("signer_secret") or [""])[0].strip()
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
                 peer = (q.get("with") or [""])[0].strip()
                 ai_law.init_db(); con = ai_law.connect()
                 s = ai_law.verify_signer_secret(con, sid, sec)
@@ -448,7 +448,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/chat/groups":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                sid = (q.get("signer_id") or [""])[0].strip(); sec = (q.get("signer_secret") or [""])[0].strip()
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip(); sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
                 ai_law.init_db(); con = ai_law.connect()
                 s = ai_law.verify_signer_secret(con, sid, sec)
                 if not s:
@@ -463,7 +463,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/chat/group/thread":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                sid = (q.get("signer_id") or [""])[0].strip(); sec = (q.get("signer_secret") or [""])[0].strip()
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip(); sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
                 gid = (q.get("group_id") or [""])[0].strip()
                 ai_law.init_db(); con = ai_law.connect()
                 s = ai_law.verify_signer_secret(con, sid, sec)
@@ -1529,7 +1529,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _handle_chat_group_create(self):
         try:
             body = self._read_json()
-            sid = str(body.get("signer_id") or "").strip(); sec = str(body.get("signer_secret") or "").strip()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip(); sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
             name = str(body.get("name") or "").strip(); members = body.get("members") or []
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
@@ -1559,7 +1559,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _handle_chat_group_add(self):
         try:
             body = self._read_json()
-            sid = str(body.get("signer_id") or "").strip(); sec = str(body.get("signer_secret") or "").strip()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip(); sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
             gid = str(body.get("group_id") or "").strip(); members = body.get("members") or []
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
