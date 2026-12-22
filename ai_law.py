@@ -214,6 +214,15 @@ def init_db() -> None:
             created_at TEXT NOT NULL,
             updated_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS request_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at TEXT NOT NULL,
+            ip_hash TEXT,
+            endpoint TEXT NOT NULL,
+            signer_id TEXT,
+            ref TEXT,
+            user_agent TEXT
+        );
         CREATE TABLE IF NOT EXISTS signer_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT NOT NULL,
@@ -1034,18 +1043,43 @@ def cmd_ekyc_list(args) -> None:
 def cmd_sybil_audit(args) -> None:
     init_db()
     con = connect()
-    findings = {"same_ip_clusters": [], "same_display_name": [], "burst_minutes": []}
-    # same ip_hash (portal signups only)
+    findings = {
+        "same_ip_clusters": [],          # 全期同 IP 多账号注册（>=2）
+        "recent_ip_clusters_24h": [],    # 24h 内同 IP 多账号注册（>=2）
+        "same_ua_clusters": [],          # 同 User-Agent 多账号注册（>=3）
+        "burst_minutes": [],             # 同分钟 >=3 注册
+        "same_ip_votes": [],             # 同 IP 多账号投票（distinct signer >=2）
+        "burst_case_submissions": [],    # 同 IP 单日举报 >=3
+    }
     for r in con.execute("SELECT ip_hash, COUNT(*) c, GROUP_CONCAT(signer_id) ids FROM signup_events WHERE ip_hash IS NOT NULL AND ip_hash != '' GROUP BY ip_hash HAVING c > 1 ORDER BY c DESC LIMIT 20").fetchall():
         findings["same_ip_clusters"].append({"ip_hash": r["ip_hash"][:16] + "…", "count": r["c"], "signer_ids": r["ids"].split(",")})
+    for r in con.execute("SELECT ip_hash, COUNT(*) c, GROUP_CONCAT(signer_id) ids FROM signup_events WHERE ip_hash IS NOT NULL AND ip_hash != '' AND created_at >= datetime('now','localtime','-1 day') GROUP BY ip_hash HAVING c > 1 ORDER BY c DESC LIMIT 20").fetchall():
+        findings["recent_ip_clusters_24h"].append({"ip_hash": r["ip_hash"][:16] + "…", "count": r["c"], "signer_ids": r["ids"].split(",")})
+    for r in con.execute("SELECT user_agent, COUNT(*) c, COUNT(DISTINCT signer_id) d, GROUP_CONCAT(signer_id) ids FROM signup_events WHERE user_agent IS NOT NULL AND user_agent != '' GROUP BY user_agent HAVING c >= 3 ORDER BY c DESC LIMIT 20").fetchall():
+        findings["same_ua_clusters"].append({"user_agent": (r["user_agent"] or "")[:80], "count": r["c"],
+                                             "distinct_signers": r["d"], "signer_ids": (r["ids"] or "").split(",")[:20]})
     for r in con.execute("SELECT display_name, COUNT(*) c, GROUP_CONCAT(signer_id) ids FROM signers GROUP BY display_name HAVING c > 1 ORDER BY c DESC LIMIT 20").fetchall():
         findings["same_display_name"].append({"display_name": r["display_name"], "count": r["c"], "signer_ids": r["ids"].split(",")})
-    # bursts: >=3 signups in same minute (portal events)
     for r in con.execute("SELECT substr(created_at,1,16) minute, COUNT(*) c, GROUP_CONCAT(signer_id) ids FROM signup_events GROUP BY minute HAVING c >= 3 ORDER BY c DESC LIMIT 20").fetchall():
         findings["burst_minutes"].append({"minute": r["minute"], "count": r["c"], "signer_ids": r["ids"].split(",")})
+    # 同 IP 多账号投票（portal 记录的 request_events；CLI 投票无 IP）
+    for r in con.execute("SELECT ip_hash, COUNT(DISTINCT signer_id) d, COUNT(*) c, GROUP_CONCAT(DISTINCT signer_id) ids, GROUP_CONCAT(DISTINCT ref) refs FROM request_events WHERE endpoint='vote' AND ip_hash IS NOT NULL AND ip_hash != '' AND signer_id IS NOT NULL GROUP BY ip_hash HAVING d > 1 ORDER BY d DESC LIMIT 20").fetchall():
+        findings["same_ip_votes"].append({"ip_hash": r["ip_hash"][:16] + "…", "distinct_signers": r["d"], "vote_events": r["c"],
+                                          "signer_ids": (r["ids"] or "").split(","), "proposals": (r["refs"] or "").split(",")})
+    # 同 IP 单日举报 >=3
+    for r in con.execute("SELECT ip_hash, substr(at,1,10) day, COUNT(*) c, GROUP_CONCAT(ref) refs FROM request_events WHERE endpoint='case' AND ip_hash IS NOT NULL AND ip_hash != '' GROUP BY ip_hash, day HAVING c >= 3 ORDER BY c DESC LIMIT 20").fetchall():
+        findings["burst_case_submissions"].append({"ip_hash": r["ip_hash"][:16] + "…", "day": r["day"], "count": r["c"], "case_ids": (r["refs"] or "").split(",")})
     con.close()
-    print(json.dumps({"ok": True, "generated_at": now_iso(), "findings": findings,
-                      "note": "Phase 1 启发式审计：同 IP 哈希/同名/同分钟批量；需人工复核 + 申诉，不自动处罚"}, ensure_ascii=False, indent=1))
+    # 简单风险分级（只作线索，不自动处罚）
+    risk = "low"
+    if findings["same_ip_votes"] or findings["burst_case_submissions"]:
+        risk = "high"
+    elif findings["recent_ip_clusters_24h"] or findings["same_ua_clusters"] or findings["burst_minutes"]:
+        risk = "medium"
+    summary = {k: len(v) for k, v in findings.items()}
+    print(json.dumps({"ok": True, "generated_at": now_iso(), "risk_level": risk, "summary": summary,
+                      "findings": findings,
+                      "note": "Phase 1 启发式审计：同 IP 哈希/同名/同 UA/同分钟批量/同 IP 多账号投票/单日批量举报；仅作线索，需人工复核 + 申诉，不自动处罚"}, ensure_ascii=False, indent=1))
 
 
 # ---------------------------------------------------------------- Phase 1：举报/裁决/服刑名单
@@ -1791,6 +1825,24 @@ def cmd_anchor_ledger(args) -> None:
     print(json.dumps({"ok": True, **rec}, ensure_ascii=False))
 
 
+ADMIN_TOKEN_FILE = DATA / "admin_token.txt"
+
+
+def cmd_admin_init(args) -> None:
+    init_db()
+    p = ADMIN_TOKEN_FILE
+    if p.exists() and not args.force:
+        print(json.dumps({"ok": True, "exists": True, "path": str(p),
+                          "note": "admin token already exists; use --force to rotate"}, ensure_ascii=False))
+        return
+    tok = secrets.token_urlsafe(32)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(tok, encoding="utf-8")
+    print(json.dumps({"ok": True, "path": str(p), "token": tok,
+                      "note": "keep secret; portal reads data/admin_token.txt or env AI_LAW_ADMIN_TOKEN; do not commit"},
+                     ensure_ascii=False))
+
+
 def build_site_data() -> dict:
     init_db()
     con = connect()
@@ -2256,6 +2308,10 @@ def main():
 
     p = sub.add_parser("ekyc-list")
     p.set_defaults(func=cmd_ekyc_list)
+
+    p = sub.add_parser("admin-init")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_admin_init)
 
     args = ap.parse_args()
     if args.cmd == "init-db":

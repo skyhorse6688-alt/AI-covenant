@@ -12,4 +12,5 @@ Thumbs.db
 data/registry.db
 data/registry.db-journal
 data/salt.txt
+data/admin_token.txt
 data/daily.log

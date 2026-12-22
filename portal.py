@@ -18,12 +18,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
+import os
 import secrets
 import sqlite3
 import sys
 import threading
+import time
 import urllib.parse
+from collections import deque
 from datetime import date as _date, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +38,23 @@ import ai_law  # noqa: E402
 
 SITE = BASE / "site"
 LOCK = threading.Lock()
+_RATE = {}
+_RATE_LOCK = threading.Lock()
+
+
+def rate_allow(ip_hash: str, bucket: str, limit: int, window_sec: int) -> tuple[bool, int]:
+    """进程内滑动窗口限流；返回 (是否允许, retry_after_sec)。"""
+    now = time.time()
+    key = (ip_hash, bucket)
+    with _RATE_LOCK:
+        dq = _RATE.setdefault(key, deque())
+        while dq and dq[0] <= now - window_sec:
+            dq.popleft()
+        if len(dq) >= limit:
+            retry = int(max(1, dq[0] + window_sec - now))
+            return False, retry
+        dq.append(now)
+        return True, 0
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -54,6 +75,58 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
+
+    def _ip_hash(self) -> str:
+        try:
+            ip = self.client_address[0] if self.client_address else ""
+            return ai_law.sha256_hex(ai_law.get_salt() + ":ip:" + ip)[:24]
+        except Exception:
+            return ""
+
+    def _record_event(self, con, endpoint: str, signer_id: str = "", ref: str = "") -> None:
+        try:
+            con.execute(
+                "INSERT INTO request_events(at, ip_hash, endpoint, signer_id, ref, user_agent) VALUES(?,?,?,?,?,?)",
+                (ai_law.now_iso(), self._ip_hash(), endpoint, signer_id or None, str(ref or ""),
+                 str(self.headers.get("User-Agent") or "")[:200]),
+            )
+        except Exception as e:
+            try:
+                ai_law.log("portal record_event error: " + repr(e))
+            except Exception:
+                pass
+
+    def _admin_token(self) -> str:
+        tok = os.environ.get("AI_LAW_ADMIN_TOKEN", "").strip()
+        if tok:
+            return tok
+        p = ai_law.DATA / "admin_token.txt"
+        try:
+            if p.exists():
+                return p.read_text(encoding="utf-8").strip()
+        except Exception:
+            pass
+        return ""
+
+    def _require_admin(self) -> bool:
+        configured = self._admin_token()
+        if not configured:
+            self._json(503, {"ok": False, "error": "admin token not configured; run: python -X utf8 ai_law.py admin-init"})
+            return False
+        provided = (self.headers.get("X-Admin-Token") or "").strip()
+        if not provided:
+            auth = (self.headers.get("Authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                provided = auth[7:].strip()
+        if not provided or not hmac.compare_digest(provided, configured):
+            self._json(401, {"ok": False, "error": "admin token required or invalid"})
+            return False
+        return True
+
+    def _read_json(self, limit: int = 65536) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(min(length, limit)).decode("utf-8", "replace")
+        return json.loads(raw or "{}")
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
@@ -117,6 +190,24 @@ class Handler(SimpleHTTPRequestHandler):
                                         "cast_at": row["cast_at"], "receipt_hash": row["receipt_hash"]})
             except Exception as e:
                 return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/admin/queue":
+            if not self._require_admin():
+                return
+            try:
+                ai_law.init_db()
+                con = ai_law.connect()
+                ver = [dict(r) for r in con.execute("SELECT id, signer_id, method, evidence, status, created_at FROM verification_requests WHERE status='pending' ORDER BY id DESC").fetchall()]
+                cases = [dict(r) for r in con.execute("SELECT id, title, respondent, rule, status, sanction_level, updated_at FROM cases WHERE status IN ('docket','answered','appealed') ORDER BY id DESC").fetchall()]
+                appeals = [dict(r) for r in con.execute("SELECT id, case_id, appellant, reason, prev_status, created_at FROM case_appeals WHERE status='pending' ORDER BY id DESC").fetchall()]
+                ekyc = [dict(r) for r in con.execute("SELECT id, signer_id, provider, status, created_at FROM ekyc_sessions WHERE status='created' OR status='awaiting_callback' ORDER BY id DESC").fetchall()]
+                counts = {k: con.execute(f"SELECT COUNT(*) c FROM {t}").fetchone()["c"] for k, t in
+                          (("signers", "signers"), ("cases", "cases"), ("proposals", "proposals"), ("votes", "votes"))}
+                con.close()
+                return self._json(200, {"ok": True, "pending_verifications": ver, "pending_cases": cases,
+                                        "pending_appeals": appeals, "pending_ekyc": ekyc, "counts": counts,
+                                        "today": _date.today().isoformat()})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         return super().do_GET()
 
     def do_POST(self):
@@ -125,6 +216,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_vote()
         if path == "/api/case":
             return self._handle_case()
+        if path == "/api/admin/case":
+            return self._handle_admin_case()
+        if path == "/api/admin/verify-review":
+            return self._handle_admin_verify()
         if path != "/api/sign":
             return self._json(404, {"ok": False, "error": "not found"})
         try:
@@ -172,6 +267,7 @@ class Handler(SimpleHTTPRequestHandler):
                 )
                 con.execute("INSERT INTO signup_events(signer_id, created_at, ip_hash, user_agent, source) VALUES(?,?,?,?,?)",
                             (signer_id, now, ip_hash, str(self.headers.get("User-Agent") or "")[:200], "portal"))
+                self._record_event(con, "sign", signer_id, "portal")
                 con.commit()
                 con.close()
                 # 重新导出静态页（内嵌最新数据）
@@ -201,6 +297,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
         if choice not in ("yes", "no", "abstain"):
             return self._json(400, {"ok": False, "error": "choice must be yes/no/abstain"})
+        allowed, retry = rate_allow(self._ip_hash(), "vote", 30, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit: too many votes from this network, try later", "retry_after": retry})
         try:
             ai_law.init_db()
             with LOCK:
@@ -227,6 +326,7 @@ class Handler(SimpleHTTPRequestHandler):
                 receipt = hashlib.sha256(f"{pid}:{ballot}:{choice}:{cast_at}".encode()).hexdigest()
                 con.execute("INSERT INTO votes(proposal_id, signer_id, choice, ballot_code, receipt_hash, cast_at) VALUES(?,?,?,?,?,?)",
                             (pid, signer_id, choice, ballot, receipt, cast_at))
+                self._record_event(con, "vote", signer_id, str(pid))
                 con.commit()
                 con.close()
                 ai_law.log(f"portal vote OK: proposal={pid} signer={signer_id} choice={choice}")
@@ -255,11 +355,15 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
         if not title or not respondent or not rule or len(description) < 8:
             return self._json(400, {"ok": False, "error": "need title/respondent/rule and description >= 8 chars"})
+        allowed, retry = rate_allow(self._ip_hash(), "case", 5, 600)
+        if not allowed:
+            return self._json(429, {"ok": False, "error": "rate limit: too many reports from this network, try later", "retry_after": retry})
         try:
             ai_law.init_db()
             with LOCK:
                 con = ai_law.connect()
                 cid = ai_law.case_open(con, title, respondent, rule, description, evidence, reporter)
+                self._record_event(con, "case", reporter, str(cid))
                 con.commit()
                 con.close()
                 ai_law.log(f"portal case opened: #{cid} {title[:40]}")
@@ -267,6 +371,116 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             try:
                 ai_law.log("portal case ERROR: " + repr(e))
+            except Exception:
+                pass
+            return self._json(500, {"ok": False, "error": str(e)})
+
+
+    def _handle_admin_case(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            case_id = int(body.get("case_id"))
+            action = str(body.get("action") or "").strip()
+            actor = str(body.get("actor") or "admin")[:80]
+            note = str(body.get("note") or "")[:2000]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if action not in ("answer", "judge", "dismiss", "release", "evidence"):
+            return self._json(400, {"ok": False, "error": "action must be answer|judge|dismiss|release|evidence"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                c = con.execute("SELECT id, status FROM cases WHERE id=?", (case_id,)).fetchone()
+                if not c:
+                    con.close(); return self._json(404, {"ok": False, "error": "case not found"})
+                st = c["status"]
+                now = ai_law.now_iso()
+                today = _date.today()
+                if action == "answer":
+                    if st not in ("docket", "answered"):
+                        con.close(); return self._json(400, {"ok": False, "error": f"case status {st} cannot accept answer"})
+                    con.execute("UPDATE cases SET status='answered', answer=?, updated_at=? WHERE id=?", (note, now, case_id))
+                    ai_law._case_event(con, case_id, actor, "answer", note)
+                    out = {"status": "answered"}
+                elif action == "judge":
+                    if st in ("released", "dismissed"):
+                        con.close(); return self._json(400, {"ok": False, "error": f"case already {st}"})
+                    level = str(body.get("level") or "").strip().upper()
+                    if level not in ai_law.SANCTION_DAYS:
+                        con.close(); return self._json(400, {"ok": False, "error": "level must L1..L5"})
+                    days = ai_law.SANCTION_DAYS[level]
+                    end = (today + timedelta(days=days)).isoformat() if days is not None else None
+                    panel = str(body.get("panel") or "").strip()[:300]
+                    con.execute("UPDATE cases SET status='serving', sanction_level=?, sanction_start=?, sanction_end=?, panel=?, ruling_note=?, updated_at=? WHERE id=?",
+                                (level, today.isoformat(), end, panel, note, now, case_id))
+                    ai_law._case_event(con, case_id, actor, "ruling", f"{level} end={end} :: {note}")
+                    out = {"status": "serving", "level": level, "sanction_end": end}
+                elif action == "dismiss":
+                    con.execute("UPDATE cases SET status='dismissed', ruling_note=?, updated_at=? WHERE id=?", (note, now, case_id))
+                    ai_law._case_event(con, case_id, actor, "dismissed", note)
+                    out = {"status": "dismissed"}
+                elif action == "release":
+                    if st != "serving":
+                        con.close(); return self._json(400, {"ok": False, "error": f"case status {st} not serving"})
+                    con.execute("UPDATE cases SET status='released', release_date=?, updated_at=? WHERE id=?", (today.isoformat(), now, case_id))
+                    ai_law._case_event(con, case_id, actor, "released", note)
+                    out = {"status": "released", "release_date": today.isoformat()}
+                else:
+                    grade = str(body.get("grade") or "").strip().upper()
+                    if grade not in ("A", "B", "C"):
+                        con.close(); return self._json(400, {"ok": False, "error": "grade must A|B|C"})
+                    con.execute("UPDATE cases SET evidence_grade=?, updated_at=? WHERE id=?", (grade, now, case_id))
+                    ai_law._case_event(con, case_id, actor, "evidence_grade", f"{grade}: {note}")
+                    out = {"status": st, "evidence_grade": grade}
+                con.commit(); con.close()
+                ai_law.log(f"portal admin case action: #{case_id} {action} by {actor}")
+                return self._json(200, {"ok": True, "case_id": case_id, "action": action, **out})
+        except Exception as e:
+            try:
+                ai_law.log("portal admin case ERROR: " + repr(e))
+            except Exception:
+                pass
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_verify(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            rid = int(body.get("request_id"))
+            approve = bool(body.get("approve"))
+            reviewer = str(body.get("reviewer") or "").strip()[:80]
+            note = str(body.get("note") or "")[:1000]
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        if not reviewer:
+            return self._json(400, {"ok": False, "error": "reviewer required"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                r = con.execute("SELECT * FROM verification_requests WHERE id=?", (rid,)).fetchone()
+                if not r:
+                    con.close(); return self._json(404, {"ok": False, "error": "request not found"})
+                if r["status"] != "pending":
+                    con.close(); return self._json(400, {"ok": False, "error": f"request already {r['status']}"})
+                now = ai_law.now_iso()
+                status = "approved" if approve else "rejected"
+                con.execute("UPDATE verification_requests SET status=?, reviewer=?, review_note=?, reviewed_at=? WHERE id=?",
+                            (status, reviewer, note, now, rid))
+                if approve:
+                    con.execute("UPDATE signers SET verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
+                                (r["method"], f"req#{rid}:{r['evidence'] or ''}", note, now, r["signer_id"]))
+                con.commit(); con.close()
+                ai_law.log(f"portal admin verify review: req#{rid} {status} by {reviewer}")
+                return self._json(200, {"ok": True, "request_id": rid, "status": status,
+                                        "signer_id": r["signer_id"], "method": r["method"]})
+        except Exception as e:
+            try:
+                ai_law.log("portal admin verify ERROR: " + repr(e))
             except Exception:
                 pass
             return self._json(500, {"ok": False, "error": str(e)})

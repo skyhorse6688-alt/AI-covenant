@@ -98,7 +98,33 @@ python -X utf8 ai_law.py sybil-audit
 ```
 
 - `verify_level`: demo / manual / ekyc（显示在登记处与扩展查询中）；人工复核流程 `verify-request / verify-review` 可直接用。
-- 门户注册会记 `signup_events`（盐哈希 IP + UA），同 IP 10 分钟 >10 次新签会被拒（429）；`sybil-audit` 报告同 IP/同名/同分钟批量异常（人工复核，不自动处罚）。
+- 门户注册会记 `signup_events`（盐哈希 IP + UA），同 IP 10 分钟 >10 次新签会被拒（429）；`sybil-audit` 报告异常线索（人工复核，不自动处罚）。
+
+#### 管理接口鉴权与限流（A4）
+
+```powershell
+python -X utf8 ai_law.py admin-init            # 生成 data/admin_token.txt（已 .gitignore；不回显进仓库）
+python -X utf8 ai_law.py admin-init --force    # 轮换 token（重启 portal 生效）
+```
+
+- portal 读取 `data/admin_token.txt`（或环境变量 `AI_LAW_ADMIN_TOKEN`）；请求需带 `X-Admin-Token: <token>` 或 `Authorization: Bearer <token>`；未配置 token 返回 503，token 错误返回 401（constant-time 比较）。
+- 管理 API（需 token）：
+  - `GET /api/admin/queue` → 待处理验证请求 / 待处理案件（docket/answered/appealed）/ pending 申诉 / 待审 eKYC / 总量计数
+  - `POST /api/admin/case` `{case_id, action: answer|judge|dismiss|release|evidence, note, actor, level, panel, grade}`
+  - `POST /api/admin/verify-review` `{request_id, approve, reviewer, note}`
+- 公开写接口限流（进程内滑动窗口，按盐哈希 IP 计）：`/api/vote` 30 次 / 10 分钟；`/api/case` 5 次 / 10 分钟；`/api/sign` 同 IP 10 分钟 >10 次新签拒绝（SQLite 级）。超限返回 429 + `retry_after` 秒数。
+- portal 每次 sign/vote/case 写入 `request_events(at, ip_hash, endpoint, signer_id, ref, user_agent)`，供 sybil-audit 跨账号异常检测（不含原始 IP）。
+
+#### 反女巫增强审计（A5）
+
+`python -X utf8 ai_law.py sybil-audit` 输出 `risk_level`（low/medium/high）+ `summary` + `findings`：
+- `same_ip_clusters`：全期同 IP 哈希多账号注册（≥2）
+- `recent_ip_clusters_24h`：24 小时内同 IP 多账号注册
+- `same_ua_clusters`：同 User-Agent 注册 ≥3 个账号
+- `burst_minutes`：同分钟 ≥3 次注册
+- `same_ip_votes`：同 IP 哈希出现 ≥2 个不同 signer 账号投票（来自 portal `request_events`）
+- `burst_case_submissions`：同 IP 单日举报 ≥3 条
+- `risk_level` 规则：`same_ip_votes` 或 `burst_case_submissions` 命中 → high；`recent_ip_clusters_24h` / `same_ua_clusters` / `burst_minutes` 命中 → medium；否则 low。全部只是线索，需人工复核 + 申诉，不自动处罚。
 
 #### eKYC / 活体 adapter（占位，可接持牌供应商）
 
@@ -154,7 +180,7 @@ python -X utf8 ai_law.py case-release --case-id 1 --actor "panel" --note "..."
 ## 🗺 Roadmap
 
 - [x] **Phase 0**：公约 v0.1（§1–§15）；PCP 账本 + 日账本 Merkle/哈希链；PCU 账本/季度分配/vesting；落地页 + 签署门户；登记处页面；`AI Law Check` 扩展 v0.1；治理模拟与阈值方案。
-- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；**OpenTimestamps 真实外部锚定**（anchor-ledger --method ots → data/ots/*.txt + *.ots，2026-12-22 已出证待比特币确认）；申诉/复审（case-appeal / case-appeal-decide）；签署者状态变更留痕（signer-events）；举报报告生成器 report-template（表单可一键填入模板）；种子签署邀请包（邀请话术/登记步骤/台账/DoD）；**AI Law Check 扩展 v0.2 已发布 GitHub Release 资产**（https://github.com/skyhorse6688-alt/AI-covenant/releases/tag/ai-law-check-v0.2.0）；**零服务器线上提交入口**（Issue Forms 举报/签署/提案/申诉 + Actions 自动校验打标回复）；对外内容草稿 3 篇。待做：对接真实持牌 eKYC 供应商、OTS 等待比特币确认后再次 `ots-upgrade`、执行首批种子邀请。
+- [~] **Phase 1**：已做：提案/秘密投票 CLI + Web 投票页/API（快照资格/一人一票/随机 ballot_code/tally_hash/分层门槛）；人工验证流程（verify-request/review，verify_level=manual）；eKYC/活体 adapter 占位（ekyc-start/list/complete + 供应商环境变量配置，未伪造供应商结果）；反女巫基础审计（signup_events + 同 IP 限流 + sybil-audit）；举报/答辩/裁决/服刑/释放流程（CLI + API + cases.html 服刑名单）；陪审团抽签 + 回避声明/替补抽签；证据分级工具与案件分级；**OpenTimestamps 真实外部锚定**（anchor-ledger --method ots → data/ots/*.txt + *.ots，2026-12-22 已出证待比特币确认）；申诉/复审（case-appeal / case-appeal-decide）；签署者状态变更留痕（signer-events）；举报报告生成器 report-template（表单可一键填入模板）；种子签署邀请包（邀请话术/登记步骤/台账/DoD）；**AI Law Check 扩展 v0.2 已发布 GitHub Release 资产**（https://github.com/skyhorse6688-alt/AI-covenant/releases/tag/ai-law-check-v0.2.0）；**零服务器线上提交入口**（Issue Forms 举报/签署/提案/申诉 + Actions 自动校验打标回复，已实测通过）；**管理接口鉴权与限流**（admin-init / X-Admin-Token / /api/admin/* / 429 限流 / request_events）；**反女巫增强审计**（risk_level + 同 IP 投票/同 UA/24h 聚集/单日批量举报）；对外内容草稿 3 篇。待做：对接真实持牌 eKYC 供应商、OTS 等待比特币确认后再次 `ots-upgrade`、执行首批种子邀请。
 - [ ] **Phase 2**：AI-IM 消息闭环（签名消息、白名单）；手机 AI 助手权限中介原型（L0–L4 确认分级）；AI-Pay 沙箱托管。
 - [ ] **Phase 3**：AI-Feed（邀请制，AI 生成标识/审核/版权投诉）；AI-ID / 认证 API、组织会员。
 - [ ] **Phase 4**：独立委员会/陪审团、公开裁决库、审计。

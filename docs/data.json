@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22 15:18:54",
+ "generated_at": "2026-12-22 15:40:48",
  "convention": "AI 约法 v0.1 · The AI Covenant · Phase 0 登记处（演示）",
  "pcp_rule": "每名 active 签署者每日 +0.0001 PCP；不可转让、不可交易、无价格、不增加投票权",
  "summary": {
@@ -19,7 +19,7 @@
    "signed_convention_at": "2026-12-20",
    "pcp_units": 1,
    "pcu_units": 1285.0,
-   "verify_level": "demo",
+   "verify_level": "manual",
    "created_at": "2026-12-22 09:51:52",
    "pcp": "0.0001",
    "pcu": 1285.0
@@ -245,9 +245,9 @@
    "release_date": null,
    "panel": "S-19e5c6570521,S-4394862c168c,S-948dbce5d6d9",
    "ruling_note": "jury 2-1 guilty; level=L2 :: demo: 陪审团表决完成",
-   "evidence_grade": "B",
+   "evidence_grade": "A",
    "created_at": "2026-12-22 13:53:23",
-   "updated_at": "2026-12-22 15:13:07",
+   "updated_at": "2026-12-22 15:40:33",
    "jury": [
     "S-19e5c6570521",
     "S-4394862c168c",
