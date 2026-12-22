@@ -58,7 +58,10 @@ textarea{min-height:80px}
     <label for="c_desc">事实描述</label><textarea id="c_desc" maxlength="2000" placeholder="发生了什么、时间、证据线索"></textarea>
     <label for="c_ev">证据链接 / 说明</label><input id="c_ev" maxlength="500" placeholder="可粘贴截图路径/链接/测试说明">
     <label for="c_reporter">举报人（可选，可匿名）</label><input id="c_reporter" maxlength="80" placeholder="昵称或匿名">
-    <div style="margin-top:14px"><button class="btn primary" id="c_submit">提交举报</button></div>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn primary" id="c_submit">提交举报</button>
+      <button class="btn" id="c_tpl">填入举报模板</button>
+    </div>
     <div class="msg" id="c_msg"></div>
     <p class="muted" style="margin-top:10px">请只提交可核验事实，不造谣不诽谤；线上 GitHub Pages 为静态展示，提交需本地 portal.py（<span class="mono">http://127.0.0.1:8765/cases.html</span>）或后续线上 API。</p>
   </div>
@@ -114,7 +117,16 @@ async function submitCase(){
     else{ msg.className='msg err'; msg.textContent='提交失败：'+(j.error||''); }
   }catch(e){ msg.className='msg err'; msg.textContent='提交失败：'+e; }
 }
+function fillTemplate(){
+  const tpl = `【事实经过】\n1. 时间：YYYY-MM-DD HH:MM\n2. 账号/套餐/地区：\n3. 模型/版本：\n4. 操作：\n5. 预期：\n6. 实际：\n\n【对照测试】\n- 账号 A / 套餐 / 地区：\n- 账号 B / 套餐 / 地区：\n- 相同提示词重复次数：\n- API 元数据（model/usage/system_fingerprint）：\n- 盲评/第三方复核：\n\n【证据链接/附件】\n- \n\n【影响与诉求】\n- `;
+  const d = $('c_desc');
+  if(!d.value.trim()) d.value = tpl;
+  else if(!d.value.includes('【事实经过】')) d.value = d.value + '\n\n' + tpl;
+  d.focus();
+  const m=$('c_msg'); m.className='msg ok'; m.textContent='已填入举报模板；也可以运行 ai_law.py report-template 生成完整 Markdown 报告。';
+}
 $('c_submit').addEventListener('click', submitCase);
+$('c_tpl').addEventListener('click', fillTemplate);
 load();
 </script>
 </body></html>

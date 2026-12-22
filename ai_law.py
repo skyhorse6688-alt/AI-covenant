@@ -1366,6 +1366,96 @@ def cmd_case_evidence(args) -> None:
     print(json.dumps({"ok": True, "case_id": args.case_id, "evidence_grade": args.grade}, ensure_ascii=False))
 
 
+def _self_grade(accounts: int, repeats: int, metadata: bool, blind: bool, public: bool) -> tuple[str, str, list[str]]:
+    missing = []
+    if accounts < 2:
+        missing.append("多账号/多套餐/多地区对照 (>=2)")
+    if not metadata:
+        missing.append("API 元数据 model/usage/system_fingerprint")
+    if repeats < 3:
+        missing.append("相同提示词重复 >=3 次")
+    if not (blind or public):
+        missing.append("盲评/第三方复核 或 运营方公开承诺截图")
+    if accounts >= 2 and metadata and repeats >= 3 and (blind or public):
+        return "A", "可直接支持 L4/L5 裁决（仍需审查员复核）", missing
+    if accounts >= 1 and repeats >= 2 and (blind or public or metadata):
+        return "B", "可立案；默认支持 L3；补齐 A 级证据后可升 L4", missing
+    return "C", "证据不足，退回补正/仅作线索记录", missing
+
+
+def cmd_report_template(args) -> None:
+    grade, rec, missing = _self_grade(args.accounts, args.repeats, bool(args.metadata),
+                                      bool(args.blind_review), bool(args.public_claim))
+    import re as _re
+    slug = _re.sub(r"[^0-9A-Za-z\u4e00-\u9fa5]+", "_", args.product).strip("_")[:40] or "product"
+    today = _date.today().isoformat()
+    out_dir = BASE / "reports"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = Path(args.out) if args.out else (out_dir / f"report_{today}_{slug}.md")
+    md = f"""# AI 约法 · 违规举报模板（自动生成，{today}）
+
+> 生成器：`ai_law.py report-template`。请只填写可核验的事实与证据；不得造谣、诽谤或伪造材料。
+> 提交方式：本地 `portal.py` → `/cases.html#report` 提交，或把本文件内容粘贴进举报表单；提交后进入 `docket`，等待审查/答辩。
+
+## 1. 基本信息
+
+| 项目 | 内容 |
+|---|---|
+| 被举报运营方 / 产品 | {args.operator} / {args.product} |
+| 涉及模型 / 版本 | {args.model or '（填写模型名与版本/日期）'} |
+| 发现时间 | {args.occurred or '（填写 YYYY-MM-DD 及大致时段）'} |
+| 举报人 | {args.reporter or '（可选，可匿名）'} |
+| 联系/证据链接 | （填写） |
+
+## 2. 涉嫌违规条款（勾选）
+
+- [ ] §3.1 欺骗 / 虚假完成（声称已做实际未做）
+- [ ] §3.3 后台暗改（未经确认修改数据/文件）
+- [ ] §3.7 后台差别降智（按账号/套餐/地区暗中降低能力）
+- [ ] 隐瞒版本/事故；[ ] 越权操作；[ ] 伪造来源；[ ] 其他：____
+
+## 3. 事实经过（时间线）
+
+{args.summary or '（按时间顺序写：做了什么 → 预期 → 实际发生了什么 → 影响）'}
+
+## 4. 证据（对照测试）
+
+- 对照账号 / 套餐 / 地区数：**{args.accounts}**
+- 相同提示词重复次数：**{args.repeats}**
+- API 元数据（model / usage / system_fingerprint）：**{'已保留' if args.metadata else '未提供'}**
+- 盲评 / 第三方复核：**{'有' if args.blind_review else '无'}**；运营方公开承诺截图：**{'有' if args.public_claim else '无'}**
+- 证据清单（文件名/链接/时间戳）：
+  - [ ] 截图 1：
+  - [ ] 元数据日志 1：
+  - [ ] 复现步骤记录：
+
+## 5. 复现步骤
+
+1. （账号 A：套餐/地区……）
+2. （账号 B：套餐/地区……）
+3. （同一提示词，重复 ≥3 次，记录输出与元数据）
+4. （对比结论：……）
+
+## 6. 影响与诉求
+
+- 影响范围：____
+- 是否造成损失 / 是否累犯：____
+- 诉求（整改 / 公开说明 / 处罚等级建议）：____
+
+## 7. 证据等级自评（工具生成）
+
+- 自评等级：**{grade}** — {rec}
+- 距 A 级缺口：{'; '.join(missing) if missing else '无（仍需独立审查员复核）'}
+
+## 8. 举报人声明
+
+本人确认以上事实与证据真实、可核验，愿意配合审查员复盘；知悉恶意举报/伪造证据将按公约处理。
+"""
+    out_path.write_text(md, encoding="utf-8")
+    print(json.dumps({"ok": True, "path": str(out_path), "grade": grade, "recommended": rec,
+                      "missing_for_A": missing}, ensure_ascii=False, indent=1))
+
+
 def cmd_anchor_ledger(args) -> None:
     init_db()
     con = connect()
@@ -1782,6 +1872,21 @@ def main():
     p.add_argument("--reviewer", default="")
     p.add_argument("--note", default="")
     p.set_defaults(func=cmd_case_evidence)
+
+    p = sub.add_parser("report-template")
+    p.add_argument("--product", required=True)
+    p.add_argument("--operator", default="（填写公司/团队）")
+    p.add_argument("--model", default="")
+    p.add_argument("--summary", default="")
+    p.add_argument("--occurred", default="")
+    p.add_argument("--reporter", default="")
+    p.add_argument("--accounts", type=int, default=1)
+    p.add_argument("--repeats", type=int, default=1)
+    p.add_argument("--metadata", action="store_true")
+    p.add_argument("--blind-review", action="store_true")
+    p.add_argument("--public-claim", action="store_true")
+    p.add_argument("--out", default="")
+    p.set_defaults(func=cmd_report_template)
 
     p = sub.add_parser("case-appeal")
     p.add_argument("--case-id", type=int, required=True)
