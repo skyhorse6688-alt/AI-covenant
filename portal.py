@@ -96,6 +96,7 @@ def _post_webhook_now(url: str, secret: str, event: dict) -> None:
             ai_law.log("webhook delivery failed: " + str(url)[:60] + " " + repr(e)[:120])
         except Exception:
             pass
+        raise
 
 
 def _safe_outbound_url(url: str, allowed_hosts: tuple = ()) -> tuple[bool, str]:
@@ -181,11 +182,51 @@ def _deliver_channel(kind: str, cfg: dict, event: dict) -> None:
             req = urllib.request.Request(cfg.get("webhook_url"), data=payload, method="POST", headers={"Content-Type": "application/json", "User-Agent": "ai-covenant-relay/1.0"})
             with urllib.request.urlopen(req, timeout=6) as resp:
                 resp.read(512)
+        return True, ""
     except Exception as e:
         try:
             ai_law.log("channel delivery failed: " + kind + " " + repr(e)[:120])
         except Exception:
             pass
+        return False, repr(e)[:200]
+
+
+def _deliver_with_retry(kind: str, cfg: dict, event: dict, target_sid: str = "", channel_ref: str = "") -> None:
+    """Try delivery up to 3 times with short backoff; record status for admin monitoring."""
+    attempts, last_err = 0, ""
+    for attempt in range(3):
+        attempts += 1
+        ok, err = _deliver_channel(kind, cfg, event)
+        if ok:
+            last_err = ""
+            break
+        last_err = err
+        if attempt < 2:
+            time.sleep(1.5)
+    try:
+        ai_law.delivery_record(target_sid, kind, channel_ref, str(event.get("type") or ""),
+                               "ok" if not last_err else "failed", attempts, last_err)
+    except Exception:
+        pass
+
+
+def _deliver_legacy_webhook(url: str, secret: str, event: dict, target_sid: str = "") -> None:
+    attempts, last_err = 0, ""
+    for attempt in range(3):
+        attempts += 1
+        try:
+            _post_webhook_now(url, secret, event)
+            last_err = ""
+            break
+        except Exception as e:
+            last_err = repr(e)[:200]
+            if attempt < 2:
+                time.sleep(1.5)
+    try:
+        ai_law.delivery_record(target_sid, "webhook", str(url)[:80], str(event.get("type") or ""),
+                               "ok" if not last_err else "failed", attempts, last_err)
+    except Exception:
+        pass
 
 
 ADMIN_NOTIFY_FILE = ai_law.DATA / "admin_notify.json"
@@ -212,7 +253,7 @@ def _notify_admin(event: dict) -> None:
         for ch in _load_admin_notify():
             kind = str(ch.get("kind") or "")
             cfg = {k: v for k, v in ch.items() if k != "kind"}
-            t = threading.Thread(target=_deliver_channel, args=(kind, cfg, event), daemon=True)
+            t = threading.Thread(target=_deliver_with_retry, args=(kind, cfg, event, "admin", "admin_notify"), daemon=True)
             t.start()
     except Exception:
         pass
@@ -275,6 +316,17 @@ class Handler(SimpleHTTPRequestHandler):
             ai_law.log("portal " + (fmt % args))
         except Exception:
             pass
+
+    def end_headers(self):
+        try:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        except Exception:
+            pass
+        super().end_headers()
 
     def _json(self, code: int, obj: dict):
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -536,6 +588,11 @@ class Handler(SimpleHTTPRequestHandler):
                 sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
                 sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
                 peer = (q.get("with") or [""])[0].strip()
+                try:
+                    limit = int((q.get("limit") or ["200"])[0] or 200)
+                    before = int((q.get("before") or ["0"])[0] or 0) or None
+                except Exception:
+                    limit, before = 200, None
                 ai_law.init_db(); con = ai_law.connect()
                 s = ai_law.verify_signer_secret(con, sid, sec)
                 if not s:
@@ -547,9 +604,11 @@ class Handler(SimpleHTTPRequestHandler):
                 pr = con.execute("SELECT signer_id, display_name, status FROM signers WHERE signer_id=?", (peer,)).fetchone()
                 if not pr:
                     con.close(); return self._json(404, {"ok": False, "error": "peer not found"})
-                msgs = ai_law.chat_thread(con, sid, peer)
+                msgs = ai_law.chat_thread(con, sid, peer, limit=limit, before=before)
                 con.commit(); con.close()
-                return self._json(200, {"ok": True, "with": dict(pr), "messages": msgs})
+                lim_eff = max(1, min(int(limit or 200), 500))
+                return self._json(200, {"ok": True, "with": dict(pr), "messages": msgs, "limit": lim_eff,
+                                        "before": before, "has_more": len(msgs) >= lim_eff})
             except Exception as e:
                 return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/chat/groups":
@@ -572,13 +631,18 @@ class Handler(SimpleHTTPRequestHandler):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip(); sec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
                 gid = (q.get("group_id") or [""])[0].strip()
+                try:
+                    limit = int((q.get("limit") or ["200"])[0] or 200)
+                    before = int((q.get("before") or ["0"])[0] or 0) or None
+                except Exception:
+                    limit, before = 200, None
                 ai_law.init_db(); con = ai_law.connect()
                 s = ai_law.verify_signer_secret(con, sid, sec)
                 if not s:
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
                 if s["status"] != "active":
                     con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot chat"})
-                out = ai_law.chat_group_thread(con, gid, sid)
+                out = ai_law.chat_group_thread(con, gid, sid, limit=limit, before=before)
                 if out.get("ok"):
                     con.commit()
                 con.close()
@@ -593,13 +657,17 @@ class Handler(SimpleHTTPRequestHandler):
                 since_dm = int((q.get("since_dm") or ["0"])[0] or 0)
                 since_group = int((q.get("since_group") or ["0"])[0] or 0)
                 mark_read = (q.get("mark_read") or ["0"])[0] in ("1", "true", "yes")
+                try:
+                    limit = int((q.get("limit") or ["200"])[0] or 200)
+                except Exception:
+                    limit = 200
                 ai_law.init_db(); con = ai_law.connect()
                 s = ai_law.verify_signer_secret(con, sid, sec)
                 if not s:
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
                 if s["status"] != "active":
                     con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot receive messages"})
-                out = ai_law.chat_inbox(con, sid, since_dm, since_group, mark_read)
+                out = ai_law.chat_inbox(con, sid, since_dm, since_group, mark_read, limit=limit)
                 con.commit(); con.close()
                 return self._json(200, out)
             except Exception as e:
@@ -701,6 +769,20 @@ class Handler(SimpleHTTPRequestHandler):
                             cc[k] = "***"
                     safe.append(cc)
                 return self._json(200, {"ok": True, "count": len(chans), "channels": safe})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/admin/deliveries":
+            if not self._require_admin():
+                return
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                lim = max(1, min(int((q.get("limit") or ["50"])[0] or 50), 200))
+                ai_law.init_db(); con = ai_law.connect()
+                rows = [dict(r) for r in con.execute(
+                    "SELECT id, signer_id, channel_kind, channel_ref, event_type, status, attempts, last_error, created_at "
+                    "FROM channel_deliveries ORDER BY id DESC LIMIT ?", (lim,)).fetchall()]
+                con.close()
+                return self._json(200, {"ok": True, "deliveries": rows, "count": len(rows)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/admin/verification-media":
@@ -851,7 +933,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(200, {"ok": True, "already": True, "signer_id": signer_id,
                                             "message": "already signed", "status": row["status"]})
                 today = _date.today().isoformat()
-                require_invite = os.environ.get("AI_LAW_REQUIRE_INVITE", "1") != "0"
+                # 2026-12-23 用户定：取消邀请码制度，真人即可签署（仅保留可选开关：设 AI_LAW_REQUIRE_INVITE=1 可重新启用）
+                require_invite = os.environ.get("AI_LAW_REQUIRE_INVITE", "0") == "1"
                 if require_invite:
                     if not invite_code:
                         con.close()
@@ -1590,16 +1673,16 @@ class Handler(SimpleHTTPRequestHandler):
                 if row and row["webhook_url"]:
                     ev = dict(event)
                     ev["to"] = sid
-                    t = threading.Thread(target=_post_webhook_now, args=(row["webhook_url"], row["webhook_secret"] or "", ev), daemon=True)
+                    t = threading.Thread(target=_deliver_legacy_webhook, args=(row["webhook_url"], row["webhook_secret"] or "", ev, sid), daemon=True)
                     t.start()
-                chans = con.execute("SELECT kind, config FROM signer_channels WHERE signer_id=? AND active=1", (sid,)).fetchall()
+                chans = con.execute("SELECT id, kind, config FROM signer_channels WHERE signer_id=? AND active=1", (sid,)).fetchall()
                 for ch in chans:
                     try:
                         cfg = json.loads(ch["config"] or "{}")
                     except Exception:
                         continue
                     ev = dict(event); ev["to"] = sid
-                    t2 = threading.Thread(target=_deliver_channel, args=(ch["kind"], cfg, ev), daemon=True)
+                    t2 = threading.Thread(target=_deliver_with_retry, args=(ch["kind"], cfg, ev, sid, f"channel#{ch['id']}"), daemon=True)
                     t2.start()
         except Exception as e:
             try:

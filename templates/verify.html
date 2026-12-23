@@ -154,6 +154,13 @@ async function checkStatus(){
     } else { msg.className='msg err'; msg.textContent = '查询失败：' + (j.error||''); }
   }catch(e){ msg.className='msg err'; msg.textContent='查询失败：'+e; }
 }
+try{
+  const pc = JSON.parse(sessionStorage.getItem('aic_pending_creds') || 'null');
+  if(pc && pc.signer_id && pc.signer_secret){
+    if(!$('signer_id').value) $('signer_id').value = pc.signer_id;
+    if(!$('signer_secret').value) $('signer_secret').value = pc.signer_secret;
+  }
+}catch(e){}
 $('rec_btn').addEventListener('click', startRec);
 $('stop_btn').addEventListener('click', stopRec);
 $('submit_btn').addEventListener('click', submitReq);

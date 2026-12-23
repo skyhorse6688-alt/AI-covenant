@@ -296,6 +296,18 @@ def init_db() -> None:
             signature TEXT,
             payload_json TEXT
         );
+        CREATE TABLE IF NOT EXISTS channel_deliveries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            signer_id TEXT,
+            channel_kind TEXT NOT NULL,
+            channel_ref TEXT,
+            event_type TEXT,
+            status TEXT NOT NULL DEFAULT 'ok',
+            attempts INTEGER NOT NULL DEFAULT 1,
+            last_error TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS ai_skills (
             skill_id TEXT PRIMARY KEY,
             display_name TEXT NOT NULL,
@@ -363,6 +375,12 @@ def init_db() -> None:
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_cgm_group ON chat_group_messages(group_id, id);
+        CREATE INDEX IF NOT EXISTS idx_dm_pair ON direct_messages(from_signer, to_signer, id);
+        CREATE INDEX IF NOT EXISTS idx_dm_to ON direct_messages(to_signer, id);
+        CREATE INDEX IF NOT EXISTS idx_cgm_member ON chat_group_members(signer_id, group_id);
+        CREATE INDEX IF NOT EXISTS idx_signers_status ON signers(status);
+        CREATE INDEX IF NOT EXISTS idx_skills_status ON ai_skills(status);
+        CREATE INDEX IF NOT EXISTS idx_deliveries_created ON channel_deliveries(created_at, status);
         CREATE TABLE IF NOT EXISTS signer_channels (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT NOT NULL,
@@ -2609,11 +2627,18 @@ def chat_send(con, from_signer: str, to_signer: str, body: str, encrypted=None) 
     return out
 
 
-def chat_thread(con, signer_id: str, peer_id: str, limit: int = 200, mark_read: bool = True) -> list:
-    rows = con.execute(
-        "SELECT id, msg_id, from_signer, to_signer, body, created_at, read_at, encrypted, enc_payload FROM direct_messages "
-        "WHERE (from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?) ORDER BY id DESC LIMIT ?",
-        (signer_id, peer_id, peer_id, signer_id, max(1, min(limit, 500)))).fetchall()
+def chat_thread(con, signer_id: str, peer_id: str, limit: int = 200, mark_read: bool = True, before=None) -> list:
+    lim = max(1, min(int(limit or 200), 500))
+    if before:
+        rows = con.execute(
+            "SELECT id, msg_id, from_signer, to_signer, body, created_at, read_at, encrypted, enc_payload FROM direct_messages "
+            "WHERE ((from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?)) AND id < ? ORDER BY id DESC LIMIT ?",
+            (signer_id, peer_id, peer_id, signer_id, int(before), lim)).fetchall()
+    else:
+        rows = con.execute(
+            "SELECT id, msg_id, from_signer, to_signer, body, created_at, read_at, encrypted, enc_payload FROM direct_messages "
+            "WHERE (from_signer=? AND to_signer=?) OR (from_signer=? AND to_signer=?) ORDER BY id DESC LIMIT ?",
+            (signer_id, peer_id, peer_id, signer_id, lim)).fetchall()
     out = [dict(r) for r in reversed(rows)]
     for x in out:
         x["encrypted"] = bool(x.get("encrypted"))
@@ -2698,26 +2723,35 @@ def chat_group_members(con, group_id: str) -> list:
     return [dict(r) for r in rows]
 
 
-def chat_group_thread(con, group_id: str, signer_id: str, limit: int = 200) -> dict:
+def chat_group_thread(con, group_id: str, signer_id: str, limit: int = 200, before=None) -> dict:
+    lim = max(1, min(int(limit or 200), 500))
     mem = con.execute("SELECT role FROM chat_group_members WHERE group_id=? AND signer_id=?", (group_id, signer_id)).fetchone()
     if not mem:
         return {"ok": False, "error": "not a member of this group"}
     g = con.execute("SELECT group_id, name, owner_signer, created_at, status FROM chat_groups WHERE group_id=?", (group_id,)).fetchone()
     if not g or g["status"] != "active":
         return {"ok": False, "error": "group not found"}
-    rows = con.execute(
-        "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer, gm.body, gm.created_at, gm.encrypted, gm.enc_payload, s.display_name AS from_name "
-        "FROM chat_group_messages gm LEFT JOIN signers s ON s.signer_id=gm.from_signer "
-        "WHERE gm.group_id=? ORDER BY gm.id DESC LIMIT ?", (group_id, max(1, min(limit, 500)))).fetchall()
+    if before:
+        rows = con.execute(
+            "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer, gm.body, gm.created_at, gm.encrypted, gm.enc_payload, s.display_name AS from_name "
+            "FROM chat_group_messages gm LEFT JOIN signers s ON s.signer_id=gm.from_signer "
+            "WHERE gm.group_id=? AND gm.id < ? ORDER BY gm.id DESC LIMIT ?", (group_id, int(before), lim)).fetchall()
+    else:
+        rows = con.execute(
+            "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer, gm.body, gm.created_at, gm.encrypted, gm.enc_payload, s.display_name AS from_name "
+            "FROM chat_group_messages gm LEFT JOIN signers s ON s.signer_id=gm.from_signer "
+            "WHERE gm.group_id=? ORDER BY gm.id DESC LIMIT ?", (group_id, lim)).fetchall()
     out = [dict(r) for r in reversed(rows)]
     for x in out:
         x["encrypted"] = bool(x.get("encrypted"))
         if x.get("enc_payload"):
             try: x["enc_payload"] = json.loads(x["enc_payload"])
             except Exception: x["enc_payload"] = None
+    has_more = len(rows) >= lim
     max_id = con.execute("SELECT COALESCE(MAX(id),0) m FROM chat_group_messages WHERE group_id=?", (group_id,)).fetchone()["m"]
     con.execute("UPDATE chat_group_members SET last_read_msg=? WHERE group_id=? AND signer_id=?", (max_id, group_id, signer_id))
-    return {"ok": True, "group": dict(g), "members": chat_group_members(con, group_id), "messages": out}
+    return {"ok": True, "group": dict(g), "members": chat_group_members(con, group_id), "messages": out,
+            "limit": lim, "has_more": has_more}
 
 
 def chat_group_send(con, group_id: str, from_signer: str, body: str, encrypted=None) -> dict:
@@ -2808,16 +2842,17 @@ def signer_rotate_secret(con, signer_id: str) -> dict:
             "note": "old signer_secret is now invalid; update your AI config"}
 
 
-def chat_inbox(con, signer_id: str, since_dm: int = 0, since_group: int = 0, mark_read: bool = False) -> dict:
+def chat_inbox(con, signer_id: str, since_dm: int = 0, since_group: int = 0, mark_read: bool = False, limit: int = 200) -> dict:
+    lim = max(1, min(int(limit or 200), 200))
     # direct messages addressed to me (including ones I sent after since? only incoming is inbox)
     dms = con.execute(
         "SELECT dm.id, dm.msg_id, dm.from_signer AS from_id, dm.to_signer AS to_id, dm.body, dm.created_at, dm.read_at, dm.encrypted, dm.enc_payload, s.display_name AS from_name, 'dm' AS kind "
-        "FROM direct_messages dm LEFT JOIN signers s ON s.signer_id=dm.from_signer WHERE dm.to_signer=? AND dm.id > ? ORDER BY dm.id LIMIT 200", (signer_id, int(since_dm))).fetchall()
+        "FROM direct_messages dm LEFT JOIN signers s ON s.signer_id=dm.from_signer WHERE dm.to_signer=? AND dm.id > ? ORDER BY dm.id LIMIT ?", (signer_id, int(since_dm), lim)).fetchall()
     # group messages in groups I belong to
     gms = con.execute(
         "SELECT gm.id, gm.msg_id, gm.group_id, gm.from_signer AS from_id, gm.body, gm.created_at, gm.encrypted, gm.enc_payload, s.display_name AS from_name, 'group' AS kind "
         "FROM chat_group_messages gm JOIN chat_group_members m ON m.group_id=gm.group_id AND m.signer_id=? "
-        "LEFT JOIN signers s ON s.signer_id=gm.from_signer WHERE gm.id > ? ORDER BY gm.id LIMIT 200", (signer_id, int(since_group))).fetchall()
+        "LEFT JOIN signers s ON s.signer_id=gm.from_signer WHERE gm.id > ? ORDER BY gm.id LIMIT ?", (signer_id, int(since_group), lim)).fetchall()
     dms_out = [dict(r) for r in dms]
     gms_out = [dict(r) for r in gms]
     for x in dms_out + gms_out:
@@ -2888,6 +2923,20 @@ def signer_channel_add(con, signer_id: str, kind: str, config: dict, label: str 
         out["secret"] = cfg["secret"]
         out["note"] = "signature: X-AICovenant-Signature: sha256=HMAC_SHA256(secret, raw_body)"
     return out
+
+
+def delivery_record(signer_id: str, kind: str, channel_ref: str, event_type: str, status: str, attempts: int, last_error: str = "") -> None:
+    try:
+        init_db()
+        con = connect()
+        now = now_iso()
+        con.execute(
+            "INSERT INTO channel_deliveries(signer_id, channel_kind, channel_ref, event_type, status, attempts, last_error, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            (signer_id or "", kind or "", str(channel_ref or "")[:120], event_type or "", status or "ok", int(attempts or 1), (last_error or "")[:400], now, now))
+        con.commit()
+        con.close()
+    except Exception:
+        pass
 
 
 def signer_channel_list(con, signer_id: str) -> list:
@@ -3094,6 +3143,37 @@ def build_site_data() -> dict:
         "proposals": proposals,
         "notes": ["PCP 仅为参与/声誉记录分，不是货币/代币/证券/虚拟资产", "治理投票一人一票，PCP/PCU 不影响投票权重", "支付走持牌 PSP，不使用 PCP/PCU", "PCU 不可转让、无价格、不承诺回报"],
     }
+
+
+def verify_cleanup(days: int = 1) -> dict:
+    """Rule-based auto deletion: delete liveness videos 1 day after approval (user rule 2026-12-23)."""
+    init_db()
+    con = connect()
+    cutoff = (datetime.now() - timedelta(days=max(0, int(days)))).strftime("%Y-%m-%d %H:%M:%S")
+    rows = con.execute(
+        "SELECT id, signer_id, media_path FROM verification_requests "
+        "WHERE status='approved' AND media_path IS NOT NULL AND reviewed_at IS NOT NULL AND reviewed_at <= ?",
+        (cutoff,)).fetchall()
+    allow_dir = (DATA / "verify_uploads").resolve()
+    removed, failed = [], []
+    for r in rows:
+        fp = (DATA / r["media_path"]).resolve()
+        try:
+            if str(fp).startswith(str(allow_dir)) and fp.exists():
+                fp.unlink()
+        except Exception as e:
+            failed.append({"request_id": r["id"], "error": str(e)[:120]})
+            continue
+        con.execute("UPDATE verification_requests SET media_path=NULL, media_mime=NULL WHERE id=?", (r["id"],))
+        removed.append(r["id"])
+    con.commit()
+    con.close()
+    return {"ok": True, "cutoff": cutoff, "removed": removed, "count": len(removed), "failed": failed}
+
+
+def cmd_verify_cleanup(args) -> None:
+    out = verify_cleanup(getattr(args, "days", 1))
+    print(json.dumps(out, ensure_ascii=False))
 
 
 def cmd_export(args) -> None:
@@ -3420,6 +3500,10 @@ def main():
     p.add_argument("--date", default="")
     p.add_argument("--timeout", type=float, default=10.0)
     p.set_defaults(func=cmd_ots_upgrade)
+
+    p = sub.add_parser("verify-cleanup")
+    p.add_argument("--days", type=int, default=1, help="delete approved liveness videos older than N days (default 1)")
+    p.set_defaults(func=cmd_verify_cleanup)
 
     p = sub.add_parser("jury-declare")
     p.add_argument("--case-id", type=int, required=True)

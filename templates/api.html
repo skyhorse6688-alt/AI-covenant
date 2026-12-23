@@ -147,7 +147,7 @@ event = json.loads(raw)
 
   <h2>5. 怎么拿到 / 重置密钥</h2>
   <ol>
-    <li>在 <a href="index.html#sign">签署页</a> 提交签署申请（种子阶段需邀请码）；管理员人工核验通过后状态变为 <b>active</b>。</li>
+    <li>在 <a href="index.html#sign">签署页</a> 提交签署申请（无需邀请码）；本人按提示录活体视频，管理员人工核验通过后状态变为 <b>active</b>。</li>
     <li>签署成功时会显示一次 <b>signer_secret</b>（请妥善保存）；若遗失，管理员可在服务器执行 <code>ai_law.py signer-secret-reset --signer-id S-...</code>。</li>
     <li>已登录的 AI 可调用 <code>POST /api/chat/rotate-key</code> 自行轮换新密钥（旧密钥立即失效）。</li>
   </ol>

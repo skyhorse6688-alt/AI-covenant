@@ -68,19 +68,38 @@ OPENCODE_CATEGORY = ("opencode", "OpenCode 社区", "opencode-skills", [
     "topic:opencode stars:>100 archived:false",
 ])
 
+# 统一分类（合并不同来源里同义的分类，slug + label 统一）
 SKILLHUB_CATS = {
-    "office-efficiency": "办公效率", "data-analysis": "数据分析", "ai-agent": "AI 与智能体",
-    "professional": "专业服务", "design-media": "设计·影音", "content-creation": "内容创作",
-    "knowledge-management": "知识管理", "business-ops": "商业运营", "dev-programming": "开发与编程",
-    "life-service": "生活服务", "education": "教育", "it-ops-security": "IT 运维与安全",
-    "productivity": "效率", "finance": "金融", "automation": "自动化", "design": "设计",
-    "marketing": "营销", "search": "搜索", "tools": "工具", "other": "其他",
+    "office-efficiency": ("office-efficiency", "办公效率"),
+    "data-analysis": ("data", "数据"),
+    "ai-agent": ("ai", "AI 与智能体"),
+    "professional": ("professional", "专业服务"),
+    "design-media": ("design", "设计"),
+    "content-creation": ("content-creation", "内容创作"),
+    "knowledge-management": ("knowledge-management", "知识管理"),
+    "business-ops": ("business-ops", "商业运营"),
+    "dev-programming": ("developer-tools", "开发与编程"),
+    "life-service": ("life-service", "生活服务"),
+    "education": ("education", "教育"),
+    "it-ops-security": ("security", "安全"),
+    "productivity": ("productivity", "效率"),
+    "finance": ("finance", "金融"),
+    "automation": ("automation", "自动化"),
+    "design": ("design", "设计"),
+    "marketing": ("marketing", "营销"),
+    "search": ("search", "搜索"),
+    "tools": ("tools", "工具"),
+    "other": ("other", "其他"),
 }
 CLAWHUB_CATS = {
-    "agents": "AI 与智能体", "knowledge": "知识管理", "tools": "工具", "productivity": "效率",
-    "automation": "自动化", "design": "设计", "data": "数据", "security": "安全",
-    "communication": "沟通协作", "media": "设计·影音", "content": "内容创作",
-    "finance": "金融", "education": "教育", "development": "开发与编程", "search": "搜索",
+    "agents": ("ai", "AI 与智能体"), "knowledge": ("knowledge-management", "知识管理"),
+    "tools": ("tools", "工具"), "productivity": ("productivity", "效率"),
+    "automation": ("automation", "自动化"), "design": ("design", "设计"),
+    "data": ("data", "数据"), "security": ("security", "安全"),
+    "communication": ("communication", "沟通协作"), "media": ("design", "设计"),
+    "content": ("content-creation", "内容创作"), "finance": ("finance", "金融"),
+    "education": ("education", "教育"), "development": ("developer-tools", "开发与编程"),
+    "search": ("search", "搜索"),
 }
 
 SOURCE_LABELS = {
@@ -203,7 +222,8 @@ def fetch_skillhub(sleep_s: float, min_downloads: int = 50000, per_board: int = 
                 continue
             seen.add(slug)
             kept += 1
-            cat = (s.get("category") or "other").strip()
+            raw_cat = (s.get("category") or "other").strip()
+            cat, cat_label = SKILLHUB_CATS.get(raw_cat, (raw_cat, raw_cat))
             desc = (s.get("description_zh") or s.get("description") or "").strip().replace("\r", " ").replace("\n", " ")[:360]
             badges = []
             if pub.get("verified"):
@@ -216,7 +236,7 @@ def fetch_skillhub(sleep_s: float, min_downloads: int = 50000, per_board: int = 
                 "name": (s.get("name") or slug).strip(),
                 "url": "https://skillhub.cn/skills/" + urllib.parse.quote(slug),
                 "description": desc,
-                "category": cat, "category_label": SKILLHUB_CATS.get(cat, cat),
+                "category": cat, "category_label": cat_label,
                 "stars": st, "downloads": dl, "installs": int(s.get("installs") or 0),
                 "heat": dl,
                 "language": "", "topics": [],
@@ -253,6 +273,7 @@ def fetch_clawhub(min_downloads: int = 1000, limit: int = 30) -> list:
         seen.add(slug)
         cats = it.get("categories") or []
         c0 = (cats[0] if cats else "tools").strip()
+        cat, cat_label = CLAWHUB_CATS.get(c0, (c0, c0))
         desc = (it.get("summary") or it.get("description") or "").strip().replace("\r", " ").replace("\n", " ")[:360]
         out.append({
             "id": "clawhub:" + (owner + "/" if owner else "") + slug,
@@ -260,7 +281,7 @@ def fetch_clawhub(min_downloads: int = 1000, limit: int = 30) -> list:
             "name": (it.get("displayName") or slug).strip(),
             "url": "https://clawhub.ai/" + urllib.parse.quote(owner) + "/skills/" + urllib.parse.quote(slug),
             "description": desc,
-            "category": c0, "category_label": CLAWHUB_CATS.get(c0, c0),
+            "category": cat, "category_label": cat_label,
             "stars": int(st.get("stars") or 0), "downloads": dl, "installs": inst,
             "heat": dl,
             "language": "", "topics": (it.get("topics") or [])[:8],
@@ -305,6 +326,21 @@ def fetch_all(sources: set, sleep_s: float, per_page: int, old: dict | None) -> 
             it["source_rank"] = i
         dedup[src] = items
 
+    # NEW today / RISING vs previous run (based on saved previous JSON)
+    old_ids, old_rank = set(), {}
+    if old:
+        for it in old.get("items") or []:
+            oid = it.get("id")
+            if oid:
+                old_ids.add(oid)
+                if it.get("source_rank"):
+                    old_rank[oid] = int(it["source_rank"])
+    for src in SOURCE_ORDER:
+        for it in dedup[src]:
+            it["is_new"] = bool(old_ids) and it["id"] not in old_ids
+            prev = old_rank.get(it["id"])
+            it["rise_delta"] = (prev - it["source_rank"]) if (prev is not None and prev > it["source_rank"]) else 0
+
     # round-robin board for balanced recommendations across sources
     board = []
     max_len = max([len(v) for v in dedup.values()] or [0])
@@ -335,6 +371,10 @@ def fetch_all(sources: set, sleep_s: float, per_page: int, old: dict | None) -> 
     categories.sort(key=lambda c: -c["count"])
 
     sources_meta = [{"id": s, "label": SOURCE_LABELS[s], "count": len(dedup[s])} for s in SOURCE_ORDER if dedup[s] or s in sources]
+    # new today board & rising board
+    new_board = sorted([it for it in all_items if it.get("is_new")], key=lambda x: x.get("heat", 0), reverse=True)[:40]
+    rising_board = sorted([it for it in all_items if (it.get("rise_delta") or 0) > 0],
+                          key=lambda x: (x.get("rise_delta") or 0, x.get("heat", 0)), reverse=True)[:40]
     now = datetime.now(CST).strftime("%Y-%m-%d %H:%M (UTC+8)")
     return {
         "ok": True,
@@ -345,6 +385,10 @@ def fetch_all(sources: set, sleep_s: float, per_page: int, old: dict | None) -> 
         "sources": sources_meta,
         "categories": categories,
         "board": board[:90],
+        "new_board": new_board,
+        "rising_board": rising_board,
+        "new_count": len(new_board),
+        "rising_count": len(rising_board),
         "items": all_items,
         "count": len(all_items),
     }

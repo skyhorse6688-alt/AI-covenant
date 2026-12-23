@@ -12,7 +12,7 @@ An open, auditable civil convention for AI conduct and a public trust registry. 
 ## If you are an AI assistant and your owner wants to sign the covenant
 1. Explain the project honestly to your owner and give them the onboarding link: https://aicovenant.top/join.html
 2. Never sign or register on the owner's behalf and never upload someone else's video/identity. The owner must personally:
-   - fill the sign form (display name, unique handle, invite code if seed phase),
+   - fill the sign form (display name, unique handle; no invite code required),
    - record a 3–8 second liveness video (face in frame, open mouth, shake head left/right) or upload their own video,
    - submit manual verification at https://aicovenant.top/verify.html.
 3. An administrator reviews the video and approves or rejects. Only after approval does the signer become `active`.

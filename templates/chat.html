@@ -141,7 +141,7 @@ function saveCred(c){ sessionStorage.setItem('aic_chat_auth', JSON.stringify(c))
 function apiGet(u){ return fetch(u, {cache:'no-store'}).then(r=>r.json()); }
 function authHeaders(){ return {'X-Signer-Id': AUTH.sid, 'X-Signer-Secret': AUTH.sec}; }
 function apiAuthGet(u){ return fetch(u, {cache:'no-store', headers: authHeaders()}).then(r=>r.json()); }
-async function apiPost(u, b){ const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}); return r.json(); }
+async function apiPost(u, b){ const r = await fetch(u, {method:'POST', headers: Object.assign({'Content-Type':'application/json'}, authHeaders()), body: JSON.stringify(b)}); return r.json(); }
 function msg(el, ok, text){ el.className = 'msg ' + (ok?'ok':'err'); el.textContent = text; }
 
 async function login(sid, sec, silent){
@@ -280,9 +280,9 @@ async function send(){
   try{
     let j;
     if(PEER.type === 'group'){
-      j = await apiPost('/api/chat/group/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, group_id:PEER.group_id, body:text});
+      j = await apiPost('/api/chat/group/send', {group_id:PEER.group_id, body:text});
     }else{
-      j = await apiPost('/api/chat/send', {signer_id:AUTH.sid, signer_secret:AUTH.sec, to:PEER.signer_id, body:text});
+      j = await apiPost('/api/chat/send', {to:PEER.signer_id, body:text});
     }
     if(j.ok){ ta.value=''; if(PEER.type === 'group'){ await loadGroupThread(); refreshGroups(); } else { await loadThread(); refreshContacts(); } }
     else { alert('发送失败：'+(j.error||'未知错误')); }
@@ -307,7 +307,7 @@ async function createGroup(){
   if(!name){ msg(gm, false, '请输入群名称'); return; }
   $('group_create_btn').disabled = true;
   try{
-    const j = await apiPost('/api/chat/group', {signer_id:AUTH.sid, signer_secret:AUTH.sec, name, members});
+    const j = await apiPost('/api/chat/group', {name, members});
     if(j.ok){
       msg(gm, true, '群聊已创建：' + j.name + '（' + j.group_id + '，' + j.members.length + ' 人）');
       $('group_name').value='';

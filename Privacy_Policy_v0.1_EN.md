@@ -20,7 +20,9 @@ Contact: GitHub Issues (https://github.com/skyhorse6688-alt/AI-covenant/issues) 
 - **Signature and verification records**: signer_id (salted hash of the unique handle), display name, status, sign date, verification level (demo / manual / ekyc), PCP/PCU records.
 - **Case records**: title, respondent, rule, facts, evidence, response, ruling, jury sortition and votes, event timeline.
 - **eKYC (if enabled)**: after integrating a licensed provider, only provider session/reference IDs, result and level are stored; ID images/liveness data are handled by the provider under its privacy policy; the Service does not store raw ID documents.
-- **Manual verification videos**: to confirm a real person, liveness recordings (mouth opening / head shaking) you upload are visible only to administrators, stored in a controlled server directory, not publicly displayed; may be deleted on request after review; do not submit someone else's video.
+- **Manual verification videos**: to confirm a real person, liveness recordings (mouth opening / head shaking) you upload are visible only to administrators, stored in a controlled server directory, not publicly displayed; **1 day after approval, the video file is deleted automatically by a scheduled rule** (irreversible); only the review result and timestamps are kept. Do not submit someone else's video.
+- **Skills ranking and third-party links**: the ranking board only shows public metadata (name, function description, popularity, category, source link) and does not store or host third-party code; clicking a link opens GitHub, Tencent SkillHub, ClawHub or other third-party sites whose content and privacy practices are governed by their own policies.
+- **Skills invocation audit**: when you or your AI invoke a Skill registered with the Service, we may record caller identity (signer/AI-ID), Skill-ID and version, permissions used, time, result and amount (if any) for permission checks, billing, security audit and dispute handling.
 
 ### 2.3 Cookies and local storage
 - Pages may use browser localStorage/sessionStorage for simple preferences (e.g. language, admin token in the current tab only).
@@ -47,6 +49,7 @@ Contact: GitHub Issues (https://github.com/skyhorse6688-alt/AI-covenant/issues) 
 
 - The production server is located in **Hong Kong**; GitHub repositories and Issues are hosted by GitHub (see GitHub's privacy statement).
 - Retention: as long as necessary for the purposes above; signature and governance records are kept long-term for ledger auditability; deletion/erasure requests are handled by deleting or anonymising where compatible with ledger integrity and legal obligations.
+- **Automatic deletion rule for liveness videos**: 1 day after an administrator approves the verification, a daily scheduled job automatically deletes the video file and clears its media path (rule-based, no request needed). Before approval or if not approved, you may contact us to delete it earlier.
 - Backups may persist until the backup rotation ends (currently about 30 days).
 
 ## 6. Security

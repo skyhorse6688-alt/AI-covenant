@@ -56,11 +56,16 @@
   <div class="rank-hero">
     <h1>Skills 推荐榜</h1>
     <p class="lead"><b>我们为签署者找好用的 Skills</b> —— 已替你先筛过一遍。</p>
-    <p class="sub">全球范围：GitHub · 腾讯 SkillHub（含 WorkBuddy 应用超市同源）· ClawHub · OpenCode 社区 · 分类沿用 GitHub topics · <b>每日更新</b></p>
+    <p class="sub">全球范围：GitHub · 腾讯 SkillHub（含 WorkBuddy 应用超市同源）· ClawHub · OpenCode 社区 · 分类沿用 GitHub topics · <b>每日更新</b>（含 <b>今日新增榜</b> / <b>上升榜</b>）</p>
   </div>
   <div class="rnote">📌 只展示<b>功能说明并链接到来源原页面</b>，不存储、不托管任何代码；收录不代表平台认证（认证等级见 <a href="skills-charter.html">Skills 信任层</a>）。更新时间：<b id="updated">…</b><div id="criteria" style="margin-top:4px"></div></div>
   <div class="rbar">
     <input id="q" type="search" placeholder="搜索名称 / 功能 / 发布者 / 语言，例如：文档、pdf、翻译、excel…" autocomplete="off">
+    <select id="board">
+      <option value="board">推荐榜（综合）</option>
+      <option value="new">今日新增榜</option>
+      <option value="rising">上升榜</option>
+    </select>
     <select id="sort">
       <option value="board">推荐排序（多来源混合）</option>
       <option value="heat">按热度（Star / 下载量）</option>
@@ -128,7 +133,9 @@ function renderList(){
   const kw = ($('q').value || '').toLowerCase().trim();
   const onlySkill = $('only_skill').checked;
   const sort = $('sort').value;
-  let rows = (DATA.items || []).filter(it => {
+  const bsel = $('board').value;
+  const base = bsel === 'new' ? (DATA.new_board || []) : bsel === 'rising' ? (DATA.rising_board || []) : (DATA.items || []);
+  let rows = base.filter(it => {
     if(SRC !== '__all__' && it.source !== SRC) return false;
     if(CAT !== '__all__' && it.category !== CAT) return false;
     if(onlySkill && !it.is_skill) return false;
@@ -138,9 +145,9 @@ function renderList(){
   });
   if(sort === 'updated') rows.sort((a,b) => (b.updated_at||'').localeCompare(a.updated_at||'') || (b.board_rank||0) - (a.board_rank||0));
   else if(sort === 'heat') rows.sort((a,b) => (b.heat||0) - (a.heat||0));
-  else rows.sort((a,b) => (a.board_rank||9999) - (b.board_rank||9999));
-  if(!rows.length){ box.innerHTML = '<div class="rempty">没有匹配的 Skill / 项目，换个关键词、来源或分类试试。</div>'; return; }
-  const top3ok = sort === 'board' && !kw && SRC === '__all__' && CAT === '__all__';
+  else if(bsel === 'board') rows.sort((a,b) => (a.board_rank||9999) - (b.board_rank||9999));
+  if(!rows.length){ box.innerHTML = '<div class="rempty">' + (bsel === 'new' ? '今日暂无新入库的 Skill（每日更新后显示新增项）。' : bsel === 'rising' ? '暂无排名上升的项目（每日更新后对比上一期显示）。' : '没有匹配的 Skill / 项目，换个关键词、来源或分类试试。') + '</div>'; return; }
+  const top3ok = sort === 'board' && bsel === 'board' && !kw && SRC === '__all__' && CAT === '__all__';
   rows.slice(0, 120).forEach((it, i) => {
     const card = el('div', 'rcard');
     card.append(el('div', 'rk' + (top3ok && i < 3 ? ' top3' : ''), String(i + 1)));
@@ -152,6 +159,8 @@ function renderList(){
     const meta = el('div', 'meta');
     meta.append(el('span', 'src ' + (it.source||''), it.source_label || it.source || ''));
     meta.append(el('span', 'tag', it.category_label || it.category || ''));
+    if(it.is_new) meta.append(el('span', 'badge', 'NEW 今日新增'));
+    if((it.rise_delta || 0) > 0) meta.append(el('span', 'badge', '↑ 上升 ' + it.rise_delta + ' 位'));
     for(const t of metricText(it)) meta.append(el('span', 'stars', t));
     if(it.language) meta.append(el('span', '', it.language));
     if(it.publisher) meta.append(el('span', '', it.publisher));
@@ -178,6 +187,7 @@ async function load(){
 }
 $('q').addEventListener('input', renderList);
 $('sort').addEventListener('change', renderList);
+$('board').addEventListener('change', renderList);
 $('only_skill').addEventListener('change', renderList);
 load();
 </script>

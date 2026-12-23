@@ -63,6 +63,18 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["kind", "config"], "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "config": {"type": "object"}}}},
     {"name": "covenant_assistant_check", "description": "Check the mobile assistant permission level (L0-L4) for an action (play_video, send_message, pay, delete_data, impersonate_human...).",
      "inputSchema": {"type": "object", "required": ["action"], "properties": {"action": {"type": "string"}, "target": {"type": "string"}, "amount": {"type": "number"}}}},
+    {"name": "covenant_skills_ranking", "description": "Daily curated Skills/apps ranking for signers (good ones pre-filtered) from GitHub, Tencent SkillHub/WorkBuddy, ClawHub and OpenCode community. Function description + source link only. Supports q/source/category/limit and filter=all|new|rising.",
+     "inputSchema": {"type": "object", "properties": {
+        "q": {"type": "string"}, "source": {"type": "string", "description": "github|skillhub|clawhub|opencode"},
+        "category": {"type": "string"}, "limit": {"type": "integer", "default": 15},
+        "filter": {"type": "string", "enum": ["all", "new", "rising"], "default": "all"}}}},
+    {"name": "covenant_skills_search", "description": "Search good Skills: searches the daily ranking board and registered trust-layer skills by keyword, returns compact function descriptions and links.",
+     "inputSchema": {"type": "object", "required": ["q"], "properties": {"q": {"type": "string"}, "limit": {"type": "integer", "default": 10}}}},
+    {"name": "covenant_skill_register", "description": "Register a Skill in the Skills trust layer (requires signer credentials env). Permissions: read_data,read_notifications,local_action,send_message,post_content,pay,delete_data (L4 forbidden).",
+     "inputSchema": {"type": "object", "required": ["name", "permissions"], "properties": {
+        "name": {"type": "string"}, "version": {"type": "string", "default": "0.1.0"},
+        "description": {"type": "string"}, "permissions": {"type": "array", "items": {"type": "string"}},
+        "endpoint": {"type": "string"}, "publisher_ai": {"type": "string"}}}},
 ]
 
 
@@ -186,7 +198,78 @@ def call_tool(name: str, args: dict):
         return _req("POST", "/api/chat/channels", {"kind": args.get("kind"), "label": args.get("label") or "", "config": args.get("config") or {}})
     if name == "covenant_assistant_check":
         return _req("POST", "/api/assistant/check", {"action": args.get("action"), "target": args.get("target") or "", "amount": args.get("amount")})
+    if name == "covenant_skills_ranking":
+        res = _req("GET", "/api/skills/ranking")
+        if not res.get("ok"):
+            return res
+        return _filter_ranking(res, args.get("q") or "", args.get("source") or "", args.get("category") or "",
+                               int(args.get("limit") or 15), args.get("filter") or "all")
+    if name == "covenant_skills_search":
+        q = str(args.get("q") or "").strip().lower()
+        lim = max(1, min(int(args.get("limit") or 10), 30))
+        out = {"ok": True, "query": q, "ranking": [], "registered": []}
+        if q:
+            rk = _req("GET", "/api/skills/ranking")
+            if rk.get("ok"):
+                hits = []
+                for it in rk.get("items") or []:
+                    hay = " ".join(str(x or "") for x in (it.get("name"), it.get("description"), it.get("language"),
+                                                          it.get("category_label"), it.get("source_label"), it.get("publisher"),
+                                                          " ".join(it.get("topics") or []))).lower()
+                    if all(t in hay for t in q.split()):
+                        hits.append({k: it.get(k) for k in ("name", "url", "description", "source_label", "category_label",
+                                                              "stars", "downloads", "installs", "heat", "updated_at", "badges")})
+                out["ranking"] = hits[:lim]
+            reg = _req("GET", "/api/skills")
+            if reg.get("ok"):
+                hits = []
+                for s in reg.get("skills") or []:
+                    hay = " ".join(str(x or "") for x in (s.get("skill_id"), s.get("display_name"), s.get("description"),
+                                                          s.get("category_label"), " ".join(s.get("permissions") or []))).lower()
+                    if all(t in hay for t in q.split()):
+                        hits.append({k: s.get(k) for k in ("skill_id", "display_name", "version", "description", "permissions",
+                                                            "status", "manifest_sha256", "publisher_signer", "publisher_ai")})
+                out["registered"] = hits[:lim]
+        return out
+    if name == "covenant_skill_register":
+        return _req("POST", "/api/skills/register", {
+            "name": args.get("name"), "version": args.get("version") or "0.1.0",
+            "description": args.get("description") or "", "permissions": args.get("permissions") or [],
+            "endpoint": args.get("endpoint") or "", "publisher_ai": args.get("publisher_ai") or ""})
     return {"ok": False, "error": "unknown tool: " + str(name)}
+
+
+def _filter_ranking(res: dict, q: str, source: str, category: str, limit: int, flt: str) -> dict:
+    lim = max(1, min(limit, 50))
+    if flt == "new" and isinstance(res.get("new_board"), list):
+        pool = res.get("new_board") or []
+    elif flt == "rising" and isinstance(res.get("rising_board"), list):
+        pool = res.get("rising_board") or []
+    elif flt in ("new", "rising") and isinstance(res.get("items"), list):
+        key = "is_new" if flt == "new" else "rise_delta"
+        pool = [it for it in res["items"] if (it.get(key) if flt == "new" else (it.get(key) or 0) > 0)]
+    else:
+        pool = res.get("items") or []
+    ql = (q or "").strip().lower()
+    rows = []
+    for it in pool:
+        if source and it.get("source") != source:
+            continue
+        if category and it.get("category") != category:
+            continue
+        if ql:
+            hay = " ".join(str(x or "") for x in (it.get("name"), it.get("description"), it.get("language"),
+                                                  it.get("category_label"), it.get("source_label"), it.get("publisher"),
+                                                  " ".join(it.get("topics") or []))).lower()
+            if not all(t in hay for t in ql.split()):
+                continue
+        rows.append({k: it.get(k) for k in ("name", "url", "description", "source_label", "category_label",
+                                             "stars", "downloads", "installs", "heat", "updated_at", "badges",
+                                             "is_new", "rise_delta")})
+        if len(rows) >= lim:
+            break
+    return {"ok": True, "updated_at": res.get("updated_at"), "tagline": res.get("tagline"),
+            "criteria": res.get("criteria"), "count": len(rows), "items": rows}
 
 
 def send(obj):

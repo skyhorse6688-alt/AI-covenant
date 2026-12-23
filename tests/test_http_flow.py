@@ -1,0 +1,252 @@
+# -*- coding: utf-8 -*-
+"""HTTP API full-flow integration test (no network; starts portal subprocess in a temp base).
+
+Flow: health → PoW sign (no invite code) → verify video upload → admin approve (×2)
+      → chat send/inbox/thread pagination → skills register/revoke → SSRF guard
+      → verify-cleanup auto delete (1 day rule) → security headers.
+"""
+import hashlib
+import json
+import os
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PY = sys.executable
+ADMIN_TOKEN = "unit-test-admin-token-123456"
+
+
+def _free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+class HttpFlowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmpdir = tempfile.mkdtemp(prefix="ailaw-http-")
+        cls.base = Path(cls.tmpdir)
+        shutil.copytree(ROOT / "templates", cls.base / "templates")
+        for p in ROOT.glob("*.md"):
+            shutil.copy2(p, cls.base / p.name)
+        (cls.base / "data").mkdir(parents=True, exist_ok=True)
+        (cls.base / "data" / "admin_token.txt").write_text(ADMIN_TOKEN, encoding="utf-8")
+        cls.port = _free_port()
+        cls.base_url = f"http://127.0.0.1:{cls.port}"
+        env = dict(os.environ)
+        env["AI_LAW_BASE"] = cls.tmpdir
+        env.pop("AI_LAW_REQUIRE_INVITE", None)
+        cls.proc = subprocess.Popen(
+            [PY, "-X", "utf8", str(ROOT / "portal.py"), "--host", "127.0.0.1", "--port", str(cls.port)],
+            cwd=cls.tmpdir, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        for _ in range(60):
+            try:
+                st, j = cls._call("GET", "/api/health")
+                if st == 200 and j.get("ok"):
+                    break
+            except Exception:
+                pass
+            time.sleep(0.25)
+        else:
+            raise RuntimeError("portal did not start: " + str(cls.proc.poll()))
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.proc.terminate()
+            cls.proc.wait(timeout=8)
+        except Exception:
+            try:
+                cls.proc.kill()
+            except Exception:
+                pass
+        shutil.rmtree(cls.tmpdir, ignore_errors=True)
+
+    @classmethod
+    def _call(cls, method, path, obj=None, headers=None, raw=None, ctype="application/json"):
+        h = {}
+        if obj is not None:
+            raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            h["Content-Type"] = ctype
+        elif raw is not None:
+            h["Content-Type"] = ctype
+        h.update(headers or {})
+        req = urllib.request.Request(cls.base_url + path, data=raw, headers=h, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = resp.read().decode("utf-8", "ignore")
+                try:
+                    data = json.loads(body)
+                except Exception:
+                    data = body
+                return resp.status, data
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "ignore")
+            try:
+                data = json.loads(body)
+            except Exception:
+                data = body
+            return e.code, data
+
+    def _solve_pow(self, purpose="sign"):
+        st, c = self._call("GET", f"/api/challenge?purpose={purpose}")
+        self.assertEqual(st, 200, c)
+        target = "0" * int(c["difficulty"])
+        sol = 0
+        while hashlib.sha256((c["nonce"] + ":" + str(sol)).encode()).hexdigest().startswith(target) is False:
+            sol += 1
+        return {"nonce": c["nonce"], "ts": c["ts"], "difficulty": c["difficulty"], "sig": c["sig"], "solution": str(sol)}
+
+    def _signup(self, name, handle):
+        body = {"display_name": name, "real_id": handle, "agree": True, "pow": self._solve_pow("sign")}
+        st, j = self._call("POST", "/api/sign", body)
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j.get("ok"), j)
+        self.assertEqual(j.get("status"), "pending")
+        self.assertTrue(j.get("signer_secret", "").startswith("sk_"))
+        return j["signer_id"], j["signer_secret"]
+
+    def _verify_and_approve(self, sid, sec, name):
+        boundary = "----ailawtestboundary"
+        parts = []
+        for k, v in (("signer_id", sid), ("signer_secret", sec), ("method", "manual"), ("evidence", "unit test liveness check")):
+            parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8"))
+        video = b"\x1aE\xdf\xa3" + b"0" * 3000
+        parts.append((f"--{boundary}\r\nContent-Disposition: form-data; name=\"video\"; filename=\"liveness.webm\"\r\n"
+                      "Content-Type: video/webm\r\n\r\n").encode("utf-8") + video + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+        raw = b"".join(parts)
+        st, j = self._call("POST", "/api/verify/request", raw=raw, ctype=f"multipart/form-data; boundary={boundary}")
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j.get("ok"), j)
+        rid = j["request_id"]
+        st, j2 = self._call("POST", "/api/admin/verify-review",
+                            {"request_id": rid, "approve": True, "reviewer": "unit-test", "note": "approved by test"},
+                            headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j2)
+        self.assertTrue(j2.get("ok"), j2)
+        self.assertEqual(j2.get("status"), "approved")
+        return rid
+
+    def test_full_flow(self):
+        # 1) security headers on /api/health
+        req = urllib.request.Request(self.base_url + "/api/health")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(resp.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+
+        # 2) sign up WITHOUT invite code (invite system removed)
+        a_sid, a_sec = self._signup("Alice Unit", "unit-alice")
+        b_sid, b_sec = self._signup("Bob Unit", "unit-bob")
+        self.assertTrue(a_sid.startswith("S-") and b_sid.startswith("S-"))
+
+        # pending signer cannot chat yet
+        st, j = self._call("GET", "/api/chat/contacts", headers={"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec})
+        self.assertEqual(st, 403, j)
+
+        # 3) liveness video upload + admin approval for both
+        rid_a = self._verify_and_approve(a_sid, a_sec, "Alice Unit")
+        self._verify_and_approve(b_sid, b_sec, "Bob Unit")
+
+        # verify/status works with header auth & shows active
+        st, j = self._call("GET", "/api/verify/status", headers={"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j.get("status"), "active")
+
+        # 4) contacts, send DM, inbox, thread pagination
+        ha = {"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec}
+        hb = {"X-Signer-Id": b_sid, "X-Signer-Secret": b_sec}
+        st, j = self._call("GET", "/api/chat/contacts", headers=ha)
+        self.assertEqual(st, 200, j)
+        self.assertIn(b_sid, [c["signer_id"] for c in j.get("contacts", [])])
+
+        for text in ("hello Bob 1", "hello Bob 2"):
+            st, j = self._call("POST", "/api/chat/send", {"to": b_sid, "body": text}, headers=ha)
+            self.assertEqual(st, 200, j)
+            self.assertTrue(j.get("ok"), j)
+            self.assertEqual(j.get("from_name"), "Alice Unit")
+        st, j = self._call("GET", "/api/chat/inbox?since_dm=0&since_group=0", headers=hb)
+        self.assertEqual(st, 200, j)
+        msgs = [m for m in j.get("messages", []) if m.get("kind") == "dm"]
+        self.assertGreaterEqual(len(msgs), 2)
+        self.assertEqual(msgs[-1]["body"], "hello Bob 2")
+        self.assertEqual(msgs[-1].get("from_name"), "Alice Unit")
+        st, j = self._call("GET", f"/api/chat/thread?with={b_sid}&limit=1", headers=ha)
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j.get("has_more"), j)
+        self.assertEqual(len(j["messages"]), 1)
+        before = j["messages"][0]["id"]
+        st, j = self._call("GET", f"/api/chat/thread?with={b_sid}&limit=1&before={before}", headers=ha)
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["messages"][0]["body"], "hello Bob 1")
+
+        # group create + send + inbox
+        st, j = self._call("POST", "/api/chat/group", {"name": "Unit Group", "members": [b_sid]}, headers=ha)
+        self.assertEqual(st, 200, j)
+        gid = j["group_id"]
+        st, j = self._call("POST", "/api/chat/group/send", {"group_id": gid, "body": "group hello"}, headers=ha)
+        self.assertEqual(st, 200, j)
+        st, j = self._call("GET", "/api/chat/inbox?since_dm=0&since_group=0", headers=hb)
+        self.assertTrue(any(m.get("group_id") == gid and m.get("body") == "group hello" for m in j.get("messages", [])), j)
+
+        # 5) skills register / list / revoke
+        st, j = self._call("POST", "/api/skills/register",
+                           {"name": "Unit Skill", "version": "0.1.0", "description": "unit test skill",
+                            "permissions": ["read_data", "local_action"]}, headers=ha)
+        self.assertEqual(st, 200, j)
+        skill_id = j["skill_id"]
+        self.assertTrue(skill_id.startswith("SK-"))
+        st, j = self._call("GET", "/api/skills")
+        self.assertIn(skill_id, [s["skill_id"] for s in j.get("skills", [])])
+        st, j = self._call("POST", "/api/skills/register", {"name": "Bad", "permissions": ["impersonate_human"]}, headers=ha)
+        self.assertEqual(st, 400, j)
+        st, j = self._call("POST", "/api/skills/revoke", {"skill_id": skill_id, "reason": "unit"}, headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j.get("to"), "revoked")
+
+        # 6) SSRF guard blocks private targets
+        st, j = self._call("POST", "/api/chat/webhook", {"url": "https://127.0.0.1/x"}, headers=ha)
+        self.assertEqual(st, 400, j)
+        self.assertIn("not allowed", j.get("error", ""))
+
+        # 7) verify-cleanup deletes approved video after 1 day (rule-based auto delete)
+        db = self.base / "data" / "registry.db"
+        con = sqlite3.connect(str(db))
+        row = con.execute("SELECT media_path FROM verification_requests WHERE id=?", (rid_a,)).fetchone()
+        self.assertTrue(row and row[0], "approved request should have media_path before cleanup")
+        media_file = self.base / "data" / row[0]
+        self.assertTrue(media_file.exists(), media_file)
+        con.execute("UPDATE verification_requests SET reviewed_at='2020-01-01 00:00:00' WHERE id=?", (rid_a,))
+        con.commit()
+        con.close()
+        env = dict(os.environ)
+        env["AI_LAW_BASE"] = self.tmpdir
+        r = subprocess.run([PY, "-X", "utf8", str(ROOT / "ai_law.py"), "verify-cleanup", "--days", "1"],
+                           env=env, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertIn(rid_a, out.get("removed", []))
+        self.assertFalse(media_file.exists(), "video file should be deleted after 1 day")
+        con = sqlite3.connect(str(db))
+        row = con.execute("SELECT media_path FROM verification_requests WHERE id=?", (rid_a,)).fetchone()
+        con.close()
+        self.assertIsNone(row[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

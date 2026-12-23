@@ -143,7 +143,7 @@ python -X utf8 ai_law.py ekyc-complete --session-id 1 --result approved --extern
 
 ### 防机器人签署与账户安全（试运行/种子阶段）
 
-- **邀请码**：种子阶段默认必须邀请码（环境变量 `AI_LAW_REQUIRE_INVITE=0` 可临时关闭）。命令：
+- **邀请码**：2026-12-23 用户定取消邀请码制度（真人即可签署；命令与开关保留为可选：设 `AI_LAW_REQUIRE_INVITE=1` 可重新启用）。命令：
   ```powershell
   python -X utf8 ai_law.py invite-create --uses 20 --label "seed-batch-1" [--expires 2027-01-31]
   python -X utf8 ai_law.py invite-list
