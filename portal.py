@@ -794,6 +794,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "deliveries": rows, "count": len(rows)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/admin/weekly/drafts":
+            if not self._require_admin():
+                return
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = ai_law.weekly_drafts(con); con.close()
+                return self._json(200, {"ok": True, "drafts": rows, "count": len(rows)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/weekly/list":
             try:
                 ai_law.init_db(); con = ai_law.connect()
@@ -977,6 +986,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_endorsement_add()
         if path == "/api/admin/weekly":
             return self._handle_admin_weekly()
+        if path == "/api/admin/weekly/publish":
+            return self._handle_admin_weekly_publish()
         if path == "/api/admin/polls":
             return self._handle_admin_poll_create()
         if path == "/api/admin/polls/close":
@@ -1960,13 +1971,30 @@ class Handler(SimpleHTTPRequestHandler):
                     mx = con.execute("SELECT COALESCE(MAX(issue_no),0) m FROM weekly_issues").fetchone()["m"]
                     issue_no = int(mx) + 1
                 out = ai_law.weekly_add(con, issue_no, str(body.get("date") or ""), str(body.get("title") or ""),
-                                        str(body.get("summary") or ""), str(body.get("body_md") or body.get("body") or ""))
+                                        str(body.get("summary") or ""), str(body.get("body_md") or body.get("body") or ""),
+                                        status=str(body.get("status") or "published"))
                 if out.get("ok"):
                     con.commit()
                 con.close()
             return self._json(200 if out and out.get("ok") else 400, out or {"ok": False, "error": "unknown"})
         except Exception as e:
             return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_weekly_publish(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.weekly_publish(con, int(body.get("id")))
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": str(e)})
 
     def _handle_admin_poll_create(self):
         if not self._require_admin():

@@ -249,6 +249,19 @@ class HttpFlowTests(unittest.TestCase):
         self.assertTrue(any(x["title"] == "Unit Weekly" for x in j.get("issues", [])))
         st, j = self._call("GET", "/api/weekly/1")
         self.assertIn("item one", j["issue"]["body_md"])
+        # draft + one-click publish
+        st, j = self._call("POST", "/api/admin/weekly", {"title": "Draft Issue", "summary": "s", "body_md": "draft body", "status": "draft"},
+                           headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        did = j["id"]
+        st, j = self._call("GET", "/api/admin/weekly/drafts", headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertTrue(any(d["id"] == did for d in j.get("drafts", [])))
+        st, j = self._call("GET", "/api/weekly/list")
+        self.assertFalse(any(x["title"] == "Draft Issue" for x in j.get("issues", [])))
+        st, j = self._call("POST", "/api/admin/weekly/publish", {"id": did}, headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        st, j = self._call("GET", "/api/weekly/list")
+        self.assertTrue(any(x["title"] == "Draft Issue" for x in j.get("issues", [])))
         st, j = self._call("POST", "/api/admin/polls", {"title": "Unit Poll?", "description": "unit", "options": ["Yes", "No"]},
                            headers={"X-Admin-Token": ADMIN_TOKEN})
         self.assertEqual(st, 200, j)

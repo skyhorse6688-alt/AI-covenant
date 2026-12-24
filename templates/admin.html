@@ -92,6 +92,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px sol
     <div class="row"><input id="wk_title" placeholder="标题，如：12 月降智潮与 AI 权利" style="flex:1;min-width:200px"><input id="wk_sum" placeholder="摘要（一句话）" style="flex:1;min-width:200px"></div>
     <textarea id="wk_body" placeholder="正文（Markdown：## 小标题 / - 列表 / **加粗** / [链接](https://...)）" style="width:100%;min-height:140px;margin-top:8px"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn primary" id="wk_btn">发布本期观察</button><span class="muted" id="wk_msg"></span></div>
+    <div id="wk_drafts" class="muted" style="margin-top:10px"></div>
   </div>
 
   <h2>公开议题投票（创建 / 关闭）</h2>
@@ -303,6 +304,25 @@ $('sk_apply').onclick = async () => {
   }catch(e){ msg($('sk_msg'), false, '操作失败：' + e.message); }
 };
 async function loadAdminExtras(){
+  // weekly drafts (one-click publish)
+  try{
+    const j = await api('/api/admin/weekly/drafts');
+    const box = $('wk_drafts'); box.innerHTML = '';
+    for(const d of (j.drafts || [])){
+      const card = document.createElement('div'); card.className = 'card2'; card.style.margin = '6px 0';
+      const head = document.createElement('div');
+      head.append(Object.assign(document.createElement('b'), {textContent: '草稿：' + d.title}), document.createTextNode(' · 第 ' + d.issue_no + ' 期 · ' + d.date + ' '));
+      const loadBtn = document.createElement('button'); loadBtn.className = 'btn'; loadBtn.style.cssText = 'padding:2px 8px;font-size:11.5px;min-height:24px'; loadBtn.textContent = '载入编辑';
+      loadBtn.onclick = () => { if($('wk_title')){ $('wk_title').value = d.title; $('wk_sum').value = d.summary || ''; $('wk_body').value = d.body_md || ''; $('wk_title').scrollIntoView({behavior:'smooth'}); } };
+      const pubBtn = document.createElement('button'); pubBtn.className = 'btn primary'; pubBtn.style.cssText = 'padding:2px 8px;font-size:11.5px;min-height:24px;margin-left:6px'; pubBtn.textContent = '一键发布';
+      pubBtn.onclick = async () => { if(!confirm('直接发布草稿《' + d.title + '》？（未编辑版本）')) return; try{ await api('/api/admin/weekly/publish', {method:'POST', json:{id: d.id}}); msg($('wk_msg'), true, '已发布第 ' + d.issue_no + ' 期'); loadAdminExtras(); }catch(e){ msg($('wk_msg'), false, '发布失败：' + e.message); } };
+      head.append(loadBtn, pubBtn);
+      card.append(head);
+      const pre = document.createElement('div'); pre.className = 'muted'; pre.style.cssText = 'white-space:pre-wrap;font-size:12px;margin-top:4px;max-height:120px;overflow:auto'; pre.textContent = (d.body_md || '').slice(0, 600) + ((d.body_md || '').length > 600 ? '…' : '');
+      card.append(pre); box.append(card);
+    }
+    if(!box.children.length) box.textContent = '暂无待发布草稿（每周一 07:30 自动生成）';
+  }catch(e){ $('wk_drafts').textContent = '草稿加载失败：' + e.message; }
   // polls list with close/open buttons
   try{
     const r = await fetch('/api/polls', {cache:'no-store'}); const j = await r.json();

@@ -64,6 +64,16 @@
         <p class="muted" style="font-size:12px;margin:8px 0 0">PCP 只是参与/声誉记录分，不是货币，不可交易。 <a href="registry.html">登记处 →</a></p>
       </div>
       <div class="wk-side">
+        <h3>正在进行的公开议题投票</h3>
+        <ul class="wk-list" id="polls_side"><li class="muted">加载中…</li></ul>
+        <div class="wk-actions"><a class="btn primary" href="polls.html" style="padding:4px 12px;font-size:12.5px;min-height:30px">去投票 / 看结果 →</a></div>
+      </div>
+      <div class="wk-side">
+        <h3>社群联署</h3>
+        <div id="endorse_side" class="muted" style="font-size:13px">加载中…</div>
+        <div class="wk-actions"><a class="btn" href="endorse.html" style="padding:4px 12px;font-size:12.5px;min-height:30px">群主 / 站长联署 →</a></div>
+      </div>
+      <div class="wk-side">
         <h3>本周 Skills 精选 TOP 8</h3>
         <ul class="wk-list" id="skills"><li class="muted">加载中…</li></ul>
         <div class="wk-actions"><a class="btn primary" href="skills.html" style="padding:4px 12px;font-size:12.5px;min-height:30px">看完整推荐榜 →</a></div>
@@ -151,6 +161,37 @@ async function loadSide(){
         const d = document.createElement('div'); d.className = 'muted'; d.style.fontSize = '12px'; d.textContent = (it.description || '').slice(0, 70) + ((it.description || '').length > 70 ? '…' : '');
         li.append(tag, a, d); ul.append(li);
       });
+    }
+  }catch(e){}
+  try{
+    const pj = await (await fetch('/api/polls?ts=' + Date.now(), {cache:'no-store'})).json();
+    if(pj.ok){
+      const ul = $('polls_side'); ul.innerHTML = '';
+      const open = (pj.polls || []).filter(x => x.status === 'open');
+      if(!open.length){ ul.innerHTML = '<li class="muted">暂无进行中的议题</li>'; }
+      open.slice(0, 4).forEach(p => {
+        const li = document.createElement('li');
+        const a = document.createElement('a'); a.href = 'polls.html'; a.textContent = p.title;
+        const meta = document.createElement('div'); meta.className = 'muted'; meta.style.fontSize = '12px'; meta.textContent = '已投 ' + p.total_votes + ' 票（签署者 ' + p.signer_votes + '）';
+        li.append(a, meta); ul.append(li);
+      });
+    }
+  }catch(e){}
+  try{
+    const ej = await (await fetch('/api/endorsements?ts=' + Date.now(), {cache:'no-store'})).json();
+    if(ej.ok){
+      const box = $('endorse_side');
+      if(!ej.count){ box.textContent = '还没有社群联署——欢迎第一个群主/站长来联署。'; }
+      else {
+        box.innerHTML = '';
+        const b = document.createElement('b'); b.textContent = ej.count + ' 个社群 · 覆盖约 ' + Number(ej.total_size || 0).toLocaleString() + ' 人';
+        box.append(b);
+        for(const e of (ej.endorsements || []).slice(0, 3)){
+          const d = document.createElement('div'); d.style.cssText = 'padding:4px 0;border-top:1px dashed var(--line);margin-top:4px;font-size:12.5px;color:var(--txt)';
+          d.textContent = e.community_name + '（' + (e.community_type || '社群') + ' · 约 ' + Number(e.size_estimate || 0).toLocaleString() + ' 人 · ' + (e.owner_name || '-') + '）';
+          box.append(d);
+        }
+      }
     }
   }catch(e){}
 }

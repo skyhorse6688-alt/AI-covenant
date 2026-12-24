@@ -3254,9 +3254,11 @@ def weekly_list(con) -> list:
     return [dict(r) for r in rows]
 
 
-def weekly_add(con, issue_no, date_str: str, title: str, summary: str, body_md: str) -> dict:
+def weekly_add(con, issue_no, date_str: str, title: str, summary: str, body_md: str, status: str = "published") -> dict:
     title = (title or "").strip()
     body_md = (body_md or "").strip()
+    if status not in ("published", "draft"):
+        return {"ok": False, "error": "status must published|draft"}
     if not title or len(title) > 200:
         return {"ok": False, "error": "title required (<=200 chars)"}
     if not body_md or len(body_md) > 60000:
@@ -3266,9 +3268,25 @@ def weekly_add(con, issue_no, date_str: str, title: str, summary: str, body_md: 
     except Exception:
         return {"ok": False, "error": "issue_no must be integer"}
     now = now_iso()
-    con.execute("INSERT INTO weekly_issues(issue_no, date, title, summary, body_md, status, created_at) VALUES(?,?,?,?,?,'published',?)",
-                (issue_no, (date_str or _date.today().isoformat())[:10], title, (summary or "").strip()[:500], body_md, now))
-    return {"ok": True, "issue_no": issue_no, "date": (date_str or _date.today().isoformat())[:10], "title": title, "created_at": now}
+    cur = con.execute("INSERT INTO weekly_issues(issue_no, date, title, summary, body_md, status, created_at) VALUES(?,?,?,?,?,?,?)",
+                      (issue_no, (date_str or _date.today().isoformat())[:10], title, (summary or "").strip()[:500], body_md, status, now))
+    return {"ok": True, "id": cur.lastrowid, "issue_no": issue_no, "date": (date_str or _date.today().isoformat())[:10],
+            "title": title, "status": status, "created_at": now}
+
+
+def weekly_drafts(con) -> list:
+    rows = con.execute("SELECT id, issue_no, date, title, summary, body_md, status, created_at FROM weekly_issues WHERE status='draft' ORDER BY id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def weekly_publish(con, issue_id: int) -> dict:
+    r = con.execute("SELECT id, issue_no, status FROM weekly_issues WHERE id=?", (int(issue_id),)).fetchone()
+    if not r:
+        return {"ok": False, "error": "draft not found"}
+    if r["status"] != "draft":
+        return {"ok": False, "error": f"issue status is already {r['status']}"}
+    con.execute("UPDATE weekly_issues SET status='published' WHERE id=?", (int(issue_id),))
+    return {"ok": True, "id": r["id"], "issue_no": r["issue_no"], "status": "published"}
 
 
 def _poll_row(con, r) -> dict:
