@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · 公开议题投票</title>
+<meta name="description" content="公开议题投票：AI 时代的真问题，不签也能投咨询票；签署者用 signer_id/signer_secret 投正式票（一人一票）。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.pl-wrap{max-width:920px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
+.pl-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:16px 0 12px}
+.pl-hero h1{margin:0 0 4px}
+.pl-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:8px 12px;margin:8px 0 14px}
+.pl-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:12px 0}
+.pl-card h2{margin:0 0 4px;border:0;padding:0;font-size:20px}
+.pl-card .desc{font-size:13.5px;color:var(--muted);margin:0 0 10px}
+.pl-opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:7px 0;cursor:pointer;font-size:14px;font-weight:600;color:var(--txt)}
+.pl-opt:hover{border-color:var(--ac)}
+.pl-opt:disabled{opacity:.75;cursor:default}
+.pl-bar{position:relative;height:34px;border-radius:6px;background:var(--card2);border:1px solid var(--line);overflow:hidden;margin:5px 0}
+.pl-bar .fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#0e4a3b,#2f7d65);opacity:.85}
+.pl-bar .txt{position:absolute;left:10px;right:10px;top:0;height:34px;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;color:var(--txt)}
+.pl-meta{font-size:12px;color:var(--muted);margin-top:8px}
+.pl-signer{display:none;background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:8px 10px;margin:8px 0}
+.pl-signer input{width:100%;padding:7px 9px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--txt);font-size:13px;font-family:var(--mono);margin:4px 0}
+.pl-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.pl-empty{color:var(--muted);font-size:13.5px;padding:16px;text-align:center;border:1px dashed var(--line);border-radius:8px}
+.pl-tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--muted);margin-left:6px}
+.pl-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · 公开议题投票</div>
+  <div class="links">
+    <a href="index.html">签署页</a>
+    <a href="weekly.html">每周观察</a>
+    <a href="check.html">AI 降智自检</a>
+    <a href="endorse.html">社群联署</a>
+    <a href="rights.html">AI 权利十条</a>
+  </div>
+</div></nav>
+<div class="pl-wrap">
+  <div class="pl-hero">
+    <h1>公开议题投票</h1>
+    <p class="lead" style="font-size:14.5px;margin:2px 0">AI 时代的真问题，大家一起表态。<b>不签也能投咨询票</b>；签署者用 signer_id / signer_secret 投<b>正式票</b>（一人一票）。</p>
+  </div>
+  <div class="pl-note">规则：每个网络（IP）对同一议题只能投 1 次咨询票；每个签署者对同一议题只能投 1 次正式票。咨询票用于观察民意，正式票与公约治理分开统计。结果可转发。</div>
+
+  <div class="pl-card">
+    <div class="row" style="margin:0">
+      <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:99px;font-size:12.5px">
+        <input id="as_signer" type="checkbox" style="margin:0"> 我是签署者，用签署者身份投正式票
+      </label>
+      <span class="muted" style="font-size:12px">不勾选 = 普通咨询票，无需登录</span>
+    </div>
+    <div class="pl-signer" id="signer_box">
+      <input id="signer_id" placeholder="你的 signer_id，例如 S-xxxxxxxxxxxx" autocomplete="off">
+      <input id="signer_secret" type="password" placeholder="你的 signer_secret（sk_...）" autocomplete="off">
+      <span class="muted" style="font-size:12px">凭据只随本次投票请求发送，不会保存；还没有签署？<a href="index.html#sign">去签署</a></span>
+    </div>
+  </div>
+
+  <div id="polls"><div class="pl-empty">加载中…</div></div>
+
+  <p class="pl-foot">相关：<a href="weekly.html">每周 AI 观察</a> · <a href="check.html">AI 降智自检</a> · <a href="rights.html">AI 权利十条</a> · <a href="index.html#sign">签署《AI 约法》</a> · <a href="convention.html">公约全文</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let POLLS = [];
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+$('as_signer').addEventListener('change', () => {
+  $('signer_box').style.display = $('as_signer').checked ? 'block' : 'none';
+});
+function renderPolls(){
+  const box = $('polls'); box.innerHTML = '';
+  if(!POLLS.length){ box.innerHTML = '<div class="pl-empty">还没有公开议题，稍后再来。</div>'; return; }
+  for(const p of POLLS){
+    const card = document.createElement('div'); card.className = 'pl-card';
+    const h = document.createElement('h2'); h.textContent = p.title;
+    card.append(h);
+    const tag = document.createElement('span'); tag.className = 'pl-tag'; tag.textContent = p.status === 'open' ? '进行中' : '已结束';
+    h.append(tag);
+    if(p.description){ const d = document.createElement('p'); d.className = 'desc'; d.textContent = p.description; card.append(d); }
+    if(p.status === 'open'){
+      p.options.forEach((opt, i) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pl-opt';
+        b.textContent = opt;
+        b.onclick = () => vote(p, i, b);
+        card.append(b);
+      });
+    }
+    // results
+    const res = document.createElement('div');
+    p.counts.forEach(c => {
+      const bar = document.createElement('div'); bar.className = 'pl-bar';
+      const fill = document.createElement('div'); fill.className = 'fill'; fill.style.width = (c.pct || 0) + '%';
+      const txt = document.createElement('div'); txt.className = 'txt';
+      const l = document.createElement('span'); l.textContent = c.option;
+      const r = document.createElement('span'); r.textContent = c.pct + '% · ' + c.votes + ' 票';
+      txt.append(l, r); bar.append(fill, txt); res.append(bar);
+    });
+    const meta = document.createElement('div'); meta.className = 'pl-meta';
+    meta.textContent = '共 ' + p.total_votes + ' 票（签署者正式票 ' + p.signer_votes + ' · 咨询票 ' + p.guest_votes + '）';
+    res.append(meta);
+    const act = document.createElement('div'); act.className = 'pl-actions';
+    const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'btn'; sh.style.cssText = 'padding:4px 12px;font-size:12.5px;min-height:30px'; sh.textContent = '复制分享文案';
+    sh.onclick = () => {
+      const top = p.counts.slice().sort((a,b) => b.votes - a.votes)[0];
+      const txt = '《AI 约法》公开议题：' + p.title + ' —— 目前「' + top.option + '」领先（' + top.pct + '%）。来投一票：https://aicovenant.top/polls.html';
+      const done = () => { const old = sh.textContent; sh.textContent = '已复制 ✓'; setTimeout(()=>{ sh.textContent = old; }, 1500); };
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, ()=>{ fallback(txt); done(); });
+      else { fallback(txt); done(); }
+    };
+    act.append(sh);
+    if(p.status === 'open'){ const hint = document.createElement('span'); hint.className = 'muted'; hint.style.fontSize = '12px'; hint.textContent = '点选项投票'; act.append(hint); }
+    card.append(res, act);
+    box.append(card);
+  }
+}
+function fallback(text){ const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.top='-1000px'; document.body.append(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove(); }
+async function vote(p, idx, btn){
+  const asSigner = $('as_signer').checked;
+  const headers = {'Content-Type': 'application/json'};
+  const body = {poll_id: p.poll_id, option: idx};
+  if(asSigner){
+    const sid = $('signer_id').value.trim(), sec = $('signer_secret').value.trim();
+    if(!sid || !sec){ alert('请填写 signer_id 和 signer_secret，或取消勾选“我是签署者”'); return; }
+    headers['X-Signer-Id'] = sid; headers['X-Signer-Secret'] = sec;
+  }
+  btn.disabled = true;
+  try{
+    const r = await fetch('/api/polls/vote', {method:'POST', headers, body: JSON.stringify(body)});
+    const j = await r.json();
+    if(j.ok){ if(j.poll){ const i = POLLS.findIndex(x => x.poll_id === p.poll_id); if(i >= 0) POLLS[i] = j.poll; } renderPolls(); }
+    else { alert('投票失败：' + (j.error || '')); btn.disabled = false; if((j.error||'').indexOf('already voted') >= 0 || (j.error||'').indexOf('already') >= 0){ load(); } }
+  }catch(e){ alert('投票失败：' + e); btn.disabled = false; }
+}
+async function load(){
+  try{
+    const j = await (await fetch('/api/polls?ts=' + Date.now(), {cache:'no-store'})).json();
+    if(!j.ok) throw new Error(j.error || 'error');
+    POLLS = j.polls || []; renderPolls();
+  }catch(e){ $('polls').innerHTML = '<div class="pl-empty">加载失败：' + esc(e) + '</div>'; }
+}
+load();
+</script>
+<script src="site.js"></script>
+</body></html>

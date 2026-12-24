@@ -297,6 +297,55 @@ def init_db() -> None:
             signature TEXT,
             payload_json TEXT
         );
+        CREATE TABLE IF NOT EXISTS weekly_issues (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            issue_no INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            title TEXT NOT NULL,
+            summary TEXT,
+            body_md TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'published',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS public_polls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            poll_id TEXT UNIQUE NOT NULL,
+            title TEXT NOT NULL,
+            description TEXT,
+            options TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            closes_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS public_poll_votes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            poll_id TEXT NOT NULL,
+            option_idx INTEGER NOT NULL,
+            voter_type TEXT NOT NULL DEFAULT 'guest',
+            signer_id TEXT,
+            ip_hash TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_poll_votes_poll ON public_poll_votes(poll_id, option_idx);
+        CREATE INDEX IF NOT EXISTS idx_poll_votes_signer ON public_poll_votes(poll_id, signer_id);
+        CREATE INDEX IF NOT EXISTS idx_poll_votes_ip ON public_poll_votes(poll_id, ip_hash);
+        CREATE TABLE IF NOT EXISTS community_endorsements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            endorse_id TEXT UNIQUE NOT NULL,
+            signer_id TEXT NOT NULL,
+            community_name TEXT NOT NULL,
+            community_type TEXT,
+            owner_name TEXT,
+            size_estimate INTEGER NOT NULL DEFAULT 0,
+            description TEXT,
+            link TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            revoke_reason TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_endorse_status ON community_endorsements(status, created_at);
         CREATE TABLE IF NOT EXISTS channel_deliveries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT,
@@ -3199,6 +3248,174 @@ def signer_card_data(signer_id: str) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- 每周 AI 观察 / 公开议题投票 / 社群联署
+def weekly_list(con) -> list:
+    rows = con.execute("SELECT id, issue_no, date, title, summary, body_md, status, created_at FROM weekly_issues WHERE status='published' ORDER BY issue_no DESC, id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def weekly_add(con, issue_no, date_str: str, title: str, summary: str, body_md: str) -> dict:
+    title = (title or "").strip()
+    body_md = (body_md or "").strip()
+    if not title or len(title) > 200:
+        return {"ok": False, "error": "title required (<=200 chars)"}
+    if not body_md or len(body_md) > 60000:
+        return {"ok": False, "error": "body_md required (<=60000 chars)"}
+    try:
+        issue_no = int(issue_no)
+    except Exception:
+        return {"ok": False, "error": "issue_no must be integer"}
+    now = now_iso()
+    con.execute("INSERT INTO weekly_issues(issue_no, date, title, summary, body_md, status, created_at) VALUES(?,?,?,?,?,'published',?)",
+                (issue_no, (date_str or _date.today().isoformat())[:10], title, (summary or "").strip()[:500], body_md, now))
+    return {"ok": True, "issue_no": issue_no, "date": (date_str or _date.today().isoformat())[:10], "title": title, "created_at": now}
+
+
+def _poll_row(con, r) -> dict:
+    d = dict(r)
+    try:
+        d["options"] = json.loads(d.get("options") or "[]")
+    except Exception:
+        d["options"] = []
+    opts = d["options"]
+    counts = [0] * len(opts)
+    signer_counts = [0] * len(opts)
+    total = 0
+    signer_total = 0
+    for row in con.execute("SELECT option_idx, voter_type, COUNT(*) c FROM public_poll_votes WHERE poll_id=? GROUP BY option_idx, voter_type", (d["poll_id"],)).fetchall():
+        idx = int(row["option_idx"] or 0)
+        c = int(row["c"] or 0)
+        if 0 <= idx < len(opts):
+            counts[idx] += c
+            total += c
+            if row["voter_type"] == "signer":
+                signer_counts[idx] += c
+                signer_total += c
+    d["counts"] = [{"option": opts[i], "votes": counts[i], "signer_votes": signer_counts[i],
+                    "pct": round(counts[i] * 100.0 / total, 1) if total else 0} for i in range(len(opts))]
+    d["total_votes"] = total
+    d["signer_votes"] = signer_total
+    d["guest_votes"] = total - signer_total
+    d["is_open"] = d.get("status") == "open"
+    return d
+
+
+def poll_create(con, title: str, description: str, options, closes_at: str = "") -> dict:
+    title = (title or "").strip()
+    if not title or len(title) > 160:
+        return {"ok": False, "error": "title required (<=160 chars)"}
+    if not isinstance(options, list):
+        return {"ok": False, "error": "options must be list"}
+    opts = [str(o).strip()[:80] for o in options if str(o).strip()]
+    if len(opts) < 2 or len(opts) > 8:
+        return {"ok": False, "error": "need 2–8 options"}
+    pid = "poll_" + secrets.token_hex(5)
+    now = now_iso()
+    con.execute("INSERT INTO public_polls(poll_id, title, description, options, status, closes_at, created_at, updated_at) VALUES(?,?,?,?,'open',?,?,?)",
+                (pid, title, (description or "").strip()[:1000], json.dumps(opts, ensure_ascii=False), (closes_at or "").strip()[:20], now, now))
+    return {"ok": True, "poll_id": pid, "title": title, "options": opts, "status": "open", "created_at": now}
+
+
+def poll_list(con) -> list:
+    rows = con.execute("SELECT * FROM public_polls ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, id DESC").fetchall()
+    return [_poll_row(con, r) for r in rows]
+
+
+def poll_get(con, poll_id: str):
+    r = con.execute("SELECT * FROM public_polls WHERE poll_id=?", ((poll_id or "").strip(),)).fetchone()
+    return _poll_row(con, r) if r else None
+
+
+def poll_vote(con, poll_id: str, option_idx: int, voter_type: str, signer_id: str = "", ip_hash: str = "") -> dict:
+    p = con.execute("SELECT * FROM public_polls WHERE poll_id=?", ((poll_id or "").strip(),)).fetchone()
+    if not p:
+        return {"ok": False, "error": "poll not found"}
+    if p["status"] != "open":
+        return {"ok": False, "error": "poll is closed"}
+    try:
+        opts = json.loads(p["options"] or "[]")
+    except Exception:
+        opts = []
+    try:
+        option_idx = int(option_idx)
+    except Exception:
+        return {"ok": False, "error": "bad option"}
+    if option_idx < 0 or option_idx >= len(opts):
+        return {"ok": False, "error": "option out of range"}
+    if voter_type == "signer":
+        if not signer_id:
+            return {"ok": False, "error": "signer_id required"}
+        if con.execute("SELECT 1 FROM public_poll_votes WHERE poll_id=? AND voter_type='signer' AND signer_id=?", (poll_id, signer_id)).fetchone():
+            return {"ok": False, "error": "this signer already voted for this poll"}
+        con.execute("INSERT INTO public_poll_votes(poll_id, option_idx, voter_type, signer_id, ip_hash, created_at) VALUES(?,?,?,?,?,?)",
+                    (poll_id, option_idx, "signer", signer_id, ip_hash or "", now_iso()))
+    else:
+        if con.execute("SELECT 1 FROM public_poll_votes WHERE poll_id=? AND voter_type='guest' AND ip_hash=?", (poll_id, ip_hash or "")).fetchone():
+            return {"ok": False, "error": "already voted from this network (guest vote); signers can vote with signer credentials"}
+        con.execute("INSERT INTO public_poll_votes(poll_id, option_idx, voter_type, signer_id, ip_hash, created_at) VALUES(?,?,?,?,?,?)",
+                    (poll_id, option_idx, "guest", signer_id or "", ip_hash or "", now_iso()))
+    out = poll_get(con, poll_id)
+    return {"ok": True, "poll": out}
+
+
+def poll_set_status(con, poll_id: str, status: str) -> dict:
+    if status not in ("open", "closed"):
+        return {"ok": False, "error": "status must open|closed"}
+    r = con.execute("SELECT poll_id FROM public_polls WHERE poll_id=?", ((poll_id or "").strip(),)).fetchone()
+    if not r:
+        return {"ok": False, "error": "poll not found"}
+    con.execute("UPDATE public_polls SET status=?, updated_at=? WHERE poll_id=?", (status, now_iso(), poll_id))
+    return {"ok": True, "poll_id": poll_id, "status": status}
+
+
+ENDORSE_TYPES = ("微信群", "QQ群", "社区/论坛", "开源项目", "网站/博客", "公司/组织", "其他")
+
+
+def endorsement_list(con) -> dict:
+    rows = con.execute("SELECT endorse_id, signer_id, community_name, community_type, owner_name, size_estimate, description, link, status, created_at FROM community_endorsements WHERE status='active' ORDER BY id DESC").fetchall()
+    items = [dict(r) for r in rows]
+    total_size = sum(int(x.get("size_estimate") or 0) for x in items)
+    return {"ok": True, "endorsements": items, "count": len(items), "total_size": total_size}
+
+
+def endorsement_add(con, signer_id: str, name: str, ctype: str, owner_name: str, size_estimate=0, description: str = "", link: str = "") -> dict:
+    s = con.execute("SELECT signer_id, display_name, status FROM signers WHERE signer_id=?", ((signer_id or "").strip(),)).fetchone()
+    if not s:
+        return {"ok": False, "error": "signer not found"}
+    if s["status"] != "active":
+        return {"ok": False, "error": "endorsement requires an active signer (群主/站长需先签署并通过人工核验)"}
+    name = (name or "").strip()
+    if not name or len(name) > 80:
+        return {"ok": False, "error": "community name required (<=80 chars)"}
+    ctype = (ctype or "其他").strip()[:30]
+    if ctype not in ENDORSE_TYPES:
+        ctype = "其他"
+    if con.execute("SELECT COUNT(*) c FROM community_endorsements WHERE signer_id=? AND status='active'", (s["signer_id"],)).fetchone()["c"] >= 3:
+        return {"ok": False, "error": "each signer can endorse at most 3 active communities"}
+    try:
+        size_estimate = max(0, min(int(size_estimate or 0), 100000000))
+    except Exception:
+        size_estimate = 0
+    eid = "CE-" + secrets.token_hex(4)
+    now = now_iso()
+    con.execute("INSERT INTO community_endorsements(endorse_id, signer_id, community_name, community_type, owner_name, size_estimate, description, link, status, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,'active',?,?)",
+                (eid, s["signer_id"], name, ctype, (owner_name or s["display_name"] or "").strip()[:60], size_estimate,
+                 (description or "").strip()[:500], (link or "").strip()[:300], now, now))
+    return {"ok": True, "endorse_id": eid, "signer_id": s["signer_id"], "community_name": name, "community_type": ctype,
+            "owner_name": (owner_name or s["display_name"] or "").strip()[:60], "size_estimate": size_estimate, "status": "active", "created_at": now}
+
+
+def endorsement_revoke(con, endorse_id: str, reason: str = "", status: str = "revoked") -> dict:
+    if status not in ("revoked", "active"):
+        return {"ok": False, "error": "status must revoked|active"}
+    r = con.execute("SELECT endorse_id, status FROM community_endorsements WHERE endorse_id=?", ((endorse_id or "").strip(),)).fetchone()
+    if not r:
+        return {"ok": False, "error": "endorsement not found"}
+    con.execute("UPDATE community_endorsements SET status=?, revoke_reason=?, updated_at=? WHERE endorse_id=?",
+                (status, (reason or "").strip()[:300], now_iso(), endorse_id))
+    return {"ok": True, "endorse_id": endorse_id, "from": r["status"], "to": status}
+
+
 def cmd_export(args) -> None:
     SITE.mkdir(parents=True, exist_ok=True)
     data = build_site_data()
@@ -3323,7 +3540,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("举报模板_后台差别降智.md", "degradation-report-template.html", "AI 约法 · AI 降智举报模板", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a>')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -3346,7 +3563,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "degradation-checklist.html", "degradation-report-template.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "degradation-checklist.html", "degradation-report-template.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())

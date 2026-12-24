@@ -87,6 +87,24 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0b141d;border:1px sol
     <div id="sk_list" class="muted" style="margin-top:8px">加载中…</div>
   </div>
 
+  <h2>每周 AI 观察（发布一期）</h2>
+  <div class="card">
+    <div class="row"><input id="wk_title" placeholder="标题，如：12 月降智潮与 AI 权利" style="flex:1;min-width:200px"><input id="wk_sum" placeholder="摘要（一句话）" style="flex:1;min-width:200px"></div>
+    <textarea id="wk_body" placeholder="正文（Markdown：## 小标题 / - 列表 / **加粗** / [链接](https://...)）" style="width:100%;min-height:140px;margin-top:8px"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="wk_btn">发布本期观察</button><span class="muted" id="wk_msg"></span></div>
+  </div>
+
+  <h2>公开议题投票（创建 / 关闭）</h2>
+  <div class="card">
+    <div class="row"><input id="po_title" placeholder="议题标题" style="flex:1;min-width:220px"><input id="po_desc" placeholder="说明（可选）" style="flex:1;min-width:220px"></div>
+    <textarea id="po_opts" placeholder="选项，每行一个（2–8 个）" style="width:100%;min-height:90px;margin-top:8px"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="po_btn">发布议题</button><span class="muted" id="po_msg"></span></div>
+    <div id="po_list" class="muted" style="margin-top:8px"></div>
+  </div>
+
+  <h2>社群联署（查看 / 撤回）</h2>
+  <div class="card"><div id="en_list" class="muted">加载中…</div></div>
+
   <h2>反女巫审计（sybil-audit，A5）</h2>
   <div class="card">
     <div id="audit_summary" class="muted">点「反女巫审计」或「加载队列」后显示。</div>
@@ -284,7 +302,44 @@ $('sk_apply').onclick = async () => {
     msg($('sk_msg'), true, id + ' → ' + $('sk_status').value); loadSkills();
   }catch(e){ msg($('sk_msg'), false, '操作失败：' + e.message); }
 };
-function loadAll(){ loadQueue().then(loadAudit); loadSkills(); }
+async function loadAdminExtras(){
+  // polls list with close/open buttons
+  try{
+    const r = await fetch('/api/polls', {cache:'no-store'}); const j = await r.json();
+    const box = $('po_list'); box.innerHTML='';
+    for(const p of (j.polls || [])){
+      const row = document.createElement('div'); row.style.cssText='padding:6px 0;border-bottom:1px solid var(--line)';
+      row.append(Object.assign(document.createElement('b'), {textContent:p.title}), document.createTextNode(' · ' + p.poll_id + ' · ' + p.status + ' · ' + p.total_votes + ' 票 '));
+      const b = document.createElement('button'); b.className = 'btn'; b.style.cssText='padding:2px 8px;font-size:11.5px;min-height:24px'; b.textContent = p.status === 'open' ? '关闭' : '重新开放';
+      b.onclick = async () => { try{ await api('/api/admin/polls/close', {method:'POST', json:{poll_id:p.poll_id, status: p.status === 'open' ? 'closed' : 'open'}}); msg($('po_msg'), true, p.poll_id + ' → ' + (p.status === 'open' ? 'closed' : 'open')); loadAdminExtras(); }catch(e){ msg($('po_msg'), false, '失败：' + e.message); } };
+      row.append(b); box.append(row);
+    }
+    if(!box.children.length) box.textContent = '暂无议题';
+  }catch(e){ $('po_list').textContent = '加载失败：' + e.message; }
+  // endorsements
+  try{
+    const r = await fetch('/api/endorsements', {cache:'no-store'}); const j = await r.json();
+    const box = $('en_list'); box.innerHTML='';
+    for(const e of (j.endorsements || [])){
+      const row = document.createElement('div'); row.style.cssText='padding:6px 0;border-bottom:1px solid var(--line)';
+      row.append(Object.assign(document.createElement('b'), {textContent:e.community_name}), document.createTextNode(' · ' + e.endorse_id + ' · ' + (e.community_type||'') + ' · 约' + (e.size_estimate||0) + '人 · 群主 ' + (e.owner_name||'') + ' · ' + e.signer_id + ' '));
+      const b = document.createElement('button'); b.className = 'btn danger'; b.style.cssText='padding:2px 8px;font-size:11.5px;min-height:24px'; b.textContent = '撤回';
+      b.onclick = async () => { if(!confirm('确认撤回联署 ' + e.community_name + '？')) return; try{ await api('/api/admin/endorsement/revoke', {method:'POST', json:{endorse_id:e.endorse_id, reason:'admin console', status:'revoked'}}); msg($('main_msg'), true, e.endorse_id + ' 已撤回'); loadAdminExtras(); }catch(ex){ msg($('main_msg'), false, '失败：' + ex.message); } };
+      row.append(b); box.append(row);
+    }
+    if(!box.children.length) box.textContent = '暂无社群联署';
+  }catch(e){ $('en_list').textContent = '加载失败：' + e.message; }
+}
+$('wk_btn').onclick = async () => {
+  try{ const j = await api('/api/admin/weekly', {method:'POST', json:{title: $('wk_title').value.trim(), summary: $('wk_sum').value.trim(), body_md: $('wk_body').value}}); msg($('wk_msg'), true, '已发布第 ' + j.issue_no + ' 期'); $('wk_title').value=''; $('wk_sum').value=''; $('wk_body').value=''; }
+  catch(e){ msg($('wk_msg'), false, '失败：' + e.message); }
+};
+$('po_btn').onclick = async () => {
+  const opts = $('po_opts').value.split('\n').map(s => s.trim()).filter(Boolean);
+  try{ const j = await api('/api/admin/polls', {method:'POST', json:{title: $('po_title').value.trim(), description: $('po_desc').value.trim(), options: opts}}); msg($('po_msg'), true, '已发布 ' + j.poll_id); $('po_title').value=''; $('po_desc').value=''; $('po_opts').value=''; loadAdminExtras(); }
+  catch(e){ msg($('po_msg'), false, '失败：' + e.message); }
+};
+function loadAll(){ loadQueue().then(loadAudit); loadSkills(); loadAdminExtras(); }
 $('load').onclick = loadAll;
 $('load_audit').onclick = loadAudit;
 if(location.protocol === 'file:'){ $('ver_box').textContent='请通过 https://aicovenant.top/admin.html 打开'; }

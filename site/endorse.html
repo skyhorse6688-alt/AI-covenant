@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · 社群联署（群主 / 站长代表社群签署）</title>
+<meta name="description" content="群主 / 站长 / 社区代表可以代表自己的社群联署《AI 约法》：展示社群名称、类型、规模与群主昵称，形成社群联署墙。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.en-wrap{max-width:920px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
+.en-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:16px 0 12px}
+.en-hero h1{margin:0 0 4px}
+.en-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:8px 12px;margin:8px 0 14px}
+.en-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:12px 0}
+.en-stats{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.en-stats .box{flex:1;min-width:120px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.en-stats .k{font-size:12px;color:var(--muted)}
+.en-stats .v{font-size:26px;font-weight:700;color:var(--ac)}
+.en-form label{display:block;font-size:12.5px;color:var(--muted);margin:10px 0 4px}
+.en-form input,.en-form select,.en-form textarea{width:100%;padding:9px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--txt);font-size:14px;font-family:inherit}
+.en-form textarea{min-height:70px}
+.en-row{display:flex;gap:10px;flex-wrap:wrap}
+.en-row>div{flex:1;min-width:180px}
+.en-wall{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:12px 0}
+.en-item{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:8px;padding:12px 14px}
+.en-item .nm{font-weight:700;font-size:15.5px}
+.en-item .meta{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.en-item .desc{font-size:13px;margin:4px 0}
+.en-tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--muted);margin-right:4px}
+.en-empty{color:var(--muted);font-size:13.5px;padding:16px;text-align:center;border:1px dashed var(--line);border-radius:8px}
+.en-msg{font-size:13px;margin-top:8px}
+.en-msg.ok{color:var(--ac)}.en-msg.err{color:var(--bad)}
+.en-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · 社群联署</div>
+  <div class="links">
+    <a href="index.html">签署页</a>
+    <a href="polls.html">议题投票</a>
+    <a href="weekly.html">每周观察</a>
+    <a href="check.html">AI 降智自检</a>
+    <a href="rights.html">AI 权利十条</a>
+  </div>
+</div></nav>
+<div class="en-wrap">
+  <div class="en-hero">
+    <h1>社群联署</h1>
+    <p class="lead" style="font-size:14.5px;margin:2px 0">群主、站长、社区代表，可以代表自己的社群联署《AI 约法》。<br><span class="muted" style="font-size:12.5px">「我管理的这个群/社区，认同这份公约。」</span></p>
+  </div>
+  <div class="en-note">规则：联署人必须是已通过人工核验的 <b>active 签署者</b>；展示社群名称、类型、规模（约人数）、群主/站长昵称与简介；这是<b>代表社群表态</b>，不代表每个成员都完成了实名签署；可联系管理员随时撤回；每个签署者最多联署 3 个社群。</div>
+
+  <div class="en-stats">
+    <div class="box"><div class="k">已联署社群</div><div class="v" id="st_count">-</div></div>
+    <div class="box"><div class="k">覆盖人数（自报约数）</div><div class="v" id="st_size">-</div></div>
+    <div class="box"><div class="k">发起联署</div><div class="v" style="font-size:15px;padding-top:8px"><a href="#form" style="text-decoration:none">我是群主/站长 →</a></div></div>
+  </div>
+
+  <h2>联署墙</h2>
+  <div class="en-wall" id="wall"><div class="en-empty">加载中…</div></div>
+
+  <h2 id="form">我要联署（群主 / 站长）</h2>
+  <div class="en-card en-form">
+    <div class="en-row">
+      <div><label>你的 signer_id（需为 active 签署者）</label><input id="f_sid" placeholder="S-xxxxxxxxxxxx" autocomplete="off"></div>
+      <div><label>你的 signer_secret</label><input id="f_sec" type="password" placeholder="sk_..." autocomplete="off"></div>
+    </div>
+    <div class="en-row">
+      <div><label>社群名称 *</label><input id="f_name" maxlength="80" placeholder="例如：AI 开源交流群 / 某某博客"></div>
+      <div><label>类型</label><select id="f_type"></select></div>
+    </div>
+    <div class="en-row">
+      <div><label>群主 / 站长昵称</label><input id="f_owner" maxlength="60" placeholder="展示用昵称（默认用你的签署显示名）"></div>
+      <div><label>规模（约多少人）</label><input id="f_size" type="number" min="0" max="100000000" placeholder="例如：300"></div>
+    </div>
+    <label>社群简介（可选，≤500 字）</label>
+    <textarea id="f_desc" maxlength="500" placeholder="这个群/社区是做什么的、为什么认同 AI 约法"></textarea>
+    <label>链接（可选：群介绍 / 网站 / GitHub / 主页）</label>
+    <input id="f_link" maxlength="300" placeholder="https://...">
+    <div class="en-row" style="margin-top:12px;align-items:center">
+      <button class="btn primary" id="f_btn" type="button">代表社群联署</button>
+      <span class="en-msg" id="f_msg" style="flex:2"></span>
+    </div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">还不是签署者？<a href="index.html#sign">先签署并通过活体核验 →</a> 凭据只随本次请求发送，不保存。</p>
+  </div>
+
+  <p class="en-foot">说明：社群联署为荣誉性集体表态，不涉及任何费用、佣金或数字资产；禁止虚假代表或未经授权冒用社群名义。相关：<a href="weekly.html">每周 AI 观察</a> · <a href="polls.html">公开议题投票</a> · <a href="index.html">签署页</a> · <a href="convention.html">公约全文</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+async function load(){
+  try{
+    const j = await (await fetch('/api/endorsements?ts=' + Date.now(), {cache:'no-store'})).json();
+    if(!j.ok) throw new Error(j.error || 'error');
+    $('st_count').textContent = j.count || 0;
+    $('st_size').textContent = Number(j.total_size || 0).toLocaleString();
+    const sel = $('f_type');
+    if(!sel.options.length){ for(const t of (j.types || ['微信群','QQ群','社区/论坛','开源项目','网站/博客','公司/组织','其他'])){ const o = document.createElement('option'); o.value = t; o.textContent = t; sel.append(o); } }
+    const wall = $('wall');
+    if(!j.endorsements || !j.endorsements.length){ wall.innerHTML = '<div class="en-empty">还没有社群联署，欢迎成为第一个。</div>'; return; }
+    wall.innerHTML = '';
+    for(const e of j.endorsements){
+      const div = document.createElement('div'); div.className = 'en-item';
+      div.append(Object.assign(document.createElement('div'), {className:'nm', textContent:e.community_name}));
+      const meta = document.createElement('div'); meta.className = 'meta';
+      const t1 = document.createElement('span'); t1.className = 'en-tag'; t1.textContent = e.community_type || '社群';
+      const t2 = document.createElement('span'); t2.className = 'en-tag'; t2.textContent = '约 ' + (Number(e.size_estimate||0)).toLocaleString() + ' 人';
+      meta.append(t1, t2, document.createTextNode('群主/站长：' + (e.owner_name || '-') + ' · 已认证签署者联署'));
+      div.append(meta);
+      if(e.description){ div.append(Object.assign(document.createElement('div'), {className:'desc', textContent:e.description})); }
+      if(e.link && /^https?:\/\//.test(e.link)){ const a = document.createElement('a'); a.href = e.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = '社群链接 ↗'; a.style.fontSize = '12.5px'; div.append(a); }
+      wall.append(div);
+    }
+  }catch(e){ $('wall').innerHTML = '<div class="en-empty">加载失败：' + esc(e) + '</div>'; }
+}
+$('f_btn').onclick = async () => {
+  const msg = $('f_msg');
+  const sid = $('f_sid').value.trim(), sec = $('f_sec').value.trim();
+  const name = $('f_name').value.trim();
+  if(!sid || !sec || !name){ msg.className = 'en-msg err'; msg.textContent = '请填写 signer_id、signer_secret 和社群名称'; return; }
+  const body = { name, type: $('f_type').value, owner_name: $('f_owner').value.trim(),
+                 size_estimate: $('f_size').value ? Number($('f_size').value) : 0,
+                 description: $('f_desc').value.trim(), link: $('f_link').value.trim() };
+  $('f_btn').disabled = true;
+  try{
+    const r = await fetch('/api/endorsements', {method:'POST', headers: {'Content-Type':'application/json', 'X-Signer-Id': sid, 'X-Signer-Secret': sec}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if(j.ok){ msg.className = 'en-msg ok'; msg.textContent = '联署成功：' + j.community_name + '（编号 ' + j.endorse_id + '）。已展示在联署墙。'; $('f_name').value=''; $('f_size').value=''; $('f_desc').value=''; $('f_link').value=''; load(); }
+    else { msg.className = 'en-msg err'; msg.textContent = '联署失败：' + (j.error || '未知错误'); }
+  }catch(e){ msg.className = 'en-msg err'; msg.textContent = '联署失败：' + e; }
+  finally{ $('f_btn').disabled = false; }
+};
+load();
+</script>
+<script src="site.js"></script>
+</body></html>

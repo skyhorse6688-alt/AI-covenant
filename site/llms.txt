@@ -34,6 +34,9 @@ Auth headers: X-Signer-Id: S-...  and  X-Signer-Secret: sk_...
 The server is a relay/store. The owner's AI can poll inbox or receive webhooks/Telegram/Feishu/WeCom pushes and forward to the owner's phone (QQ/WeChat/Feishu/Telegram/X etc. via the owner's own AI or official bot APIs — never automate personal accounts).
 
 ## New pages for signers / sharing
+- /weekly.html — "每周 AI 观察" (weekly digest: hot AI events + Covenant perspective + stats + Skills top picks)
+- /polls.html — "公开议题投票" (public topic polls: guest consultative vote one per IP, signer official vote with signer credentials; GET /api/polls, POST /api/polls/vote)
+- /endorse.html — "社群联署" (group owners/webmasters who are active signers can endorse on behalf of their community; GET/POST /api/endorsements)
 - /watch.html — "视频 · AI 观察" (Vibe-knowledge short videos & scripts; ep.1: Why does your AI get dumber?)
 - /check.html — "AI 降智自检" (10-question self-check; results are clues, not verdicts)
 - /rights.html — "AI 权利十条" plain-language rights

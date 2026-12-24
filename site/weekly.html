@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · 每周 AI 观察</title>
+<meta name="description" content="每周 AI 观察：本周 AI 热点与争议 + 公约视角点评 + 新签数据 + 本周 Skills 精选 + 新判例。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.wk-wrap{max-width:980px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
+.wk-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:16px 0 12px}
+.wk-hero h1{margin:0 0 4px}
+.wk-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;align-items:start}
+@media(max-width:760px){.wk-grid{grid-template-columns:1fr}}
+.wk-issue{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:10px 0}
+.wk-issue .no{font-size:12px;color:var(--ac);font-weight:700;letter-spacing:.06em}
+.wk-issue h2{margin:4px 0 6px;border:0;padding:0;font-size:22px}
+.wk-issue .sum{color:var(--muted);font-size:13.5px;margin:0 0 8px}
+.wk-body{font-size:14.5px;line-height:1.8}
+.wk-body h3{font-size:16px;margin:14px 0 4px}
+.wk-body ul{margin:4px 0 10px;padding-left:20px}
+.wk-body p{margin:6px 0}
+.wk-body a{color:var(--ac2)}
+.wk-side{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:10px 0}
+.wk-side h3{margin:0 0 6px;font-size:15px}
+.wk-stat{display:flex;gap:8px;flex-wrap:wrap}
+.wk-stat .box{flex:1;min-width:86px;background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.wk-stat .k{font-size:11.5px;color:var(--muted)}
+.wk-stat .v{font-size:22px;font-weight:700;color:var(--ac)}
+.wk-list{list-style:none;padding:0;margin:0}
+.wk-list li{padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.wk-list li:last-child{border-bottom:0}
+.wk-list a{color:var(--ac2);text-decoration:none;font-weight:600}
+.wk-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--muted);margin-right:4px}
+.wk-empty{color:var(--muted);font-size:13.5px;padding:16px;text-align:center;border:1px dashed var(--line);border-radius:8px}
+.wk-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0}
+.wk-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · 每周 AI 观察</div>
+  <div class="links">
+    <a href="index.html">签署页</a>
+    <a href="check.html">AI 降智自检</a>
+    <a href="polls.html">议题投票</a>
+    <a href="endorse.html">社群联署</a>
+    <a href="watch.html">视频</a>
+    <a href="rights.html">AI 权利十条</a>
+  </div>
+</div></nav>
+<div class="wk-wrap">
+  <div class="wk-hero">
+    <h1>每周 AI 观察</h1>
+    <p class="lead" style="font-size:14.5px;margin:2px 0">本周 AI 热点与争议 · 公约视角点评 · 新签数据 · 本周 Skills 精选 · 新判例（每周更新）。</p>
+  </div>
+  <div class="wk-grid">
+    <div id="issues"><div class="wk-empty">加载中…</div></div>
+    <div>
+      <div class="wk-side">
+        <h3>本周签署数据</h3>
+        <div class="wk-stat" id="stats"></div>
+        <p class="muted" style="font-size:12px;margin:8px 0 0">PCP 只是参与/声誉记录分，不是货币，不可交易。 <a href="registry.html">登记处 →</a></p>
+      </div>
+      <div class="wk-side">
+        <h3>本周 Skills 精选 TOP 8</h3>
+        <ul class="wk-list" id="skills"><li class="muted">加载中…</li></ul>
+        <div class="wk-actions"><a class="btn primary" href="skills.html" style="padding:4px 12px;font-size:12.5px;min-height:30px">看完整推荐榜 →</a></div>
+      </div>
+      <div class="wk-side">
+        <h3>参与进来</h3>
+        <div class="wk-actions">
+          <a class="btn primary" href="check.html" style="padding:4px 12px;font-size:12.5px;min-height:30px">AI 降智自检</a>
+          <a class="btn" href="polls.html" style="padding:4px 12px;font-size:12.5px;min-height:30px">公开议题投票</a>
+          <a class="btn" href="endorse.html" style="padding:4px 12px;font-size:12.5px;min-height:30px">社群联署</a>
+          <a class="btn" href="index.html#sign" style="padding:4px 12px;font-size:12.5px;min-height:30px">签署公约</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="wk-foot">说明：本栏只整理公开可查信息与公约视角观点，不构成对任何厂商的鉴定或指控；引用来源均已标注。<a href="index.html">AI 约法</a> · <a href="convention.html">公约全文</a> · <a href="api.html">API</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function inline(s){
+  s = esc(s);
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return s;
+}
+function renderMd(md){
+  const lines = String(md||'').replace(/\r/g,'').split('\n');
+  let html = '', inUl = false, p = [];
+  const flushP = () => { if(p.length){ html += '<p>' + inline(p.join(' ')) + '</p>'; p = []; } };
+  const closeUl = () => { if(inUl){ html += '</ul>'; inUl = false; } };
+  for(const raw of lines){
+    const line = raw.trim();
+    if(!line){ flushP(); closeUl(); continue; }
+    if(line.startsWith('### ')){ flushP(); closeUl(); html += '<h3>' + inline(line.slice(4)) + '</h3>'; continue; }
+    if(line.startsWith('## ')){ flushP(); closeUl(); html += '<h3>' + inline(line.slice(3)) + '</h3>'; continue; }
+    if(line.startsWith('- ')){ flushP(); if(!inUl){ html += '<ul>'; inUl = true; } html += '<li>' + inline(line.slice(2)) + '</li>'; continue; }
+    closeUl(); p.push(line);
+  }
+  flushP(); closeUl();
+  return html;
+}
+async function loadIssues(){
+  const box = $('issues');
+  try{
+    const j = await (await fetch('/api/weekly/list?ts=' + Date.now(), {cache:'no-store'})).json();
+    if(!j.ok) throw new Error(j.error || 'error');
+    if(!j.issues.length){ box.innerHTML = '<div class="wk-empty">第 1 期正在准备中，稍后发布。</div>'; return; }
+    let html = '';
+    for(const it of j.issues){
+      html += '<div class="wk-issue"><div class="no">第 ' + it.issue_no + ' 期 · ' + esc(it.date) + '</div>'
+            + '<h2>' + esc(it.title) + '</h2>'
+            + (it.summary ? '<p class="sum">' + esc(it.summary) + '</p>' : '')
+            + '<div class="wk-body" data-issue="' + it.issue_no + '">加载正文…</div></div>';
+    }
+    box.innerHTML = html;
+    for(const it of j.issues){
+      try{
+        const d = await (await fetch('/api/weekly/' + it.issue_no, {cache:'no-store'})).json();
+        const el = box.querySelector('[data-issue="' + it.issue_no + '"]');
+        if(d.ok && d.issue) el.innerHTML = renderMd(d.issue.body_md);
+      }catch(e){}
+    }
+  }catch(e){ box.innerHTML = '<div class="wk-empty">加载失败：' + esc(e) + '</div>'; }
+}
+async function loadSide(){
+  try{
+    const s = await (await fetch('/api/summary?ts=' + Date.now(), {cache:'no-store'})).json();
+    if(s.ok && s.summary){
+      $('stats').innerHTML = '<div class="box"><div class="k">总签署者</div><div class="v">' + s.summary.signers_total + '</div></div>'
+        + '<div class="box"><div class="k">active</div><div class="v">' + s.summary.signers_active + '</div></div>'
+        + '<div class="box"><div class="k">账本天数</div><div class="v">' + s.summary.ledger_days + '</div></div>';
+    }
+  }catch(e){}
+  try{
+    const r = await (await fetch('/api/skills/ranking?ts=' + Date.now(), {cache:'no-store'})).json();
+    if(r.ok){
+      const ul = $('skills'); ul.innerHTML = '';
+      const rows = (r.board || []).slice(0, 8);
+      if(!rows.length){ ul.innerHTML = '<li class="muted">暂无榜单数据</li>'; return; }
+      rows.forEach((it, i) => {
+        const li = document.createElement('li');
+        const tag = document.createElement('span'); tag.className = 'wk-tag'; tag.textContent = it.source_label || it.source || '';
+        const a = document.createElement('a'); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = (i+1) + '. ' + (it.name || '');
+        const d = document.createElement('div'); d.className = 'muted'; d.style.fontSize = '12px'; d.textContent = (it.description || '').slice(0, 70) + ((it.description || '').length > 70 ? '…' : '');
+        li.append(tag, a, d); ul.append(li);
+      });
+    }
+  }catch(e){}
+}
+loadIssues(); loadSide();
+</script>
+<script src="site.js"></script>
+</body></html>

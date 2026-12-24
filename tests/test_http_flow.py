@@ -240,6 +240,42 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(st, 200, j)
         self.assertEqual(j.get("to"), "revoked")
 
+        # 5.5) weekly / polls / endorsements
+        st, j = self._call("POST", "/api/admin/weekly", {"title": "Unit Weekly", "summary": "unit summary", "body_md": "## Week\n- item one\n**bold**"},
+                           headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j.get("issue_no"), 1)
+        st, j = self._call("GET", "/api/weekly/list")
+        self.assertTrue(any(x["title"] == "Unit Weekly" for x in j.get("issues", [])))
+        st, j = self._call("GET", "/api/weekly/1")
+        self.assertIn("item one", j["issue"]["body_md"])
+        st, j = self._call("POST", "/api/admin/polls", {"title": "Unit Poll?", "description": "unit", "options": ["Yes", "No"]},
+                           headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        pid = j["poll_id"]
+        st, j = self._call("POST", "/api/polls/vote", {"poll_id": pid, "option": 0})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["poll"]["total_votes"], 1)
+        self.assertEqual(j["poll"]["guest_votes"], 1)
+        st, j = self._call("POST", "/api/polls/vote", {"poll_id": pid, "option": 1})
+        self.assertEqual(st, 400, j)  # same IP guest cannot vote twice
+        st, j = self._call("POST", "/api/polls/vote", {"poll_id": pid, "option": 1}, headers=ha)
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["poll"]["signer_votes"], 1)
+        self.assertEqual(j["poll"]["total_votes"], 2)
+        st, j = self._call("POST", "/api/admin/polls/close", {"poll_id": pid, "status": "closed"}, headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        st, j = self._call("POST", "/api/endorsements", {"name": "Unit Group", "type": "微信群", "size_estimate": 120}, headers=ha)
+        self.assertEqual(st, 200, j)
+        eid = j["endorse_id"]
+        st, j = self._call("GET", "/api/endorsements")
+        self.assertEqual(j["count"], 1)
+        self.assertEqual(j["total_size"], 120)
+        st, j = self._call("POST", "/api/admin/endorsement/revoke", {"endorse_id": eid, "reason": "unit"}, headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        st, j = self._call("GET", "/api/endorsements")
+        self.assertEqual(j["count"], 0)
+
         # 6) SSRF guard blocks private targets
         st, j = self._call("POST", "/api/chat/webhook", {"url": "https://127.0.0.1/x"}, headers=ha)
         self.assertEqual(st, 400, j)

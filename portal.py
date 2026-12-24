@@ -794,6 +794,41 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "deliveries": rows, "count": len(rows)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/weekly/list":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = ai_law.weekly_list(con); con.close()
+                for r in rows:
+                    r.pop("body_md", None)
+                return self._json(200, {"ok": True, "issues": rows, "count": len(rows)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path.startswith("/api/weekly/") and path.split("/")[-1].isdigit():
+            try:
+                no = int(path.split("/")[-1])
+                ai_law.init_db(); con = ai_law.connect()
+                rows = ai_law.weekly_list(con); con.close()
+                hit = next((r for r in rows if int(r["issue_no"]) == no), None)
+                if not hit:
+                    return self._json(404, {"ok": False, "error": "issue not found"})
+                return self._json(200, {"ok": True, "issue": hit})
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/polls":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = ai_law.poll_list(con); con.close()
+                return self._json(200, {"ok": True, "polls": rows, "count": len(rows)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/endorsements":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                out = ai_law.endorsement_list(con); con.close()
+                out["types"] = list(ai_law.ENDORSE_TYPES)
+                return self._json(200, out)
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path.startswith("/api/signers/") and path.endswith("/card"):
             try:
                 parts = path.strip("/").split("/")
@@ -936,6 +971,18 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_channel_delete()
         if path == "/api/keys/register":
             return self._handle_key_register()
+        if path == "/api/polls/vote":
+            return self._handle_poll_vote()
+        if path == "/api/endorsements":
+            return self._handle_endorsement_add()
+        if path == "/api/admin/weekly":
+            return self._handle_admin_weekly()
+        if path == "/api/admin/polls":
+            return self._handle_admin_poll_create()
+        if path == "/api/admin/polls/close":
+            return self._handle_admin_poll_close()
+        if path == "/api/admin/endorsement/revoke":
+            return self._handle_admin_endorsement_revoke()
         if path == "/api/skills/register":
             return self._handle_skill_register()
         if path == "/api/skills/revoke":
@@ -1825,6 +1872,145 @@ class Handler(SimpleHTTPRequestHandler):
                 if not s:
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
                 out = ai_law.signer_key_register(con, sid, public_key)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_poll_vote(self):
+        try:
+            body = self._read_json()
+            poll_id = str(body.get("poll_id") or "").strip()
+            option = body.get("option")
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "poll_vote", 30, 60)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
+        if not poll_id or option is None:
+            return self._json(400, {"ok": False, "error": "poll_id and option required"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                voter_type, signer_id = "guest", ""
+                if sid or sec:
+                    s = ai_law.verify_signer_secret(con, sid, sec)
+                    if not s:
+                        con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret (leave both empty for a guest vote)"})
+                    if s["status"] != "active":
+                        con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot cast a signer vote"})
+                    voter_type, signer_id = "signer", sid
+                out = ai_law.poll_vote(con, poll_id, option, voter_type, signer_id, self._ip_hash())
+                if out.get("ok"):
+                    con.commit()
+                    self._record_event(con, "poll_vote", signer_id, poll_id)
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_endorsement_add(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            name = str(body.get("name") or body.get("community_name") or "").strip()
+            ctype = str(body.get("type") or body.get("community_type") or "其他").strip()
+            owner_name = str(body.get("owner_name") or "").strip()
+            size_estimate = body.get("size_estimate") or 0
+            description = str(body.get("description") or "").strip()
+            link = str(body.get("link") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "endorse", 10, 600)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                out = ai_law.endorsement_add(con, sid, name, ctype, owner_name, size_estimate, description, link)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_weekly(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            out = None
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                issue_no = body.get("issue_no")
+                if not issue_no:
+                    mx = con.execute("SELECT COALESCE(MAX(issue_no),0) m FROM weekly_issues").fetchone()["m"]
+                    issue_no = int(mx) + 1
+                out = ai_law.weekly_add(con, issue_no, str(body.get("date") or ""), str(body.get("title") or ""),
+                                        str(body.get("summary") or ""), str(body.get("body_md") or body.get("body") or ""))
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out and out.get("ok") else 400, out or {"ok": False, "error": "unknown"})
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_poll_create(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.poll_create(con, str(body.get("title") or ""), str(body.get("description") or ""),
+                                         body.get("options") or [], str(body.get("closes_at") or ""))
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_poll_close(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.poll_set_status(con, str(body.get("poll_id") or ""), str(body.get("status") or "closed"))
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_endorsement_revoke(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.endorsement_revoke(con, str(body.get("endorse_id") or ""), str(body.get("reason") or ""),
+                                                str(body.get("status") or "revoked"))
                 if out.get("ok"):
                     con.commit()
                 con.close()
