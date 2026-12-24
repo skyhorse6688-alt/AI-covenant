@@ -1,0 +1,157 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI 约法 · AI 降智举报模板</title><style>body{margin:0;background:#0b1118;color:#e8eef5;font-family:system-ui,"Microsoft YaHei",sans-serif}.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap"><link rel="stylesheet" href="site.css"><link rel="icon" href="favicon.svg" type="image/svg+xml"><p><a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a></p><pre># AI 约法 · 「后台差别降智 / 暗降能力」举报模板 v0.1
+
+&gt; 用途：向《AI 约法》登记处举报运营方**未披露、按用户分层暗中降智/降能力**的行为（公约 §3.7）。
+&gt; 原则：只写可核验事实；先打码个人隐私/密钥/客户信息；可以匿名，但匿名举报需更高佐证门槛；虚假举报会被降权/封号。
+&gt; 提交前请先读 `判定清单_后台差别降智.md` 的「受理门槛」和「对照测试」部分。
+
+---
+
+## 0. 登记处录入
+
+- 举报编号：`（登记处填）`
+- 提交日期：`YYYY-MM-DD`
+- 是否加急（正在造成损失/大面积诱导付费）：是 / 否
+
+## 1. 举报人
+
+- 身份：个人 / 组织 / 匿名
+- 公开显示名（可选）：
+- 联系方式（仅登记处可见）：
+- 是否同意在裁决书中公开（打码）：
+- 是否愿意配合复核/提供补充材料：是 / 否
+
+## 2. 被举报对象
+
+- 运营方（公司/主体名，能查到就写）：
+- 产品 / App / 网站 / API：
+- 涉及模型名 / 版本（页面或 API 返回的 `model` 字段原文）：
+- 套餐 / 订阅等级（举报人自己的 + 对比账号的）：
+- 地区 / 设备 / 客户端 / 接入方式（App、网页、API、第三方套壳）：
+- 发生时间（起止，精确到日期，必要到时分）：
+
+## 3. 运营方的对外表述（他们承诺了什么）
+
+&gt; 贴原文 + 链接 + 截图/日期；没有明示「所有用户同能力」也可写「未披露分档/降级」。
+
+- 定价页 / 套餐说明：
+- 官方公告 / 帮助中心 / 客服话术：
+- 模型宣称（如「同一模型」「满血版」「不限智」等）：
+- 原文引用：
+  1. 「____」 —— 链接/日期：____
+  2. 「____」 —— 链接/日期：____
+
+## 4. 事件时间线（发生了什么）
+
+| 日期时间 | 我做了什么 | 看到了什么（尽量客观） | 证据编号 |
+|---|---|---|---|
+|  |  |  | E-01 |
+|  |  |  | E-02 |
+|  |  |  | E-03 |
+
+## 5. 观察到的「降智 / 差别待遇」表现（勾选 + 描述）
+
+- [ ] 同一问题、同一提示词，某账号回答明显更短/更浅/逻辑更差
+- [ ] 某账号被路由到低阶模型（API `model` 字段/界面显示/自报版本不同）
+- [ ] 推理步骤/思维链被削减、`max_tokens`/上下文被暗中砍小
+- [ ] 工具调用能力被关/被降频（Web、代码执行、文件、图像等）
+- [ ] 高频/重度用户被「限智」，但页面没写
+- [ ] 低价档/试用用户出现更差结果，客服暗示「升级套餐会更好」
+- [ ] 拒绝回答某些正常问题，换账号/换等级就正常
+- [ ] 输出语言/风格/精度被按地区/设备/渠道区别对待
+- [ ] 其他：____
+
+具体描述（写「输入 → 预期 → 实际 → 差异」）：
+
+- 输入（提示词/任务）：
+- 对照组（正常账号/高等级/其他地区）结果：
+- 举报账号结果：
+- 差异点（质量、长度、正确率、延迟、拒答、模型版本、工具权限等）：
+- 是否重复出现，出现多少次：
+
+## 6. 对照测试（尽量做，是关键证据）
+
+&gt; 建议：同一提示词 × 多个账号/套餐/地区/设备；每个条件重复 3–5 次；盲测评分；保留 API 返回元数据。
+
+| 组别 | 账号/套餐 | 地区/网络 | 设备/客户端 | 模型字段/版本 | 重复次数 | 关键差异 | 截图/日志编号 |
+|---|---|---|---|---|---|---|---|
+| 测试组 A |  |  |  |  |  |  | E-04 |
+| 对照组 B |  |  |  |  |  |  | E-05 |
+| 对照组 C |  |  |  |  |  |  | E-06 |
+
+- 使用的提示词是否完全一致（贴原文/哈希）：
+- 是否同步测试（同一时间窗口，排除模型更新/故障）：
+- 评分方式（正确性/完整性/推理步骤/服从指令/长度/延迟）：
+- 评分结果（最好 ≥2 人盲评）：
+
+## 7. 证据清单
+
+每一条证据写：编号 / 类型 / 文件或链接 / 日期 / SHA-256（可选）/ 说明。
+
+| 编号 | 类型（截图/录屏/日志/API JSON/发票/条款/其它） | 文件或链接 | 日期 | 说明 |
+|---|---|---|---|---|
+| E-01 |  |  |  |  |
+| E-02 |  |  |  |  |
+| E-03 |  |  |  |  |
+
+API 类证据建议保存字段：`request_time`、`model`、`usage`（prompt/completion/total tokens）、`system_fingerprint`、`response_text`、`latency`、HTTP 状态码、计费记录。
+
+## 8. 影响范围
+
+- 受影响人数估计（自己/群友/社区）：____
+- 是否造成经济损失（被迫升级、重复付费、工时浪费等）：____
+- 是否针对特定群体（付费用户、重度用户、低价档、地区/设备等）：____
+- 是否诱导升级/诱导付费：是 / 否；证据：____
+
+## 9. 是否先向运营方反馈/投诉
+
+- 工单/客服记录（链接/截图）：
+- 运营方回应（原文）：
+- 回应日期：
+- 是否已修复/是否承认：
+
+## 10. 请求登记处做什么
+
+- [ ] 立案审查
+- [ ] 要求运营方在 7 个工作日内公开说明/提供路由与模型版本说明
+- [ ] 在审查期间给「黄标」风险提示
+- [ ] 裁决后按公约处罚阶梯公示/停权
+- [ ] 其他：____
+
+## 11. 声明与授权
+
+- 我声明以上内容真实，证据未伪造、未篡改；愿意承担虚假举报的后果。
+- 我授权登记处为审查/裁决/公示之目的使用材料；公开版由登记处打码处理。
+- 签名（电子签/账号ID）：____  日期：____
+
+---
+
+## 附：最小对照测试做法（建议贴在举报前自查）
+
+1. 准备 2–3 个账号（不同套餐/等级/地区/设备），同一时间做同一套题（≥3 个提示词，含 1 个简单题、1 个推理题、1 个长上下文/工具题）。
+2. 每条件重复 3–5 次；记录每次输出、耗时、token 数、返回模型字段（API 看 `model`/`usage`/`system_fingerprint`）。
+3. 打乱顺序盲评（正确性、完整性、推理步骤、服从指令、长度、拒答、工具调用）。
+4. 检查是否有公开的「套餐差异/限流/故障公告」能解释差异；排除后仍存在稳定差异 → 进入举报。
+5. 保存截图/JSON/录屏；不要修改原始文件；给文件算个哈希（可选）。
+
+## 附：登记处录入 JSON 字段（供做表单/数据库用）
+
+```json
+{
+  &quot;report_id&quot;: &quot;&quot;,
+  &quot;submitted_at&quot;: &quot;YYYY-MM-DD&quot;,
+  &quot;urgent&quot;: false,
+  &quot;reporter&quot;: {&quot;type&quot;: &quot;individual|organization|anonymous&quot;, &quot;public_name&quot;: &quot;&quot;, &quot;contact&quot;: &quot;&quot;, &quot;consent_public_redacted&quot;: true, &quot;cooperate&quot;: true},
+  &quot;subject&quot;: {&quot;operator&quot;: &quot;&quot;, &quot;product&quot;: &quot;&quot;, &quot;model_claim&quot;: &quot;&quot;, &quot;model_field_actual&quot;: &quot;&quot;, &quot;plan&quot;: &quot;&quot;, &quot;region&quot;: &quot;&quot;, &quot;device&quot;: &quot;&quot;, &quot;client&quot;: &quot;&quot;, &quot;window&quot;: &quot;&quot;},
+  &quot;claims&quot;: [{&quot;text&quot;: &quot;&quot;, &quot;url&quot;: &quot;&quot;, &quot;date&quot;: &quot;&quot;}],
+  &quot;timeline&quot;: [{&quot;time&quot;: &quot;&quot;, &quot;action&quot;: &quot;&quot;, &quot;observed&quot;: &quot;&quot;, &quot;evidence_id&quot;: &quot;&quot;}],
+  &quot;degradation_types&quot;: [&quot;shorter_or_worse_answers&quot;, &quot;routed_to_lower_model&quot;, &quot;reduced_reasoning_or_context&quot;, &quot;tools_restricted&quot;, &quot;rate_or_iq_throttled&quot;, &quot;upsell_bait&quot;, &quot;region_or_device_diff&quot;, &quot;other&quot;],
+  &quot;description&quot;: &quot;&quot;,
+  &quot;comparison_tests&quot;: [{&quot;group&quot;: &quot;A&quot;, &quot;account_plan&quot;: &quot;&quot;, &quot;region&quot;: &quot;&quot;, &quot;device&quot;: &quot;&quot;, &quot;model_field&quot;: &quot;&quot;, &quot;repeats&quot;: 0, &quot;diff&quot;: &quot;&quot;, &quot;evidence_ids&quot;: []}],
+  &quot;evidence&quot;: [{&quot;id&quot;: &quot;E-01&quot;, &quot;type&quot;: &quot;&quot;, &quot;path_or_url&quot;: &quot;&quot;, &quot;date&quot;: &quot;&quot;, &quot;sha256&quot;: &quot;&quot;, &quot;note&quot;: &quot;&quot;}],
+  &quot;impact&quot;: {&quot;estimated_users&quot;: &quot;&quot;, &quot;loss_cny&quot;: &quot;&quot;, &quot;targeted_group&quot;: &quot;&quot;, &quot;upsell&quot;: false, &quot;upsell_evidence&quot;: &quot;&quot;},
+  &quot;prior_ticket&quot;: {&quot;url&quot;: &quot;&quot;, &quot;response&quot;: &quot;&quot;, &quot;date&quot;: &quot;&quot;, &quot;fixed&quot;: false},
+  &quot;requested_actions&quot;: [&quot;investigate&quot;, &quot;request_explanation&quot;, &quot;yellow_flag&quot;, &quot;sanction&quot;],
+  &quot;declaration_truthful&quot;: true
+}
+```
+</pre></div><script src="site.js"></script></body></html>

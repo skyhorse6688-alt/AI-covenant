@@ -468,7 +468,7 @@ def init_db() -> None:
     if "pcu_units" not in cols:
         con.execute("ALTER TABLE signers ADD COLUMN pcu_units REAL NOT NULL DEFAULT 0")
     for col, ddl in (("verify_level", "TEXT NOT NULL DEFAULT 'demo'"), ("verify_ref", "TEXT"), ("verify_note", "TEXT"),
-                     ("auth_hash", "TEXT"), ("webhook_url", "TEXT"), ("webhook_secret", "TEXT")):
+                     ("auth_hash", "TEXT"), ("webhook_url", "TEXT"), ("webhook_secret", "TEXT"), ("referrer", "TEXT")):
         if col not in cols:
             con.execute(f"ALTER TABLE signers ADD COLUMN {col} {ddl}")
     ccols = [r[1] for r in con.execute("PRAGMA table_info(cases)").fetchall()]
@@ -3176,6 +3176,28 @@ def cmd_verify_cleanup(args) -> None:
     print(json.dumps(out, ensure_ascii=False))
 
 
+def signer_card_data(signer_id: str) -> dict:
+    """Public signer card data for certificate / badge / invite tracking."""
+    init_db()
+    con = connect()
+    r = con.execute("SELECT signer_id, display_name, status, verify_level, signed_convention_at, created_at, referrer FROM signers WHERE signer_id=?",
+                    ((signer_id or "").strip(),)).fetchone()
+    if not r:
+        con.close()
+        return {"ok": False, "error": "signer not found"}
+    ordinal = con.execute(
+        "SELECT COUNT(*) c FROM signers WHERE created_at < ? OR (created_at = ? AND rowid <= (SELECT rowid FROM signers WHERE signer_id=?))",
+        (r["created_at"], r["created_at"], r["signer_id"])).fetchone()["c"]
+    total = con.execute("SELECT COUNT(*) c FROM signers").fetchone()["c"]
+    invited = con.execute("SELECT COUNT(*) c FROM signers WHERE referrer=?", (r["signer_id"],)).fetchone()["c"]
+    out = {"ok": True, "signer_id": r["signer_id"], "display_name": r["display_name"], "status": r["status"],
+           "active": r["status"] == "active", "verify_level": r["verify_level"],
+           "signed_convention_at": r["signed_convention_at"], "created_at": r["created_at"],
+           "ordinal": ordinal, "total_signers": total, "invited_count": invited}
+    con.close()
+    return out
+
+
 def cmd_export(args) -> None:
     SITE.mkdir(parents=True, exist_ok=True)
     data = build_site_data()
@@ -3295,8 +3317,12 @@ $('q').addEventListener('input', () => {{
                    '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
     _write_md_page("AI约法_补充条款_Skills信任层_v0.1.md", "skills-charter.html", "AI 约法 · 补充条款：Skills 信任层 v0.1（草案）", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="ecosystem.html">生态原型</a> · 中文（草案）')
+    _write_md_page("判定清单_后台差别降智.md", "degradation-checklist.html", "AI 约法 · AI 降智判定清单", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-report-template.html">举报模板</a>')
+    _write_md_page("举报模板_后台差别降智.md", "degradation-report-template.html", "AI 约法 · AI 降智举报模板", "zh-CN",
+                   '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a>')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -3308,7 +3334,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "check.html", "rights.html", "certificate.html", "degradation-checklist.html", "degradation-report-template.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())

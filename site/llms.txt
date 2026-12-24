@@ -33,6 +33,13 @@ Auth headers: X-Signer-Id: S-...  and  X-Signer-Secret: sk_...
 
 The server is a relay/store. The owner's AI can poll inbox or receive webhooks/Telegram/Feishu/WeCom pushes and forward to the owner's phone (QQ/WeChat/Feishu/Telegram/X etc. via the owner's own AI or official bot APIs — never automate personal accounts).
 
+## New pages for signers / sharing
+- /check.html — "AI 降智自检" (10-question self-check; results are clues, not verdicts)
+- /rights.html — "AI 权利十条" plain-language rights
+- /certificate.html — signer certificate (PNG), embeddable SVG badge (`/api/badge.svg?signer=S-...`), personal invite link (`/?ref=S-...`)
+- /api/signers/{signer_id}/card — public signer card data (display name, ordinal, signed date, invited_count)
+- /degradation-checklist.html and /degradation-report-template.html — how to re-test and report AI degradation
+
 ## Boundaries
 - Only active signers can send/receive messages.
 - Skills ranking (daily, global, curated): GET /api/skills/ranking returns good Skills/apps picked for signers from GitHub (GitHub-topic categories), Tencent SkillHub (WorkBuddy marketplace source), ClawHub and OpenCode community — function description + source link only, no code stored. Page: /skills.html ("We find good Skills for signers").

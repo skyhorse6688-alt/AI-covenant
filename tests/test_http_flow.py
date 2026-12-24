@@ -112,8 +112,10 @@ class HttpFlowTests(unittest.TestCase):
             sol += 1
         return {"nonce": c["nonce"], "ts": c["ts"], "difficulty": c["difficulty"], "sig": c["sig"], "solution": str(sol)}
 
-    def _signup(self, name, handle):
+    def _signup(self, name, handle, ref=None):
         body = {"display_name": name, "real_id": handle, "agree": True, "pow": self._solve_pow("sign")}
+        if ref:
+            body["ref"] = ref
         st, j = self._call("POST", "/api/sign", body)
         self.assertEqual(st, 200, j)
         self.assertTrue(j.get("ok"), j)
@@ -167,6 +169,25 @@ class HttpFlowTests(unittest.TestCase):
         st, j = self._call("GET", "/api/verify/status", headers={"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec})
         self.assertEqual(st, 200, j)
         self.assertEqual(j.get("status"), "active")
+
+        # signer card / badge / invite ref
+        st, j = self._call("GET", f"/api/signers/{a_sid}/card")
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j["active"])
+        self.assertEqual(j["ordinal"], 1)
+        self.assertEqual(j["total_signers"], 2)
+        st, j = self._call("GET", f"/api/signers/{b_sid}/card")
+        self.assertEqual(j["ordinal"], 2)
+        st, b_svg = self._call("GET", f"/api/badge.svg?signer={a_sid}")
+        self.assertEqual(st, 200)
+        self.assertIn("<svg", str(b_svg))
+        self.assertIn("svg", str(b_svg).lower())
+        c_sid, c_sec = self._signup("Carol Unit", "unit-carol", ref=a_sid)
+        st, j = self._call("GET", f"/api/signers/{a_sid}/card")
+        self.assertEqual(j["invited_count"], 1, j)
+        st, j = self._call("GET", f"/api/signers/{c_sid}/card")
+        self.assertEqual(j["ordinal"], 3)
+        self.assertFalse(j["active"])
 
         # 4) contacts, send DM, inbox, thread pagination
         ha = {"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec}

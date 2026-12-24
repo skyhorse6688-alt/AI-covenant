@@ -79,10 +79,13 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
     <a href="registry.html">登记处</a>
     <a href="verify.html">人工验证</a>
     <a href="join.html">AI 引导签署</a>
+    <a href="check.html">AI 降智自检</a>
+    <a href="rights.html">AI 权利十条</a>
     <a href="chat.html">聊天</a>
     <a href="api.html">API 接入</a>
     <a href="ecosystem.html">生态原型</a>
     <a href="skills.html">Skills 推荐榜</a>
+    <a href="certificate.html">签署证书</a>
     <a href="convention.html">公约全文</a>
     <a href="en.html">EN</a>
   </div>
@@ -279,6 +282,8 @@ renderStats(D); renderPcu(D); renderLedger(D); renderSigners(D); refreshFromApi(
 
 const isFile = location.protocol === 'file:';
 if(isFile) $('file-warn').style.display='block';
+const urlRef = new URLSearchParams(location.search).get('ref') || '';
+try{ if(urlRef && /^S-[A-Za-z0-9]+$/.test(urlRef)) localStorage.setItem('aic_ref', urlRef); }catch(e){}
 function copyText(text, okLabel){
   try{ navigator.clipboard.writeText(text).then(()=>{}, ()=>{}); }catch(e){}
   return okLabel || '已复制';
@@ -291,6 +296,7 @@ $('sign-form').addEventListener('submit', async (e)=>{
     real_id: $('real_id').value.trim(),
     agree: $('agree').checked
   };
+  try{ const r = localStorage.getItem('aic_ref') || urlRef || ''; if(r) body.ref = r; }catch(e){ if(urlRef) body.ref = urlRef; }
   if(!body.display_name || !body.real_id || !body.agree){ return; }
   if(isFile){
     msg.className='msg err'; msg.textContent='请通过正式站点 https://aicovenant.top/ 打开本页再签署。';
@@ -310,7 +316,7 @@ $('sign-form').addEventListener('submit', async (e)=>{
         msg.innerHTML = '<div>签署申请已提交（状态 <b>pending</b>，等待管理员人工核验激活）。</div>'
           + '<div style="margin-top:8px">你的签署者 ID：<b class="mono" id="sid_out"></b> <button type="button" class="btn" style="padding:2px 8px;font-size:12px;min-height:24px" id="copy_sid">复制</button></div>'
           + '<div style="margin-top:4px">一次性密钥 signer_secret（只显示这一次，请立即妥善保存）：<br><b class="mono" id="sec_out"></b> <button type="button" class="btn" style="padding:2px 8px;font-size:12px;min-height:24px" id="copy_sec">复制</button></div>'
-          + '<div class="muted" style="margin-top:6px">管理员批准后状态变为 active，并开始每日 PCP 记录。点下面按钮会把两项凭据自动带入人工核验页（仅保存在本标签页 sessionStorage，关闭标签页即清除）。</div>'
+          + '<div class="muted" style="margin-top:6px">管理员批准后状态变为 active，并开始每日 PCP 记录；通过后可生成自己的签署证书、徽章与邀请链接。点下面按钮会把两项凭据自动带入人工核验页（仅保存在本标签页 sessionStorage，关闭标签页即清除）。</div>'
           + '<div style="margin-top:10px"><a class="btn primary" href="verify.html" id="go_verify">下一步：提交人工核验（自动带入凭据）→</a></div>';
         $('sid_out').textContent = j.signer_id;
         $('sec_out').textContent = j.signer_secret;

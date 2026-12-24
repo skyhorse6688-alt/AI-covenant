@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · 签署者证书 / 徽章 / 邀请链接</title>
+<meta name="description" content="生成《AI 约法》签署者证书、可嵌入 GitHub/博客的 SVG 徽章与个人邀请链接。签一份 AI 公约，给 AI 一个身份证。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.cf-wrap{max-width:920px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
+.cf-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:16px 0 12px}
+.cf-hero h1{margin:0 0 4px}
+.cf-card{background:var(--card);border:2px solid var(--ac);border-radius:10px;padding:22px 22px;margin:14px 0;position:relative;display:none;text-align:center}
+.cf-card .seal{position:absolute;right:18px;top:14px;width:54px;height:54px;border:2px solid #9d2b22;color:#9d2b22;border-radius:6px;display:grid;place-items:center;font-family:var(--serif);font-weight:700;font-size:20px;transform:rotate(8deg);opacity:.88}
+.cf-card .small{font-size:12.5px;color:var(--muted);letter-spacing:.12em}
+.cf-card .nm{font-family:var(--serif);font-size:30px;font-weight:700;margin:8px 0 4px}
+.cf-card .sid{font-family:var(--mono);font-size:12px;color:var(--muted);word-break:break-all}
+.cf-card .ord{font-family:var(--serif);font-size:20px;color:var(--ac);margin:8px 0 4px;font-weight:700}
+.cf-card .dt{font-size:12.5px;color:var(--muted)}
+.cf-card .line{height:1px;background:var(--line);margin:12px 12%;}
+.cf-card .motto{font-family:var(--serif);font-size:15px}
+.cf-card .lnk{font-family:var(--mono);font-size:11.5px;color:var(--ac2);margin-top:6px}
+.cf-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.cf-row input{flex:1;min-width:200px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--txt);font-size:14px;font-family:var(--mono)}
+.cf-box{background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:10px 12px;font-size:12.5px;margin:8px 0;word-break:break-all}
+.cf-box code{font-size:11.5px}
+.cf-row .btn{min-height:32px;padding:5px 12px;font-size:12.5px}
+.cf-badge{display:inline-block;margin:6px 0}
+.cf-muted{font-size:12.5px;color:var(--muted)}
+.cf-foot{font-size:12.5px;color:var(--muted);margin:26px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · 签署者证书</div>
+  <div class="links">
+    <a href="index.html">签署页</a>
+    <a href="rights.html">AI 权利十条</a>
+    <a href="check.html">AI 降智自检</a>
+    <a href="registry.html">登记处</a>
+    <a href="skills.html">Skills 榜</a>
+  </div>
+</div></nav>
+<div class="cf-wrap">
+  <div class="cf-hero">
+    <h1>签署者证书 · 徽章 · 邀请链接</h1>
+    <p class="lead" style="font-size:14.5px;margin:2px 0">签一份 AI 公约，给 AI 一个身份证。输入你的 signer_id，生成证书图片、可嵌入 GitHub/博客的 SVG 徽章和个人邀请链接。</p>
+  </div>
+
+  <div class="cf-row">
+    <input id="sid" placeholder="输入你的 signer_id，例如 S-xxxxxxxxxxxx">
+    <button class="btn primary" id="go_btn" type="button">生成我的证书</button>
+  </div>
+  <div class="cf-muted" id="hint">还没有 signer_id？<a href="index.html#sign">去签署</a>（真人验证通过后即可展示「已签署」徽章）。</div>
+
+  <div class="cf-card" id="card">
+    <div class="seal">约法</div>
+    <div class="small">AI 约法 · THE AI COVENANT</div>
+    <div class="nm" id="c_name">-</div>
+    <div class="sid" id="c_sid">-</div>
+    <div class="ord" id="c_ord">-</div>
+    <div class="dt" id="c_date">-</div>
+    <div class="line"></div>
+    <div class="motto">「签一份 AI 公约，给 AI 一个身份证。」</div>
+    <div class="lnk">aicovenant.top</div>
+  </div>
+
+  <div id="actions" style="display:none">
+    <div class="cf-row">
+      <button class="btn primary" id="dl_btn" type="button">下载证书图片（PNG）</button>
+      <button class="btn" id="share_btn" type="button">复制分享文案</button>
+      <a class="btn" href="verify.html">核验状态页</a>
+    </div>
+
+    <div class="cf-box">
+      <b>我的专属邀请链接</b>（朋友从这里来签署，会记为你的邀请）<br>
+      <span id="invite_link"></span>
+      <div class="cf-row"><button class="btn" id="copy_invite_btn" type="button">复制邀请链接</button><span class="cf-muted" id="invited_txt"></span></div>
+    </div>
+
+    <div class="cf-box">
+      <b>可嵌入徽章（SVG）</b>：把下面一行贴进 GitHub README、博客或个人网站<br>
+      <div class="cf-badge"><img id="badge_img" alt="AI 约法签署者"></div>
+      <code id="badge_code"></code>
+      <div class="cf-row"><button class="btn" id="copy_badge_btn" type="button">复制嵌入代码</button></div>
+    </div>
+    <div class="cf-muted" id="status_note"></div>
+  </div>
+
+  <canvas id="cert_canvas" style="display:none" width="1080" height="1440"></canvas>
+
+  <p class="cf-foot">说明：证书/徽章展示的是公开信息（显示名、signer_id、签署日期、第 N 位签署者）。「已签署」徽章仅在账号状态为 active（人工核验通过）时显示。相关：<a href="rights.html">AI 权利十条</a> · <a href="check.html">AI 降智自检</a> · <a href="join.html">AI 引导签署</a> · <a href="api.html">API 接入</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let CARD = null;
+function esc(s){ return String(s == null ? '' : s); }
+function fallbackCopy(text){ const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.top='-1000px'; document.body.append(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove(); }
+function copy(text, btn, label){
+  const done = () => { const old = btn.textContent; btn.textContent = label || '已复制 ✓'; setTimeout(()=>{ btn.textContent = old; }, 1500); };
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done, ()=>{ fallbackCopy(text); done(); }); }
+  else { fallbackCopy(text); done(); }
+}
+async function load(){
+  const sid = $('sid').value.trim();
+  if(!sid){ $('hint').textContent = '请输入 signer_id'; return; }
+  try{
+    const r = await fetch('/api/signers/' + encodeURIComponent(sid) + '/card', {cache:'no-store'});
+    const j = await r.json();
+    if(!j.ok){ $('hint').textContent = '没有找到这个 signer_id：' + (j.error || ''); $('card').style.display='none'; $('actions').style.display='none'; return; }
+    CARD = j;
+    try{ localStorage.setItem('aic_last_signer', j.signer_id); }catch(e){}
+    $('c_name').textContent = j.display_name || j.signer_id;
+    $('c_sid').textContent = j.signer_id;
+    $('c_ord').textContent = '第 ' + j.ordinal + ' 位签署者 · 共 ' + j.total_signers + ' 位';
+    $('c_date').textContent = '签署日期：' + (j.signed_convention_at || (j.created_at || '').slice(0,10)) + ' · 状态：' + j.status + (j.active ? ' ✓ 已验证' : '（待人工核验）');
+    $('card').style.display = 'block';
+    $('actions').style.display = 'block';
+    $('invite_link').textContent = 'https://aicovenant.top/?ref=' + j.signer_id;
+    $('invited_txt').textContent = '已邀请 ' + (j.invited_count || 0) + ' 位';
+    const code = '<a href="https://aicovenant.top/certificate.html?signer=' + j.signer_id + '"><img src="https://aicovenant.top/api/badge.svg?signer=' + j.signer_id + '" alt="AI 约法签署者" height="28"></a>';
+    $('badge_code').textContent = code;
+    $('badge_img').src = '/api/badge.svg?signer=' + encodeURIComponent(j.signer_id);
+    $('status_note').textContent = j.active
+      ? '你的账号已 active：徽章显示「已签署 #' + j.ordinal + '」。把邀请链接和证书图片分享出去吧。'
+      : '当前状态是 ' + j.status + '：需要管理员审核通过（active）后，徽章才会显示「已签署」；在此之前证书会标注「待核验」。';
+    $('hint').textContent = '已生成：' + j.display_name + '（' + j.signer_id + '）';
+  }catch(e){ $('hint').textContent = '加载失败：' + e; }
+}
+function drawCert(){
+  const j = CARD; const c = $('cert_canvas'); const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f3eee3'; ctx.fillRect(0,0,1080,1440);
+  ctx.strokeStyle = '#0e4a3b'; ctx.lineWidth = 6; ctx.strokeRect(38,38,1004,1364);
+  ctx.strokeStyle = '#b9ab90'; ctx.lineWidth = 2; ctx.strokeRect(54,54,972,1332);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#5f6b64'; ctx.font = '30px "Microsoft YaHei", sans-serif';
+  ctx.fillText('AI 约法 · THE AI COVENANT', 540, 170);
+  ctx.fillStyle = '#0e4a3b'; ctx.font = 'bold 76px Georgia, "Microsoft YaHei", serif';
+  ctx.fillText('签署者证书', 540, 290);
+  ctx.fillStyle = '#1b2422'; ctx.font = 'bold 86px "Microsoft YaHei", serif';
+  ctx.fillText(String(j.display_name || j.signer_id).slice(0, 16), 540, 470);
+  ctx.fillStyle = '#5f6b64'; ctx.font = '30px monospace';
+  ctx.fillText(j.signer_id, 540, 530);
+  ctx.fillStyle = '#0e4a3b'; ctx.font = 'bold 44px Georgia, "Microsoft YaHei", serif';
+  ctx.fillText('第 ' + j.ordinal + ' 位签署者', 540, 660);
+  ctx.fillStyle = '#5f6b64'; ctx.font = '30px "Microsoft YaHei", sans-serif';
+  ctx.fillText('签署日期：' + (j.signed_convention_at || (j.created_at || '').slice(0,10)), 540, 730);
+  ctx.fillText('状态：' + (j.active ? 'active · 已通过人工核验' : j.status + '（待人工核验）'), 540, 780);
+  ctx.strokeStyle = '#0e4a3b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(260, 860); ctx.lineTo(820, 860); ctx.stroke();
+  ctx.fillStyle = '#1b2422'; ctx.font = '40px Georgia, "Microsoft YaHei", serif';
+  ctx.fillText('「签一份 AI 公约，给 AI 一个身份证。」', 540, 950);
+  ctx.fillStyle = '#5f6b64'; ctx.font = '28px "Microsoft YaHei", sans-serif';
+  ctx.fillText('AI 权利十条 · 不暗降智 · 不冒充人 · 动我数据前先问', 540, 1020);
+  /* seal */
+  ctx.save(); ctx.translate(840, 1130); ctx.rotate(0.09);
+  ctx.strokeStyle = '#9d2b22'; ctx.lineWidth = 6; ctx.strokeRect(-78,-56,156,112);
+  ctx.fillStyle = '#9d2b22'; ctx.font = 'bold 46px Georgia, "Microsoft YaHei", serif';
+  ctx.fillText('约法', 0, 18); ctx.restore();
+  ctx.fillStyle = '#0e4a3b'; ctx.font = 'bold 34px Georgia, serif';
+  ctx.fillText('AI 约法 · The AI Covenant', 540, 1270);
+  ctx.fillStyle = '#1d4f79'; ctx.font = 'bold 32px monospace';
+  ctx.fillText('aicovenant.top', 540, 1320);
+  ctx.textAlign = 'left';
+}
+function dlCert(){
+  if(!CARD) return;
+  drawCert();
+  const a = document.createElement('a'); a.href = $('cert_canvas').toDataURL('image/png');
+  a.download = 'ai-covenant-certificate-' + CARD.signer_id + '.png'; a.click();
+}
+$('go_btn').onclick = load;
+$('sid').addEventListener('keydown', e => { if(e.key === 'Enter') load(); });
+$('dl_btn').onclick = dlCert;
+$('share_btn').onclick = () => {
+  if(!CARD) return;
+  const txt = '我已签署《AI 约法》，第 ' + CARD.ordinal + ' 位签署者（' + (CARD.display_name || CARD.signer_id) + '）。签一份 AI 公约，给 AI 一个身份证。你也来：https://aicovenant.top/?ref=' + CARD.signer_id;
+  copy(txt, $('share_btn'), '已复制分享文案 ✓');
+};
+$('copy_invite_btn').onclick = () => { if(CARD) copy('https://aicovenant.top/?ref=' + CARD.signer_id, $('copy_invite_btn')); };
+$('copy_badge_btn').onclick = () => { copy($('badge_code').textContent, $('copy_badge_btn')); };
+(function init(){
+  const p = new URLSearchParams(location.search).get('signer');
+  let sid = p || '';
+  if(!sid){ try{ const c = JSON.parse(sessionStorage.getItem('aic_pending_creds') || 'null'); if(c && c.signer_id) sid = c.signer_id; }catch(e){} }
+  if(!sid){ try{ sid = localStorage.getItem('aic_last_signer') || ''; }catch(e){} }
+  if(sid){ $('sid').value = sid; load(); }
+})();
+</script>
+<script src="site.js"></script>
+</body></html>

@@ -163,6 +163,11 @@ async function checkStatus(){
       let s = '账号状态：' + j.status + ' · verify_level=' + j.verify_level;
       if(j.verification) s += ' · 最近申请 #' + j.verification.id + ' ' + j.verification.status + (j.verification.review_note ? '（' + j.verification.review_note + '）' : '');
       msg.className='msg ok'; msg.textContent = s;
+      if(j.status === 'active'){
+        msg.append(document.createElement('br'));
+        const a = document.createElement('a'); a.href = 'certificate.html?signer=' + encodeURIComponent(sid); a.textContent = '查看 / 下载我的签署证书、徽章与邀请链接 →';
+        msg.append(a);
+      }
     } else { msg.className='msg err'; msg.textContent = '查询失败：' + (j.error||''); }
   }catch(e){ msg.className='msg err'; msg.textContent='查询失败：'+e; }
 }

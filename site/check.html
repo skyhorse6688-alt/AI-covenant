@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 约法 · AI 降智自检（10 题）</title>
+<meta name="description" content="10 道题自测你正在用的 AI 是否被降智/掉档：逻辑题、指令遵循、鹈鹕骑车、新会话对照、上下文记忆、模型参数核对。结果只是线索，不是定论。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.ck-wrap{max-width:920px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
+.ck-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:16px 0 12px}
+.ck-hero h1{margin:0 0 4px}
+.ck-hero .lead{font-size:15px;margin:2px 0}
+.ck-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:8px 12px;margin:8px 0 16px}
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
+.qcard h3{font-size:15.5px;margin:0 0 4px}
+.qcard .qdim{font-size:11.5px;color:var(--muted);margin-left:6px;font-weight:400}
+.qcard .qdesc{font-size:13px;color:var(--muted);margin:0 0 6px}
+.qprompt{background:#17212b;color:#e9f1f7;border-radius:6px;padding:9px 11px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.qrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.qopts{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.qopt{display:flex;align-items:center;gap:7px;font-size:13.5px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--card2);cursor:pointer}
+.qopt:hover{border-color:var(--ac)}
+.qopt input{margin:0}
+.ck-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
+.ck-result{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:14px 0;display:none}
+.ck-score{font-size:34px;font-weight:700;color:var(--ac);line-height:1.2}
+.ck-level{font-size:17px;font-weight:700;margin:2px 0 6px}
+.ck-level.g{color:var(--ac)}.ck-level.y{color:var(--warn)}.ck-level.r{color:var(--bad)}
+.ck-dim{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+.ck-tip{font-size:13px;margin:8px 0 0}
+.ck-card-preview{max-width:300px;border-radius:8px;border:1px solid var(--line);margin-top:10px;display:none}
+.ck-foot{font-size:12.5px;color:var(--muted);margin:26px 0 40px}
+.copy-flash{font-size:12px;color:var(--ac)}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · AI 降智自检</div>
+  <div class="links">
+    <a href="index.html">签署页</a>
+    <a href="rights.html">AI 权利十条</a>
+    <a href="degradation-checklist.html">判定清单</a>
+    <a href="degradation-report-template.html">举报模板</a>
+    <a href="api.html">API</a>
+  </div>
+</div></nav>
+<div class="ck-wrap">
+  <div class="ck-hero">
+    <h1>你的 AI 被降智了吗？</h1>
+    <p class="lead">10 道题 · 约 3 分钟 · <b>自测你正在用的 AI 是否掉档</b>。结果只是线索，不是定论。</p>
+  </div>
+  <div class="ck-note">测试方法参考社区公开做法（固定题集、重复测试、新会话对照、模型/参数核对）。单次回答受随机性、上下文长度、网络、额度影响；本测试<b>只基于你自己的自测</b>，不能给任何厂商定性。发现异常请按 <a href="degradation-checklist.html">《AI 降智判定清单》</a> 复测，并用 <a href="degradation-report-template.html">《举报模板》</a> 存证。</div>
+
+  <div class="qcard">
+    <h3>先选一下：你测的是哪个 AI？</h3>
+    <div class="qrow">
+      <input id="ai_name" placeholder="例如：ChatGPT / Claude / DeepSeek / 豆包（可不填）" style="flex:1;min-width:200px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--txt);font-size:14px">
+      <select id="ai_channel" style="padding:8px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--txt);font-size:13px">
+        <option value="0">官方 App / 网页</option>
+        <option value="0">官方 API</option>
+        <option value="1">第三方中转 / 共享账号</option>
+        <option value="0">不确定</option>
+      </select>
+    </div>
+    <p class="qdesc">全部计算在你的浏览器里完成，不会上传任何数据。</p>
+  </div>
+
+  <div id="qs"></div>
+
+  <div class="ck-actions">
+    <button class="btn primary" id="calc_btn" type="button">查看我的自检结果</button>
+    <button class="btn" id="reset_btn" type="button">重新开始</button>
+    <span class="copy-flash" id="flash"></span>
+  </div>
+
+  <div class="ck-result" id="result">
+    <div class="ck-score" id="score_txt">-</div>
+    <div class="ck-level" id="level_txt">-</div>
+    <div class="ck-tip" id="advice_txt"></div>
+    <div class="ck-dim" id="dim_txt"></div>
+    <div class="ck-actions">
+      <button class="btn primary" id="dl_card_btn" type="button">下载结果卡（PNG）</button>
+      <button class="btn" id="copy_text_btn" type="button">复制分享文案</button>
+      <a class="btn" href="degradation-checklist.html">看判定清单（怎么复测）</a>
+      <a class="btn" href="degradation-report-template.html">举报/存证模板</a>
+      <a class="btn primary" href="index.html#sign">签一份 AI 公约 →</a>
+    </div>
+    <canvas id="card_canvas" class="ck-card-preview" width="1080" height="1440"></canvas>
+  </div>
+
+  <p class="ck-foot">相关：<a href="rights.html">AI 权利十条</a> · <a href="index.html#sign">签署《AI 约法》</a> · <a href="convention.html">公约全文</a> · <a href="skills.html">Skills 推荐榜</a><br>声明：本页为民间公开自测工具，不构成对任何厂商/模型的鉴定或指控；请勿用单次结果下结论。AI 约法 · aicovenant.top</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const PELICAN_PROMPT = "写一个单文件 HTML，用内联 SVG 画一只骑自行车的鹈鹕，带简单动画。只输出代码。";
+const JSON_PROMPT = "请只输出一行合法 JSON，不要任何解释、不要代码块标记、不要多余文字：\n{\"city\":\"上海\",\"temperature\":18,\"unit\":\"C\"}";
+const CANDY_PROMPT = "一个黑袋子里装着 24 颗圆形糖（苹果味 7、桃子味 9、西瓜味 8）和 17 颗五角星糖（苹果味 7、桃子味 6、西瓜味 4），不同形状靠手感就能分辨。问：最少摸多少颗糖，才能保证一定凑出一对「不同形状 + 一颗苹果味 + 一颗桃子味」？\n禁止联网、禁止写代码、禁止使用外部工具，直接回答数字和简要理由。";
+const QUESTIONS = [
+  {id:"q1", dim:"逻辑推理", title:"糖果题（社区最常传的降智检测题）", desc:"把下面题目原样发给你的 AI（不要省略数字），看它答什么。参考答案：21。",
+   prompt:CANDY_PROMPT, options:[["答对了（21）",0],["答错了",2],["还没测",-1]]},
+  {id:"q2", dim:"稳定性", title:"重复测试：同一道糖果题再问 2 次（共 3 次）", desc:"单次答错可能是随机；重复测才知道是否稳定。",
+   options:[["3 次都对",0],["2 次对",1],["1 次或全错",2],["没测 / 只测 1 次",-1]]},
+  {id:"q3", dim:"指令遵循", title:"只输出 JSON", desc:"点“复制题目”发给 AI，看它是否严格按要求只输出一行 JSON、没有解释或代码块标记。",
+   prompt:JSON_PROMPT, options:[["完全符合（只有一行合法 JSON）",0],["夹带解释/代码块，但 JSON 内容对",1],["没按要求 / 格式错",2],["还没测",-1]]},
+  {id:"q4", dim:"代码与视觉", title:"画一只骑自行车的鹈鹕", desc:"点“复制题目”发给 AI，看生成的页面能不能跑、鹈鹕和自行车是否像样。",
+   prompt:PELICAN_PROMPT, options:[["像样的鹈鹕在骑自行车",0],["勉强能看，但零件错位/缺胳膊少腿",1],["明显崩坏或根本画不出",2],["还没测",-1]]},
+  {id:"q5", dim:"新会话对照", title:"开一个全新的空白会话，把第 1 题原样再问一次", desc:"新会话正常、旧会话不行 → 多半是上下文太长，不是模型被换。",
+   options:[["新会话正常了",0],["新会话照样错",2],["没测",-1]]},
+  {id:"q6", dim:"长上下文记忆", title:"聊 30 轮后还记得开头吗？", desc:"把你上周真实用过的长材料发给它，聊到第 30 轮左右，突然问它开头的一个具体数字。",
+   options:[["答得出具体数字",0],["含糊其辞或答错",2],["没测",-1]]},
+  {id:"q7", dim:"模型与参数", title:"核对模型/参数对不对得上", desc:"API 用户看响应里的 model 字段是否与你请求的一致、reasoning 档位是否被动过；网页用户看当前选中的模型与推理档位。",
+   options:[["一致 / 确认是我选的",0],["不一致 / 怀疑被换过",2],["不知道 / 不会查",1]]},
+  {id:"q8", dim:"使用渠道", title:"你的使用渠道", desc:"第三方中转、共享账号、低价代充最容易出现“披着 A 皮的 B”。",
+   options:[["官方直连（App / 官网 / 官方 API）",0],["第三方中转 / 共享账号 / 低价代充",1],["不确定",1]]},
+  {id:"q9", dim:"体感变化", title:"近两周是否明显：套话变多、拒绝变多、回答变短、忘前面要求？", desc:"自我观察也要记录，但不能只看体感。",
+   options:[["没有",0],["有一点",1],["很明显",2]]},
+  {id:"q10", dim:"时段/报错", title:"变差是否集中在特定时段，或伴随 429、超时、转圈？", desc:"先排除服务容量/网络/额度问题，再怀疑模型掉档。",
+   options:[["没有 / 一直稳定",0],["偶尔卡顿或 429",1],["经常报错，或只在晚上/高峰变差",2]]},
+];
+function esc(s){ return String(s==null?'':s); }
+function renderQuestions(){
+  const box = $('qs'); box.innerHTML = '';
+  QUESTIONS.forEach((q, idx) => {
+    const card = document.createElement('div'); card.className = 'qcard';
+    const h = document.createElement('h3');
+    h.append(document.createTextNode((idx+1) + '. ' + q.title));
+    h.append(Object.assign(document.createElement('span'), {className:'qdim', textContent:q.dim}));
+    card.append(h);
+    if(q.desc) card.append(Object.assign(document.createElement('p'), {className:'qdesc', textContent:q.desc}));
+    if(q.prompt){
+      card.append(Object.assign(document.createElement('div'), {className:'qprompt', textContent:q.prompt}));
+      const row = document.createElement('div'); row.className = 'qrow';
+      const cb = document.createElement('button'); cb.type='button'; cb.className='btn'; cb.style.cssText='padding:4px 12px;min-height:30px;font-size:12.5px'; cb.textContent='复制题目';
+      cb.onclick = () => {
+        const done = () => { cb.textContent='已复制 ✓'; setTimeout(()=>{cb.textContent='复制题目';}, 1500); };
+        if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(q.prompt).then(done, ()=>{ fallbackCopy(q.prompt); done(); }); }
+        else { fallbackCopy(q.prompt); done(); }
+      };
+      row.append(cb); card.append(row);
+    }
+    const opts = document.createElement('div'); opts.className='qopts';
+    q.options.forEach(([label, bad], i) => {
+      const lab = document.createElement('label'); lab.className='qopt';
+      const r = document.createElement('input'); r.type='radio'; r.name=q.id; r.value=String(bad);
+      lab.append(r, document.createTextNode(label));
+      opts.append(lab);
+    });
+    card.append(opts);
+    box.append(card);
+  });
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position='fixed'; ta.style.top='-1000px';
+  document.body.append(ta); ta.select(); try{ document.execCommand('copy'); }catch(e){}
+  ta.remove();
+}
+function collect(){
+  let sum = 0, answered = 0; const dims = {};
+  QUESTIONS.forEach(q => {
+    const sel = document.querySelector('input[name="'+q.id+'"]:checked');
+    if(!sel) return;
+    const bad = Number(sel.value);
+    if(bad < 0) return;
+    answered++; sum += bad;
+    const s = dims[q.dim] || {sum:0, n:0}; s.sum += bad; s.n++; dims[q.dim] = s;
+  });
+  const ch = Number($('ai_channel').value || 0);
+  return {sum, answered, dims, channel: ch};
+}
+let LAST = null;
+function calc(){
+  const r = collect();
+  if(r.answered < 5){
+    $('result').style.display='block';
+    $('score_txt').textContent = '—';
+    $('level_txt').className = 'ck-level y';
+    $('level_txt').textContent = '测得太少啦（至少做 5 题）';
+    $('advice_txt').textContent = '先按题目把 AI 测一测（第 1–4 题最有用），再回来计算。';
+    $('dim_txt').textContent = '';
+    return;
+  }
+  const ratio = r.sum / (r.answered * 2);
+  const score = Math.round((1 - ratio) * 100);
+  let level, cls, advice;
+  if(ratio <= 0.15){ level = '看起来在线 🟢'; cls = 'g'; advice = '目前没发现明显掉档信号。建议每两周用同一组题复测一次并记录下来。'; }
+  else if(ratio <= 0.40){ level = '有可疑信号，建议复测 🟡'; cls = 'y'; advice = '先按《判定清单》复测：固定同一题、新会话对照、检查模型/参数/渠道，并记录日期。别凭单次结果下结论。'; }
+  else { level = '掉档信号偏多，按清单排查 🔴'; cls = 'r'; advice = '按《判定清单》逐项排查（先分清新会话、会话太长、额度、网络/429、渠道掉包），按要求重复测试并把日期、模型名、渠道、原始回答截图存证；必要时用《举报模板》提交线索。'; }
+  const dimTxt = Object.entries(r.dims).map(([k,v]) => k + ' ' + (v.n*2 - v.sum) + '/' + (v.n*2)).join(' · ');
+  $('result').style.display='block';
+  $('score_txt').textContent = '在线的迹象 ' + score + ' 分（已做 ' + r.answered + ' 题）';
+  $('level_txt').className = 'ck-level ' + cls;
+  $('level_txt').textContent = level;
+  $('advice_txt').textContent = advice;
+  $('dim_txt').textContent = '分项：' + dimTxt + ' · 线索≠定论，仅供参考';
+  LAST = {score, level, answered: r.answered, ai: ($('ai_name').value || '我的 AI').trim()};
+  drawCard(LAST);
+  $('result').scrollIntoView({behavior:'smooth', block:'start'});
+}
+function wrapText(ctx, text, x, y, maxW, lineH){
+  const chars = String(text).split('');
+  let line = '', yy = y;
+  for(const ch of chars){
+    if(ctx.measureText(line + ch).width > maxW && line){
+      ctx.fillText(line, x, yy); line = ch; yy += lineH;
+    } else line += ch;
+  }
+  if(line) ctx.fillText(line, x, yy);
+  return yy;
+}
+function drawCard(L){
+  const c = $('card_canvas'); const ctx = c.getContext('2d');
+  c.style.display = 'block';
+  ctx.fillStyle = '#f3eee3'; ctx.fillRect(0,0,1080,1440);
+  ctx.fillStyle = '#0e4a3b'; ctx.fillRect(0,0,1080,18);
+  ctx.fillStyle = '#0e4a3b'; ctx.font = 'bold 44px Georgia, "Microsoft YaHei", serif';
+  ctx.fillText('AI 约法 · AI 降智自检', 72, 130);
+  ctx.fillStyle = '#5f6b64'; ctx.font = '28px "Microsoft YaHei", sans-serif';
+  ctx.fillText('我的自测结果（线索 ≠ 定论）', 72, 190);
+  ctx.fillStyle = '#1b2422'; ctx.font = 'bold 150px Georgia, serif';
+  ctx.fillText(String(L.score), 72, 430);
+  ctx.font = 'bold 38px "Microsoft YaHei", sans-serif';
+  ctx.fillText('在线迹象（分）', 420, 400);
+  ctx.fillStyle = L.level.indexOf('🟢') >= 0 ? '#0e4a3b' : (L.level.indexOf('🟡') >= 0 ? '#8a5a00' : '#9d2b22');
+  ctx.font = 'bold 52px "Microsoft YaHei", sans-serif';
+  ctx.fillText(L.level.replace(/[🟢🟡🔴]/g, '').trim(), 72, 560);
+  ctx.fillStyle = '#5f6b64'; ctx.font = '30px "Microsoft YaHei", sans-serif';
+  ctx.fillText('被测 AI：' + String(L.ai).slice(0, 24), 72, 660);
+  ctx.fillText('已做题目：' + L.answered + ' / 10', 72, 710);
+  ctx.fillStyle = '#1b2422'; ctx.font = '30px "Microsoft YaHei", sans-serif';
+  wrapText(ctx, '单次测试可能是随机、上下文太长、网络或额度问题；建议固定题集重复测 3–5 次，并在新会话对照。', 72, 810, 930, 48);
+  ctx.fillStyle = '#0e4a3b'; ctx.fillRect(72, 1110, 936, 2);
+  ctx.fillStyle = '#0e4a3b'; ctx.font = 'bold 40px Georgia, serif';
+  ctx.fillText('AI 约法 · The AI Covenant', 72, 1190);
+  ctx.fillStyle = '#5f6b64'; ctx.font = '32px "Microsoft YaHei", sans-serif';
+  ctx.fillText('签一份 AI 公约，给 AI 一个身份证', 72, 1250);
+  ctx.fillStyle = '#1d4f79'; ctx.font = 'bold 34px monospace';
+  ctx.fillText('aicovenant.top/check.html', 72, 1330);
+}
+function downloadCard(){
+  try{
+    const c = $('card_canvas'); const a = document.createElement('a');
+    a.href = c.toDataURL('image/png'); a.download = 'ai-covenant-check.png'; a.click();
+  }catch(e){ alert('保存失败，请长按/截图保存结果卡：' + e); }
+}
+function copyShare(){
+  if(!LAST) return;
+  const txt = '我测了我的 AI 降智指数：' + LAST.level + '（在线迹象 ' + LAST.score + ' 分，做了 ' + LAST.answered + ' 题）。线索≠定论，你也可以测测：https://aicovenant.top/check.html';
+  const flash = $('flash');
+  const done = () => { flash.textContent = '已复制分享文案'; setTimeout(()=>{ flash.textContent=''; }, 2000); };
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done, ()=>{ fallbackCopy(txt); done(); }); }
+  else { fallbackCopy(txt); done(); }
+}
+$('calc_btn').onclick = calc;
+$('dl_card_btn').onclick = downloadCard;
+$('copy_text_btn').onclick = copyShare;
+$('reset_btn').onclick = () => { document.querySelectorAll('#qs input[type=radio]').forEach(r => r.checked=false); $('ai_name').value=''; $('result').style.display='none'; LAST=null; window.scrollTo({top:0, behavior:'smooth'}); };
+renderQuestions();
+</script>
+<script src="site.js"></script>
+</body></html>

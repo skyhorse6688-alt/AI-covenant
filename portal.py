@@ -337,6 +337,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _svg(self, code: int, svg: str, cache: str = "no-store"):
+        data = svg.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(data)
+
     def _ip_hash(self) -> str:
         try:
             ip = self.client_address[0] if self.client_address else ""
@@ -785,6 +794,43 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True, "deliveries": rows, "count": len(rows)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path.startswith("/api/signers/") and path.endswith("/card"):
+            try:
+                parts = path.strip("/").split("/")
+                sid = urllib.parse.unquote(parts[2] if len(parts) >= 3 else "")
+                card = ai_law.signer_card_data(sid)
+                return self._json(200 if card.get("ok") else 404, card)
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/badge.svg":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (q.get("signer") or [""])[0].strip()
+                card = ai_law.signer_card_data(sid) if sid else {"ok": False}
+                left_bg, lw, rw, h = "#0e4a3b", 176, 128, 28
+                if card.get("ok") and card.get("active"):
+                    right_bg, right_txt = "#2ea44f", "已签署 #%d" % card["ordinal"]
+                    link = "https://aicovenant.top/certificate.html?signer=" + urllib.parse.quote(sid)
+                elif card.get("ok"):
+                    right_bg, right_txt = "#9a6700", "待核验"
+                    link = "https://aicovenant.top/verify.html"
+                else:
+                    right_bg, right_txt = "#6e7781", "未找到"
+                    link = "https://aicovenant.top/"
+                svg = (
+                    f'<svg xmlns="http://www.w3.org/2000/svg" width="{lw+rw}" height="{h}" role="img" aria-label="AI Covenant signer badge">'
+                    f'<a href="{link}" target="_blank">'
+                    f'<rect x="0" y="0" width="{lw+rw}" height="{h}" rx="5" fill="{left_bg}"/>'
+                    f'<rect x="{lw}" y="0" width="{rw}" height="{h}" rx="5" fill="{right_bg}"/>'
+                    f'<rect x="{lw}" y="0" width="8" height="{h}" fill="{right_bg}"/>'
+                    f'<g fill="#fff" font-family="Verdana,\'Microsoft YaHei\',sans-serif" font-size="11.5" font-weight="600">'
+                    f'<text x="{lw/2}" y="18.5" text-anchor="middle">AI 约法 · AI COVENANT</text>'
+                    f'<text x="{lw + rw/2}" y="18.5" text-anchor="middle">{right_txt}</text>'
+                    f'</g></a></svg>'
+                )
+                return self._svg(200, svg, cache="public, max-age=300")
+            except Exception as e:
+                return self._svg(500, '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="28"><text x="6" y="18" font-size="11">badge error</text></svg>')
         elif path == "/api/admin/verification-media":
             if not self._require_admin():
                 return
@@ -907,6 +953,7 @@ class Handler(SimpleHTTPRequestHandler):
         real_id = str(body.get("real_id") or "").strip()
         agree = bool(body.get("agree"))
         invite_code = str(body.get("invite_code") or "").strip().upper()
+        ref = str(body.get("ref") or "").strip()
         if not agree:
             return self._json(400, {"ok": False, "error": "必须先勾选同意公约"})
         if not display_name or len(display_name) > 40:
@@ -955,10 +1002,15 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(429, {"ok": False, "error": "rate limit: too many signups from this network, try later"})
                 secret = ai_law.new_signer_secret()
                 auth_hash = ai_law.signer_secret_hash(secret)
+                referrer = ""
+                if ref and ref != signer_id:
+                    rr = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (ref,)).fetchone()
+                    if rr and rr["status"] == "active":
+                        referrer = rr["signer_id"]
                 con.execute(
-                    "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at, auth_hash) "
-                    "VALUES(?,?,?,?,?,0,?,?,?)",
-                    (signer_id, display_name, "pending", today, today, now, now, auth_hash),
+                    "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at, auth_hash, referrer) "
+                    "VALUES(?,?,?,?,?,0,?,?,?,?)",
+                    (signer_id, display_name, "pending", today, today, now, now, auth_hash, referrer),
                 )
                 if require_invite and invite_code:
                     con.execute("UPDATE invite_codes SET used_count = used_count + 1 WHERE code_hash=?", (ai_law.invite_code_hash(invite_code),))

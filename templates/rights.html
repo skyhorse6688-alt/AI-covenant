@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 权利十条 · AI 约法通俗版</title>
+<meta name="description" content="AI 权利十条：不暗降智、不冒充人、动我数据前先问、花钱删数据要二次确认、AI 生成要标识、能申诉、数据能带走、规则不能偷偷改、不被当筹码、责任有人担。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.rt-wrap{max-width:920px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
+.rt-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:16px 18px;margin:16px 0 12px}
+.rt-hero h1{margin:0 0 4px}
+.rt-hero .lead{font-size:15px;margin:2px 0}
+.rt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:14px 0}
+.rt-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;position:relative}
+.rt-card .num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:99px;background:var(--ac);color:#fff;font-weight:700;font-size:13px;margin-right:8px}
+.rt-card h3{display:inline;font-size:17px}
+.rt-card .en{font-size:11.5px;color:var(--muted);letter-spacing:.02em;margin:2px 0 6px}
+.rt-card p{font-size:13.5px;margin:6px 0 8px}
+.rt-card .act{display:flex;gap:6px;flex-wrap:wrap}
+.rt-card .mini{padding:3px 9px;font-size:12px;min-height:26px}
+.rt-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:8px 12px;margin:8px 0 16px}
+.rt-cta{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 8px}
+.rt-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · AI 权利十条</div>
+  <div class="links">
+    <a href="index.html">签署页</a>
+    <a href="check.html">AI 降智自检</a>
+    <a href="convention.html">公约全文</a>
+    <a href="skills.html">Skills 榜</a>
+    <a href="api.html">API</a>
+  </div>
+</div></nav>
+<div class="rt-wrap">
+  <div class="rt-hero">
+    <h1>AI 权利十条</h1>
+    <p class="lead">《AI 约法》的通俗版：当手机只剩基础系统 + AI，你至少该拥有的 10 条底线。<br><span class="muted">（正式条款以 <a href="convention.html">公约全文</a> 为准；本页为方便传播的通俗改写）</span></p>
+  </div>
+  <div class="rt-note">每张卡片都可以点「下载海报」保存成 3:4 图片（适合发小红书/朋友圈），或复制文字。欢迎转发，让更多人知道自己的 AI 权利。</div>
+  <div class="rt-grid" id="grid"></div>
+  <div class="rt-cta">
+    <a class="btn primary" href="index.html#sign">签一份 AI 公约 →</a>
+    <a class="btn" href="check.html">测一测你的 AI 有没有被降智</a>
+    <a class="btn" href="certificate.html">查看/下载我的签署证书</a>
+  </div>
+  <p class="rt-foot">AI 约法 · The AI Covenant · <a href="index.html">aicovenant.top</a> · <a href="convention.html">公约全文</a> · <a href="join.html">AI 引导签署</a></p>
+</div>
+<script>
+const RIGHTS = [
+  {n:1, t:"不暗降智", en:"No stealth nerfing", d:"别偷偷把我的 AI 变笨：模型、推理档位、额度与路由变化要能说清楚。", poster:"别偷偷把我的 AI 变笨。\n模型、推理、额度、路由变了，请说清楚。"},
+  {n:2, t:"不冒充人", en:"No impersonating humans", d:"AI 不得冒充人类、冒充官方或其他身份；AI 生成的内容必须标识。", poster:"AI 不许冒充人。\nAI 生成的内容，请标明是 AI 做的。"},
+  {n:3, t:"动我数据前先问", en:"Ask before touching my data", d:"未经授权，不得读取我的通讯录、相册、麦克风、定位等隐私数据。", poster:"动我的数据之前，先问我。\n通讯录、相册、麦克风、定位，不授权就不许碰。"},
+  {n:4, t:"花钱、删数据、公开发布要二次确认", en:"Confirm before money / deletion / publishing", d:"涉及付款、删除数据、公开发布，必须经过我的二次确认（确认 + 验证）。", poster:"花我的钱、删我的东西、公开我的内容——\n必须先经过我二次确认。"},
+  {n:5, t:"我能知道它是 AI", en:"AI-generated must be labeled", d:"AI 生成的图文、视频、评论要明确标识，不能假装真人分享。", poster:"AI 生成的内容，要标明是 AI。\n别假装是真人分享。"},
+  {n:6, t:"出问题能申诉", en:"Right to appeal", d:"账号被限、被降权、被判违规，要有公开规则、人工复核和申诉恢复通道。", poster:"出了问题，我要能申诉。\n公开规则、人工复核、可以恢复。"},
+  {n:7, t:"我的数据我能带走", en:"Data portability", d:"我的聊天记录和数据，我能导出、能撤回、能注销。", poster:"我的聊天记录和数据，\n我要能带走、能撤回、能注销。"},
+  {n:8, t:"规则不能偷偷改", en:"No secret rule changes", d:"修改规则要公开提案、公开讨论、由签署者一人一票决定。", poster:"规则不能偷偷改。\n公开提案、公开讨论、一人一票。"},
+  {n:9, t:"不被当筹码", en:"Not a bargaining chip", d:"不拿我当交易筹码，不搞成瘾设计、强制续费和暗黑套路。", poster:"别拿我当筹码。\n不要成瘾设计、强制续费和暗黑套路。"},
+  {n:10, t:"责任有人担", en:"Someone is accountable", d:"AI 不是法律主体；出了事，责任归背后的实名主体，跑不掉。", poster:"AI 不是法律主体。\n出了事，背后的实名主体跑不掉。"},
+];
+function el(t, c, x){ const e=document.createElement(t); if(c) e.className=c; if(x!==undefined) e.textContent=x; return e; }
+function fallbackCopy(text){ const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.top='-1000px'; document.body.append(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove(); }
+function drawPoster(r){
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1440;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f3eee3'; ctx.fillRect(0,0,1080,1440);
+  ctx.fillStyle = '#0e4a3b'; ctx.fillRect(0,0,1080,20);
+  ctx.fillStyle = '#0e4a3b'; ctx.beginPath(); ctx.arc(120, 200, 62, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fbf8f0'; ctx.font = 'bold 64px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText(String(r.n), 120, 222);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#0e4a3b'; ctx.font = 'bold 84px "Microsoft YaHei", serif';
+  let y = 420; const titleLines = [];
+  let line = '';
+  for(const ch of r.t){ if(ctx.measureText(line+ch).width > 900){ titleLines.push(line); line = ch; } else line += ch; }
+  if(line) titleLines.push(line);
+  for(const l of titleLines){ ctx.fillText(l, 90, y); y += 108; }
+  ctx.fillStyle = '#5f6b64'; ctx.font = '36px Georgia, serif';
+  ctx.fillText('Right #' + r.n + ' · ' + r.en, 92, y + 10);
+  ctx.fillStyle = '#1b2422'; ctx.font = '52px "Microsoft YaHei", sans-serif';
+  let yy = y + 150;
+  for(const ll of r.poster.split('\n')){
+    let l2 = '';
+    for(const ch of ll){ if(ctx.measureText(l2+ch).width > 890){ ctx.fillText(l2, 92, yy); yy += 78; l2 = ch; } else l2 += ch; }
+    if(l2){ ctx.fillText(l2, 92, yy); yy += 86; }
+  }
+  ctx.fillStyle = '#0e4a3b'; ctx.fillRect(90, 1150, 900, 2);
+  ctx.fillStyle = '#0e4a3b'; ctx.font = 'bold 46px Georgia, "Microsoft YaHei", serif';
+  ctx.fillText('AI 约法 · AI 权利十条', 90, 1230);
+  ctx.fillStyle = '#5f6b64'; ctx.font = '34px "Microsoft YaHei", sans-serif';
+  ctx.fillText('签一份 AI 公约，给 AI 一个身份证', 90, 1295);
+  ctx.fillStyle = '#1d4f79'; ctx.font = 'bold 36px monospace';
+  ctx.fillText('aicovenant.top/rights.html', 90, 1365);
+  return c;
+}
+function downloadPoster(r){
+  const c = drawPoster(r);
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'ai-right-' + r.n + '.png'; a.click();
+}
+function cpText(r){
+  const txt = 'AI 权利第 ' + r.n + ' 条 · ' + r.t + '：' + r.d + '\n#AI约法 #AI权利十条 https://aicovenant.top/rights.html';
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(()=>{}, ()=>{ fallbackCopy(txt); }); else fallbackCopy(txt);
+}
+function render(){
+  const grid = document.getElementById('grid'); grid.innerHTML='';
+  for(const r of RIGHTS){
+    const card = el('div','rt-card');
+    const h = el('div');
+    h.append(el('span','num',String(r.n)), el('h3','',r.t));
+    card.append(h, el('div','en',r.en), el('p','',r.d));
+    const act = el('div','act');
+    const b1 = el('button','btn primary mini','下载海报'); b1.type='button'; b1.onclick = () => downloadPoster(r);
+    const b2 = el('button','btn mini','复制文字'); b2.type='button'; b2.onclick = () => { cpText(r); b2.textContent='已复制'; setTimeout(()=>{ b2.textContent='复制文字'; },1500); };
+    act.append(b1,b2); card.append(act); grid.append(card);
+  }
+}
+render();
+</script>
+<script src="site.js"></script>
+</body></html>
