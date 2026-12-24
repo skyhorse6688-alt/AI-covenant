@@ -11,7 +11,7 @@ Only GOOD / curated ones: thresholds per source (stars / downloads) so users don
 Only metadata + function description + source link are stored — NO code, NO archive, NO hosting.
 
 Output: <AI_LAW_BASE or repo>/data/skills_ranking.json  (atomic write)
-Daily cron: 06:30 Asia/Shanghai (see /etc/cron.d/ai-covenant)
+Daily cron: 09:00 Asia/Shanghai (see /etc/cron.d/ai-covenant)
 
 Usage: python -X utf8 scripts/skills_ranking_fetch.py [--sleep 6.5] [--per-page 6] [--sources github,skillhub,clawhub,opencode] [--out path]
 """

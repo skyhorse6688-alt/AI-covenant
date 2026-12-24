@@ -108,7 +108,18 @@ async function startRec(){
     $('rec_btn').style.display='none'; $('stop_btn').style.display='inline-block';
     msg.className='msg ok'; msg.textContent='录制中…请正脸入镜，张张嘴、左右摇摇头，约 3–8 秒后点「停止录制」。';
   }catch(e){
-    msg.className='msg err'; msg.textContent='无法打开摄像头：'+e+'（请改用上传视频文件）';
+    const n = (e && e.name) || '';
+    let hint = '';
+    if(n === 'NotAllowedError' || n === 'SecurityError'){
+      hint = '浏览器或系统拒绝了摄像头权限：请点地址栏左侧图标把「摄像头」设为允许；并检查 Windows 设置 → 隐私和安全性 → 相机：打开「相机访问」和「允许桌面应用访问相机」。';
+    }else if(n === 'NotFoundError' || n === 'DevicesNotFoundError'){
+      hint = '没有检测到摄像头设备：请检查摄像头是否被禁用或驱动是否正常（可用 Windows 自带「相机」应用测试）。';
+    }else if(n === 'NotReadableError' || n === 'TrackStartError'){
+      hint = '摄像头无法启动：可能被微信/会议等其他程序占用或驱动异常，请关闭占用程序后重试。';
+    }else{
+      hint = '请改用下方「上传视频文件」提交手机录制好的视频。';
+    }
+    msg.className='msg err'; msg.textContent='无法打开摄像头（'+(n || e)+'）：'+hint;
   }
 }
 function stopRec(){

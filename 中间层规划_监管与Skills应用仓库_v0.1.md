@@ -53,7 +53,7 @@
 **版本管理**：semver + `manifest_sha256` 清单指纹 + 更新日志；**权限新增/扩大必须重新审核并重新向用户授权**（不得静默提权）；旧版本可查、可吊销。
 
 **Skills 推荐榜（2026-12-23 用户定）**：
-- 从**全球范围**找好的 Skills / 应用推荐到页面：`skills.html`（Skills 推荐榜），**每日更新**（服务器 cron 每天 06:30 跑 `scripts/skills_ranking_fetch.py` → `data/skills_ranking.json`，页面走 `GET /api/skills/ranking`）。
+- 从**全球范围**找好的 Skills / 应用推荐到页面：`skills.html`（Skills 推荐榜），**每日更新**（服务器 cron 每天 09:00 跑 `scripts/skills_ranking_fetch.py` → `data/skills_ranking.json`，页面走 `GET /api/skills/ranking`；2026-12-24 用户定改为 09:00）。
 - **多来源**：GitHub（Search API，分类沿用 GitHub topics）· 腾讯 SkillHub（`api.skillhub.cn` 官方榜单，与 WorkBuddy 应用超市同源）· ClawHub（agent skills 社区，按下载量）· OpenCode 社区（GitHub topic `opencode-skills`）。
 - **只上好的 Skills**：替用户筛选过一道——各来源设门槛（GitHub/OpenCode 按 Star 门槛并排除归档；ClawHub 下载≥1000 或安装≥200；腾讯 SkillHub 下载≥5 万或企业认证），每日重新筛选。页面标语：「**我们为签署者找好用的 Skills —— 已替你先筛过一遍**」。
 - **只说明功能 + 指向来源原页面链接，不存储、不托管任何代码**；收录不代表平台认证（认证等级另按可信等级体系）。
