@@ -22,6 +22,7 @@ import json
 import os
 import random
 import secrets
+import shutil
 import sqlite3
 import sys
 from datetime import date as _date, datetime, timedelta
@@ -3322,10 +3323,21 @@ $('q').addEventListener('input', () => {{
     _write_md_page("举报模板_后台差别降智.md", "degradation-report-template.html", "AI 约法 · AI 降智举报模板", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a>')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
+    # 视频/封面素材：把 repo 的 video/ 同步到 site/video/
+    vdir = BASE / "video"
+    if vdir.exists():
+        vdst = SITE / "video"
+        vdst.mkdir(parents=True, exist_ok=True)
+        for vf in vdir.iterdir():
+            if vf.is_file():
+                try:
+                    (vdst / vf.name).write_bytes(vf.read_bytes())
+                except Exception:
+                    pass
     llms = BASE / "llms.txt"
     if llms.exists():
         (SITE / "llms.txt").write_bytes(llms.read_bytes())
@@ -3334,7 +3346,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "check.html", "rights.html", "certificate.html", "degradation-checklist.html", "degradation-report-template.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "degradation-checklist.html", "degradation-report-template.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())

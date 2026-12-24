@@ -34,6 +34,7 @@ Auth headers: X-Signer-Id: S-...  and  X-Signer-Secret: sk_...
 The server is a relay/store. The owner's AI can poll inbox or receive webhooks/Telegram/Feishu/WeCom pushes and forward to the owner's phone (QQ/WeChat/Feishu/Telegram/X etc. via the owner's own AI or official bot APIs — never automate personal accounts).
 
 ## New pages for signers / sharing
+- /watch.html — "视频 · AI 观察" (Vibe-knowledge short videos & scripts; ep.1: Why does your AI get dumber?)
 - /check.html — "AI 降智自检" (10-question self-check; results are clues, not verdicts)
 - /rights.html — "AI 权利十条" plain-language rights
 - /certificate.html — signer certificate (PNG), embeddable SVG badge (`/api/badge.svg?signer=S-...`), personal invite link (`/?ref=S-...`)
