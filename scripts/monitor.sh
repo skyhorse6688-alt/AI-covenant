@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AI Covenant health monitor (run every 5 min via /etc/cron.d/ai-covenant)
+# AI Covenant health monitor (run hourly via /etc/cron.d/ai-covenant)
 # Checks: systemd service, public /api/health, TLS cert expiry days, disk usage.
 # Logs one line per run to /var/log/ai-covenant/monitor.log; exits non-zero on ALERT.
 set -uo pipefail
