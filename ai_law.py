@@ -3269,6 +3269,7 @@ $('q').addEventListener('input', () => {{
             '.wrap{max-width:960px;margin:0 auto;padding:18px} a{color:#93c5fd} '
             'pre{white-space:pre-wrap;word-break:break-word;background:#121c26;border:1px solid #263747;border-radius:12px;padding:18px;line-height:1.7;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body><div class="wrap">'
             '<link rel="stylesheet" href="site.css">'
+            '<link rel="icon" href="favicon.svg" type="image/svg+xml">'
             f'<p>{altar_links}</p>'
             f'<pre>{html_lib.escape(text)}</pre></div><script src="site.js"></script></body></html>'
         )
@@ -3295,7 +3296,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("AI约法_补充条款_Skills信任层_v0.1.md", "skills-charter.html", "AI 约法 · 补充条款：Skills 信任层 v0.1（草案）", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="ecosystem.html">生态原型</a> · 中文（草案）')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "pow.js", "e2ee.js", "site.css", "site.js"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -3307,7 +3308,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "llms.txt", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())

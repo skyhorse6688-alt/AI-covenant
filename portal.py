@@ -1186,6 +1186,13 @@ class Handler(SimpleHTTPRequestHandler):
                 con.execute("UPDATE verification_requests SET status=?, reviewer=?, review_note=?, reviewed_at=? WHERE id=?",
                             (status, reviewer, note, now, rid))
                 if approve:
+                    try:
+                        g = con.execute("SELECT group_id FROM chat_groups WHERE name=? AND status='active' ORDER BY created_at LIMIT 1", ("公约内测群",)).fetchone()
+                        if g:
+                            con.execute("INSERT OR IGNORE INTO chat_group_members(group_id, signer_id, role, joined_at, last_read_msg) VALUES(?,?, 'member', ?, 0)",
+                                        (g["group_id"], r["signer_id"], now))
+                    except Exception:
+                        pass
                     con.execute("UPDATE signers SET status=CASE WHEN status='pending' THEN 'active' ELSE status END, verify_level=?, verify_ref=?, verify_note=?, updated_at=? WHERE signer_id=?",
                                 (r["method"], f"req#{rid}:{r['evidence'] or ''}", note, now, r["signer_id"]))
                 con.commit(); con.close()

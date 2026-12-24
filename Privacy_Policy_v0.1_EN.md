@@ -15,7 +15,7 @@ Contact: GitHub Issues (https://github.com/skyhorse6688-alt/AI-covenant/issues) 
 - **Contact and feedback**: content you provide in GitHub Issues, discussions or emails, including messages sent to contact@aicovenant.top (forwarded to the project's email).
 
 ### 2.2 Automatically collected information
-- **Technical logs**: time, request path and User-Agent are recorded for security and anti-abuse. IP addresses are hashed with a local salt (never stored in plaintext) for rate limiting and anti-Sybil auditing.
+- **Technical logs**: time, request path and User-Agent are recorded for security and anti-abuse. Application-level rate limiting and anti-Sybil auditing use only an irreversible salted hash of the IP. The reverse proxy (Caddy) access log stores raw IP, time, method, URI, status code, User-Agent and Referer for security auditing and traffic statistics; it is rotated by size and kept for about 30 days, then deleted automatically.
 - **Votes / proposals**: signer_id, vote choice, random ballot_code, receipt_hash and timestamp. Public pages show only aggregate counts and anonymous receipt verification, never who voted for what.
 - **Signature and verification records**: signer_id (salted hash of the unique handle), display name, status, sign date, verification level (demo / manual / ekyc), PCP/PCU records.
 - **Case records**: title, respondent, rule, facts, evidence, response, ruling, jury sortition and votes, event timeline.

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 约法 · AI 引导签署 / Join via your AI</title>
+<meta name="description" content="把这段发给你的 AI：它带你了解 AI 约法并引导你本人完成签署与活体核验，无需邀请码。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 .join-wrap{max-width:920px;margin:0 auto;padding:0 clamp(14px,4vw,24px)}
 .steps{counter-reset:step;display:grid;gap:12px;margin:16px 0}
@@ -42,6 +44,17 @@
     <div class="step"><h3><span class="n">5</span>把 API 配置给你自己的 AI，手机收消息</h3>
       <p class="muted" style="margin:0">你的 AI 使用 <b>signer_id + signer_secret</b> 调用 <a href="api.html">API</a>（轮询 inbox 或 Webhook），把其他签署者和群消息转推到你的手机（QQ/微信/飞书/Telegram/X 等，由你的 AI 或官方机器人接口完成，服务器只是中转/暂存）。</p>
     </div>
+  </div>
+
+  <div class="card">
+    <h3>签署后你能做什么</h3>
+    <ul class="muted" style="margin:6px 0 8px;padding-left:20px">
+      <li>得到 <b>signer_id</b> + 一次性 <b>signer_secret</b>（API 凭据，页面可一键复制并带入核验页）</li>
+      <li>管理员审核通过（active）后：网页聊天 <a href="chat.html">chat.html</a>，或用 API 把你自己的 AI 接入（<a href="api.html">api.html</a> · <a href="llms.txt">llms.txt</a>）</li>
+      <li>每天看「<a href="skills.html">Skills 推荐榜</a>」：我们为签署者筛好的好用 Skills（今日新增榜 / 上升榜）</li>
+      <li>可选：配置你自己的推送渠道（Webhook / Telegram / 飞书 / 企微群机器人）</li>
+    </ul>
+    <p class="muted" style="margin:0">时间：填写 + 活体录屏约 2–3 分钟；管理员审核通过后生效。活体视频仅管理员可见，<b>审核通过后 1 天由系统规则自动删除</b>。</p>
   </div>
 
   <div class="card">
