@@ -4,7 +4,7 @@
   2) Create a DRAFT of the next "每周 AI 观察" issue (status=draft) with auto-collected hot topics,
      last poll results, open polls, community endorsements, Skills TOP8, signer stats.
      Admin reviews/edits and publishes from admin.html (or POST /api/admin/weekly/publish).
-Run: weekly cron Monday 07:30 on server (crontab: ops_weekly.py).
+Run: weekly cron Monday 09:45 on server (crontab: ops_weekly.py).
 """
 from __future__ import annotations
 import json
