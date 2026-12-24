@@ -5,6 +5,13 @@
 > 基调：冷静、有信息量、反直觉、有梗；**所有数据/事件只用公开可查来源，标注"线索≠定论"**
 > 落点：看 → 测（`/check.html`）→ 签（`/`）→ 权利十条（`/rights.html`）
 
+## 成片
+
+- 成片：ideo/ep01.mp4（1080×1920 竖版，30fps，2 分 54 秒，H.264+AAC 立体声 −16 LUFS 左右）
+- 封面：ideo/ep01_poster.jpg
+- 生成脚本：scripts/make_video_ep01.py（PIL 画面 + edge-tts 配音 + ffmpeg 合成）
+- 观看页：https://aicovenant.top/watch.html
+
 ## 一、标题与封面
 
 **主标题**：为什么你的 AI 越用越笨？可能不是你的错觉
