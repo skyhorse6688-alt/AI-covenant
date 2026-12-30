@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FitLine 科技与资料 · NTC · 科隆名单 · DCS · 纳米渗透胶束化 · 暖炉原理 · 运动手册</title>
+<meta name="description" content="德国 PM FitLine 科技与资料：NTC® 营养保送系统、科隆名单、DCS 双载体科技、纳米渗透胶束化®、暖炉原理（基础套三合一）、德国 PM 运动手册；供 PM 会员及 AI 查询。">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<style>
+.pm-wrap{max-width:1040px;margin:0 auto;padding:0 clamp(14px,4vw,26px)}
+.pm-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:18px 20px;margin:18px 0 12px}
+.pm-hero h1{margin:0 0 4px}
+.pm-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.pm-tab{padding:6px 14px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);color:var(--txt);font-size:13px;cursor:pointer;text-decoration:none}
+.pm-tab.on{background:var(--ac);color:#05201b;border-color:var(--ac);font-weight:700}
+.pm-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0}
+.pm-card h2{margin:0 0 8px;border:0;padding:0;font-size:20px}
+.pm-text{font-size:14px;line-height:1.9;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.pm-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:8px 0}
+.pm-gallery img{width:100%;height:220px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#0d1720;cursor:zoom-in}
+.pm-video{width:100%;max-height:520px;border-radius:8px;background:#000;margin:8px 0}
+.pm-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:9px 12px;margin:10px 0 14px}
+.pm-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+.pm-lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.pm-lightbox img{max-width:96vw;max-height:92vh;object-fit:contain}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI智联创富中心 · PM 推广频道</div>
+  <div class="links">
+    <a href="index.html">PM 首页</a>
+    <a href="about.html">德国 PM</a>
+    <a href="promote.html">推广与分享码</a>
+    <a href="showroom.html">产品展厅</a>
+    <a href="science.html">科技与资料</a>
+    <a href="products.html">产品详解</a>
+    <a href="habit.html">调理 · 习惯管理</a>
+    <a href="../for-ai.html">给 AI 的入口</a>
+    <a href="../index.html">主站</a>
+  </div>
+</div></nav>
+<div class="pm-wrap">
+  <div class="pm-hero">
+    <h1>FitLine 科技与资料</h1>
+    <p class="lead" style="font-size:14.5px;margin:3px 0">NTC® 营养保送系统 · 科隆名单 · DCS 双载体科技 · 纳米渗透胶束化® · 暖炉原理 · 德国 PM 运动手册。你的 AI 也可以直接读：<code>GET https://aicovenant.top/api/pm/science?topic=ntc</code></p>
+    <div class="pm-tabs" id="tabs"></div>
+  </div>
+  <div class="pm-note" id="note">内容来自公开产品展厅资料（一成系统数字工作室），仅供 PM 会员学习参考；含功效性表述为原文摘录，不构成本站医疗建议；产品为膳食营养补充剂，不能替代药物。</div>
+  <div id="content"><div class="pm-card">加载中…</div></div>
+  <p class="pm-foot">相关：<a href="showroom.html">产品展厅</a> · <a href="promote.html">推广与分享码</a> · <a href="products.html">成分与技术详解</a> · <a href="habit.html">习惯管理</a> · <a href="../for-ai.html">给 AI 的入口</a></p>
+</div>
+<div class="pm-lightbox" id="lightbox"><img id="lightbox_img" alt=""></div>
+<script>
+const $ = id => document.getElementById(id);
+let DATA = null;
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function renderTopic(id){
+  const t = (DATA.topics || []).find(x => x.id === id) || (DATA.topics || [])[0];
+  if(!t) return;
+  document.querySelectorAll('.pm-tab').forEach(a => a.classList.toggle('on', a.getAttribute('data-id') === t.id));
+  let h = '<div class="pm-card"><h2>' + esc(t.title) + '</h2>';
+  (t.texts || []).forEach(tx => { h += '<div class="pm-text">' + esc(tx) + '</div>'; });
+  (t.videos || []).forEach((u, i) => {
+    const tr = (t.video_transcripts || [])[i] || '';
+    h += '<video class="pm-video" controls preload="metadata" playsinline src="' + esc(u) + '"></video>';
+    if(tr) h += '<details style="margin:4px 0 12px"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">视频文字稿（AI 可读）</summary><div class="pm-text" style="font-size:13px;margin-top:6px">' + esc(tr) + '</div></details>';
+  });
+  if((t.images || []).length){
+    h += '<div class="pm-gallery">' + t.images.map(u => '<img loading="lazy" src="' + esc(u) + '" alt="' + esc(t.title) + '" data-u="' + esc(u) + '">').join('') + '</div>';
+  }
+  h += '<p class="muted" style="font-size:12px;margin:8px 0 0">资料原文：<a href="' + esc(t.source) + '" target="_blank" rel="noopener">' + esc(t.source) + '</a></p></div>';
+  $('content').innerHTML = h;
+  $('content').querySelectorAll('.pm-gallery img').forEach(el => { el.onclick = () => { $('lightbox_img').src = el.getAttribute('data-u'); $('lightbox').style.display = 'flex'; }; });
+}
+$('lightbox').onclick = () => { $('lightbox').style.display = 'none'; };
+(async function init(){
+  try{
+    const r = await fetch('/api/pm/science', {cache:'no-store'});
+    const j = await r.json();
+    DATA = j;
+    if(j.note) $('note').textContent = j.note;
+    $('tabs').innerHTML = (j.topics || []).map(t => '<a href="javascript:void(0)" class="pm-tab" data-id="' + esc(t.id) + '">' + esc(t.title) + '</a>').join('');
+    $('tabs').querySelectorAll('.pm-tab').forEach(a => { a.onclick = () => renderTopic(a.getAttribute('data-id')); });
+    const wanted = new URLSearchParams(location.search).get('topic');
+    renderTopic(wanted || (j.topics && j.topics[0] && j.topics[0].id));
+  }catch(e){ $('content').innerHTML = '<div class="pm-card">加载失败：' + esc(e) + '</div>'; }
+})();
+</script>
+<script src="../site.js"></script>
+</body></html>

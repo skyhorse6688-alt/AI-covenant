@@ -57,6 +57,9 @@ OPENAPI_SPEC = {
         "/api/overview": {"get": {"summary": "站点总览：品牌、模块、公开接口、统计", "responses": {"200": {"description": "JSON"}}}},
         "/api/summary": {"get": {"summary": "公约统计摘要", "responses": {"200": {"description": "JSON"}}}},
         "/api/pm/products": {"get": {"summary": "德国 PM 产品/成分/NTC 技术/购买方式（结构化 JSON）", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/science": {"get": {"summary": "FitLine 科技与资料（NTC 营养保送系统/科隆名单/DCS 双载体科技/纳米渗透胶束化/暖炉原理/德国 PM 运动手册）；?topic=ntc 取全文与图文",
+            "parameters": [{"name": "topic", "in": "query", "schema": {"type": "string", "enum": ["ntc", "cologne", "dcs", "micelle", "principle", "manual"]}}],
+            "responses": {"200": {"description": "JSON"}, "404": {"description": "topic not found"}}}},
         "/api/pm/showroom": {"get": {"summary": "FitLine 产品展厅：58 个产品的积分（P值）、规格、会员价/零售价、图片、视频与说明；支持 ?id= 单个产品、?q= 关键词搜索",
             "parameters": [{"name": "id", "in": "query", "schema": {"type": "integer"}}, {"name": "q", "in": "query", "schema": {"type": "string"}}],
             "responses": {"200": {"description": "JSON"}, "404": {"description": "product not found"}}}},
@@ -503,7 +506,7 @@ class Handler(SimpleHTTPRequestHandler):
                               "pm_formal": pm.get("formal", 0), "chatroom_messages": chat_cnt,
                               "open_polls": poll_cnt, "weekly_published": weekly_cnt},
                     "public_endpoints": [
-                        "/api/overview", "/api/summary", "/api/pm/products", "/api/pm/showroom", "/api/pm/stats", "/api/pm/code/{share_code}",
+                        "/api/overview", "/api/summary", "/api/pm/products", "/api/pm/showroom", "/api/pm/science", "/api/pm/stats", "/api/pm/code/{share_code}",
                         "/api/chatroom/messages", "/api/skills/ranking", "/api/polls", "/api/weekly/list", "/api/endorsements",
                         "/api/proposals", "/api/cases", "/api/summary"
                     ],
@@ -523,6 +526,24 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, data)
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/pm/science":
+            try:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                fp = BASE / "templates" / "pm" / "science.json"
+                data = json.loads(fp.read_text(encoding="utf-8"))
+                topics = data.get("topics", [])
+                tid = (qs.get("topic") or [""])[0].strip().lower()
+                if tid:
+                    hit = next((t for t in topics if (t.get("id") or "").lower() == tid), None)
+                    if not hit:
+                        return self._json(404, {"ok": False, "error": "topic not found", "available": [t.get("id") for t in topics]})
+                    return self._json(200, {"ok": True, "topic": hit})
+                brief = [{"id": t.get("id"), "title": t.get("title"), "summary": t.get("summary"), "source": t.get("source"),
+                          "images": len(t.get("images") or []), "videos": len(t.get("videos") or [])} for t in topics]
+                return self._json(200, {"ok": True, "title": data.get("title"), "note": data.get("note"),
+                                        "count": len(brief), "topics": brief})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/pm/showroom":
             try:
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -537,7 +558,8 @@ class Handler(SimpleHTTPRequestHandler):
                         return self._json(404, {"ok": False, "error": "product not found"})
                     return self._json(200, {"ok": True, "product": hit})
                 if q:
-                    items = [p for p in items if q in (p.get("name") or "").lower() or q in (p.get("desc") or "").lower()]
+                    items = [p for p in items if q in (p.get("name") or "").lower() or q in (p.get("desc") or "").lower()
+                             or q in " ".join(p.get("video_transcripts") or []).lower()]
                 return self._json(200, {"ok": True, "title": data.get("title"), "note": data.get("note"),
                                         "source_site": data.get("source_site"), "count": len(items), "products": items})
             except Exception as e:
