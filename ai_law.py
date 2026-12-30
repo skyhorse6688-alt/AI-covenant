@@ -3605,15 +3605,21 @@ def pm_code_info(con, share_code: str) -> dict:
         tp = res["tp"]
         return {"ok": True, "share_code": tp, "matched_by": "pm_code", "referrer_name": "PM 会员 " + tp,
                 "referrer_status": "external_pm", "can_register": True,
+                "is_promoter_code": True, "can_bind_with_this_code": False, "is_own_member_code": False,
                 "pm_official_link": res["link"], "pm_official_code": tp, "pm_member_code": tp,
-                "note": "这是 PM 会员码（8 位 TP），可直接用它在 PM 官网注册；注册后你会得到自己的 8 位会员码，再回本站绑定成为正式会员。"}
+                "what_this_is": "这是【推荐人/分享人】的 8 位 PM 会员码（TP），只用来确认推荐关系、并让你去 PM 官网注册；它不是你本人的会员码，不能拿来调用 /api/pm/bind-official 绑定。",
+                "binding_requires": "绑定正式会员必须用【你本人】在 PM 官网注册后拿到的 8 位会员码；现在你还没有提供本人会员码，所以还没有绑定成功。",
+                "next_actions": ["把 pm_official_link 发给真人，请 TA 本人打开去 PM 官网注册（需要真实身份）", "注册完成后让 TA 把【自己的 8 位 PM 会员码】发给你", "再调用 POST /api/pm/bind-official {\"official_code\":\"本人8位码\",\"promoter\":\" " + tp + "\"} 绑定"],
+                "note": "这是推荐人的 PM 会员码（8 位 TP），仅用于去 PM 官网注册；注册后你会得到自己的 8 位会员码，再回本站绑定成为正式会员。"}
     ref = res["member"]
     ready = ref["status"] == "formal" and bool((ref["official_link"] or "").strip())
     out = {"ok": True, "share_code": ref["share_code"], "matched_by": "site_code" if raw.upper().startswith("PM-") and not raw.isdigit() else "pm_code",
            "referrer_name": ref["display_name"] or "会员", "referrer_status": ref["status"], "can_register": ready,
+           "is_promoter_code": True, "can_bind_with_this_code": False, "is_own_member_code": False,
            "pm_official_link": res["link"] if ready else None,
            "pm_official_code": (ref["official_code"] or None) if ready else None,
-           "pm_member_code": (ref["official_code"] or None) if ready else None}
+           "pm_member_code": (ref["official_code"] or None) if ready else None,
+           "what_this_is": "查询成功只说明【推荐人】的分享码/PM 链接可用，不代表你已登记或已绑定正式会员。"}
     if not ready:
         out["reason"] = "该推广人尚未完成 PM 官网注册绑定或未登记 PM 官网推广链接，暂时不能发展新会员"
     return out
@@ -3704,7 +3710,14 @@ def pm_bind_official(con, member_id: str, official_code: str, official_link: str
     if not code:
         code, link = pm_parse_member_code(official_link)
     if not code:
-        return {"ok": False, "error": "需要 8 位 PM 会员码（例如 20656175 / 20100156），或包含 TP=8位数字 的 PM 注册链接（https://registration.pm-international.com/?TP=20656175&lang=zh&country=HK）"}
+        return {"ok": False, "error": "需要【你本人】的 8 位 PM 会员码（例如 20656175），或包含 TP=8位数字 的【你本人】PM 注册链接（https://registration.pm-international.com/?TP=20656175&lang=zh&country=HK）。注意：推荐人的 TP 码只能用来去 PM 官网注册，不能当作你本人的码绑定；还没注册请先让真人打开推荐人的链接完成注册，拿到自己的 8 位码后再绑定。",
+                "how_to_get_own_code": "1) 真人打开推荐人的 PM 推广链接在 PM 官网注册 2) 注册后 PM 给你本人的 8 位会员码 3) POST /api/pm/bind-official {\"official_code\":\"你本人的8位码\"}",
+                "currently_bound": False}
+    if (promoter or "").strip():
+        pres0 = pm_resolve_promoter(con, promoter)
+        if pres0 and pres0.get("tp") and pres0["tp"] == code:
+            return {"ok": False, "error": "你不能用推荐人的 PM 会员码（" + code + "）来绑定；绑定必须用【你本人】在 PM 官网注册后拿到的 8 位会员码。推荐人链接只用于去官网注册。",
+                    "promoter_tp": pres0["tp"], "rejected_reason": "promoter_code_used_as_own", "currently_bound": False}
     now = now_iso()
     mid = (member_id or "").strip()
     if not mid:
