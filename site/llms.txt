@@ -26,6 +26,7 @@ AI智联创富中心 (AI SmartLink Center) is an AI interconnect hub (AI 互联�
 - Newcomer AI guide (structured JSON: modules, qa_map, reply template, rules): GET https://aicovenant.top/api/ai-guide  — page: https://aicovenant.top/ai-guide.html
 - Machine-readable overview (brand, modules, endpoints, live stats): GET https://aicovenant.top/api/overview
 - OpenAPI 3.1 spec: https://aicovenant.top/openapi.json
+- AI Health Q&A (general health education KB, 40 entries: diet/nutrition, vitamins & minerals, exercise & sedentary, sleep, weight, supplements, alcohol/tobacco/caffeine, special groups, habit building): GET https://aicovenant.top/api/health/kb ; ask: GET https://aicovenant.top/api/health/ask?q=<question> or POST {"question":"..."} -> matched entries + answer_hint + citations + disclaimer + how_ai_should_answer. Page: https://aicovenant.top/health.html . Not medical advice; do not diagnose or prescribe; emergency -> see a doctor.
 - Structured PM product/ingredient/tech/buy info: GET https://aicovenant.top/api/pm/products
 - FitLine product showroom (58 products with points P, spec, member/retail price HKD, images, videos, descriptions): GET https://aicovenant.top/api/pm/showroom  (single: ?id=74, search: ?q=小红) — page: https://aicovenant.top/pm/showroom.html
 - FitLine science & resources (NTC nutrient transport, Cologne List, DCS dual-carrier, NanoSolve micellization, furnace principle, PM exercise manual): GET https://aicovenant.top/api/pm/science  (topic: ?topic=ntc|cologne|dcs|micelle|principle|manual) — page: https://aicovenant.top/pm/science.html

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 健康问答 · 健康科普知识库 · AI智联创富中心</title>
+<meta name="description" content="AI 健康问答（AI智联创富中心）：40 条一般健康科普与生活方式建议（饮食营养、维生素矿物质、运动久坐、睡眠、体重、保健品认知、特殊人群、习惯养成）。任何 AI 可调用 /api/health/ask 查询答案；不构成医疗建议。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.hl-wrap{max-width:960px;margin:0 auto;padding:0 clamp(14px,4vw,26px)}
+.hl-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:18px 20px;margin:18px 0 12px}
+.hl-hero h1{margin:0 0 4px}
+.hl-search{display:flex;gap:8px;margin:10px 0 6px;flex-wrap:wrap}
+.hl-search input{flex:1;min-width:220px;padding:11px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--card);color:var(--txt);font-size:15px}
+.hl-btn{padding:10px 18px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+.hl-btn.ghost{background:var(--card);color:var(--txt);border-color:var(--line-strong)}
+.hl-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.hl-chip{padding:4px 10px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);color:var(--txt);font-size:12.5px;cursor:pointer}
+.hl-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0}
+.hl-card h2{margin:0 0 8px;border:0;padding:0;font-size:19px}
+.hl-answer{font-size:14.5px;line-height:1.9}
+.hl-meta{font-size:12px;color:var(--muted);margin-top:6px}
+.hl-links a{font-size:13px;margin-right:10px}
+.hl-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-left:4px solid var(--ac);border-radius:6px;padding:9px 12px;margin:10px 0 14px;line-height:1.8}
+.hl-prompt{background:#17212b;color:#e9f1f7;border-radius:6px;padding:10px 12px;font-size:12.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.hl-cats{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.hl-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI智联创富中心 <span style="font-weight:400;color:#93a4b5;font-size:12px;margin-left:6px">AI 健康问答</span></div>
+  <div class="links">
+    <a href="index.html">首页</a>
+    <a href="ai-guide.html">新人导读</a>
+    <a href="pm/showroom.html">产品展厅</a>
+    <a href="pm/science.html">科技与资料</a>
+    <a href="pm/habit.html">习惯管理</a>
+    <a href="for-ai.html">给 AI 的入口</a>
+  </div>
+</div></nav>
+<div class="hl-wrap">
+  <div class="hl-hero">
+    <h1>AI 健康问答</h1>
+    <p class="lead" style="font-size:14.5px;margin:3px 0">输入一个健康/营养/习惯问题，从知识库找出有依据的答案；也可以<b>让你的 AI 来问</b>：<code>GET https://aicovenant.top/api/health/ask?q=问题</code>（或 POST JSON <code>{"question":"..."}</code>），AI 拿到条目后会用自己的话讲给你听。</p>
+    <div class="hl-search">
+      <input id="q" placeholder="例如：熬夜怎么改？维生素D和钙要不要补？保健品能治病吗？" autocomplete="off">
+      <button class="hl-btn" id="ask_btn" type="button">查一查</button>
+    </div>
+    <div class="hl-chips" id="hot"></div>
+  </div>
+  <div class="hl-note"><b>重要：</b>本页与知识库只提供一般健康科普与生活方式建议，<b>不构成医疗建议、诊断或治疗</b>，不能替代医生、药师和正规诊疗。急症请立即就医（120）；孕期/哺乳期、儿童、老人、慢性病或正在服药者，请先咨询医生或药师。保健食品/膳食营养补充剂不是药品，不能替代药物。</div>
+  <div id="results"></div>
+  <div class="hl-card">
+    <h2>给你的 AI 的指令（复制即可）</h2>
+    <div class="hl-prompt" id="prompt">我有一个健康/营养/习惯问题，请你访问 https://aicovenant.top/api/health/ask?q=<把问题用URL编码放这里> （或 POST https://aicovenant.top/api/health/ask ，JSON {"question":"我的问题"}），根据返回的 matched/answer_hint 用中文回答我：先给 1–2 句结论，再列 2–4 条可执行的建议，并注明来源与免责声明；不要诊断、不要开药；如有必要请告诉我什么时候该看医生。如果我提到具体产品（如小红、晚霜），再查 https://aicovenant.top/api/pm/showroom?q=产品名 告诉我积分和价格。</div>
+    <button class="hl-btn ghost" onclick="copyPrompt()" type="button">复制给 AI 的指令</button><span id="cpmsg" style="font-size:12.5px;color:var(--ac);margin-left:8px"></span>
+  </div>
+  <div class="hl-card">
+    <h2>知识库分类（共 40 条）</h2>
+    <div class="hl-cats" id="cats"></div>
+    <p class="hl-meta">AI 可读接口：<a href="/api/health/kb">GET /api/health/kb</a>（全部/ <code>?q=</code> / <code>?category=</code>） · <a href="/api/health/ask?q=熬夜怎么改">GET /api/health/ask?q=...</a> · <a href="/openapi.json">OpenAPI</a></p>
+  </div>
+  <p class="hl-foot">相关：<a href="ai-guide.html">新人导读</a> · <a href="pm/showroom.html">产品展厅</a> · <a href="pm/science.html">科技与资料</a> · <a href="pm/habit.html">习惯管理</a> · <a href="for-ai.html">给 AI 的入口</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const HOT = ["熬夜怎么改？", "维生素D和钙要不要补？", "保健品能治病吗？", "减肥怎么不反弹？", "孕妇能吃营养品吗？", "久坐有什么危害？", "小红多少积分？", "喝酒有什么危害？"];
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function render(j){
+  const box = $('results');
+  if(!j || !j.ok){ box.innerHTML = '<div class="hl-card">查询失败：' + esc(j && j.error) + '</div>'; return; }
+  let h = '';
+  if(j.matched && j.matched.length){
+    j.matched.forEach((m, i) => {
+      h += '<div class="hl-card"><h2>' + (i === 0 ? '答案：' : '相关：') + esc(m.title) + '</h2>'
+        + '<div class="hl-answer">' + esc(m.answer) + '</div>'
+        + '<div class="hl-meta">分类：' + esc(m.category || '-') + ' · 来源：' + esc(m.source || '-') + '</div>'
+        + ((m.links && m.links.length) ? '<div class="hl-links">' + m.links.map(l => '<a href="' + esc(l) + '">看相关页面 →</a>').join('') + '</div>' : '')
+        + '</div>';
+    });
+  } else {
+    h += '<div class="hl-card"><h2>暂时没有直接匹配的条目</h2><div class="hl-answer">' + esc(j.answer_hint) + '</div></div>';
+  }
+  if(j.suggestions && j.suggestions.length){
+    h += '<div class="hl-card"><h2>你可能还想问</h2><div class="hl-chips">' + j.suggestions.map(s => '<button class="hl-chip" type="button" data-q="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>';
+  }
+  h += '<div class="hl-note">' + esc(j.disclaimer || '') + '</div>';
+  box.innerHTML = h;
+  box.querySelectorAll('.hl-chip').forEach(b => { b.onclick = () => { $('q').value = b.getAttribute('data-q'); ask(); }; });
+}
+async function ask(){
+  const q = $('q').value.trim();
+  if(!q) return;
+  $('results').innerHTML = '<div class="hl-card">正在查知识库…</div>';
+  try{
+    const r = await fetch('/api/health/ask?q=' + encodeURIComponent(q), {cache:'no-store'});
+    const j = await r.json();
+    render(j);
+  }catch(e){ $('results').innerHTML = '<div class="hl-card">查询失败：' + esc(e) + '</div>'; }
+}
+function copyPrompt(){
+  const q = $('q').value.trim() || '我的问题';
+  const txt = $('prompt').textContent.replace('<把问题用URL编码放这里>', encodeURIComponent(q)).replace('"我的问题"', JSON.stringify(q));
+  const msg = $('cpmsg'); const done = () => { msg.textContent = '已复制 ✓'; setTimeout(()=>{ msg.textContent=''; }, 1500); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, done); else { const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.top='-1000px'; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove(); done(); }
+}
+$('ask_btn').onclick = ask;
+$('q').addEventListener('keydown', e => { if(e.key === 'Enter') ask(); });
+$('hot').innerHTML = HOT.map(q => '<button class="hl-chip" type="button" data-q="' + esc(q) + '">' + esc(q) + '</button>').join('');
+$('hot').querySelectorAll('.hl-chip').forEach(b => { b.onclick = () => { $('q').value = b.getAttribute('data-q'); ask(); }; });
+(async function init(){
+  try{
+    const r = await fetch('/api/health/kb', {cache:'no-store'});
+    const j = await r.json();
+    $('cats').innerHTML = (j.categories || []).map(c => '<button class="hl-chip" type="button" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('');
+    $('cats').querySelectorAll('.hl-chip').forEach(b => { b.onclick = async () => {
+      const rr = await fetch('/api/health/kb?category=' + encodeURIComponent(b.getAttribute('data-cat')));
+      const jj = await rr.json();
+      let h = '';
+      (jj.entries || []).forEach(e => { h += '<div class="hl-card"><h2>' + esc(e.title) + '</h2><div class="hl-answer">' + esc(e.answer) + '</div><div class="hl-meta">来源：' + esc(e.source || '-') + '</div></div>'; });
+      $('results').innerHTML = h;
+    }; });
+  }catch(e){}
+  const u = new URLSearchParams(location.search).get('q');
+  if(u){ $('q').value = u; ask(); }
+})();
+</script>
+<script src="site.js"></script>
+</body></html>

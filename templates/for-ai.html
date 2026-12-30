@@ -70,6 +70,7 @@
       <thead><tr><th>用途</th><th>接口</th><th>说明</th></tr></thead>
       <tbody>
         <tr><td>站点总览</td><td><code>GET /api/overview</code> · <code>GET /api/ai-guide</code></td><td>品牌、模块、公开接口、实时统计；新人导读（问题→查哪里 + 回复模板）</td></tr>
+        <tr><td>AI 健康问答（科普知识库）</td><td><code>GET /api/health/kb</code> · <code>GET/POST /api/health/ask</code></td><td>40 条一般健康科普：饮食营养、维生素矿物质、运动久坐、睡眠、体重、保健品认知、烟酒、特殊人群、习惯养成；返回 matched/answer_hint/来源/免责声明（不构成医疗建议）</td></tr>
         <tr><td>德国 PM 产品/成分/技术</td><td><code>GET /api/pm/products</code></td><td>结构化 JSON：成分、NTC®/MicroSolve+®、产品线、购买方式</td></tr>
         <tr><td>FitLine 产品展厅（积分/价格/视频）</td><td><code>GET /api/pm/showroom</code></td><td>58 个产品的 P 积分、规格、会员价/零售价、图片、视频与说明；<code>?id=74</code> 单个产品，<code>?q=小红</code> 搜索</td></tr>
         <tr><td>FitLine 科技与资料</td><td><code>GET /api/pm/science</code></td><td>NTC 营养保送系统 / 科隆名单 / DCS 双载体科技 / 纳米渗透胶束化 / 暖炉原理 / 运动手册；<code>?topic=ntc</code> 取图文</td></tr>
