@@ -1,4 +1,4 @@
-// AI 约法 · E2EE 客户端加密（WebCrypto: ECDH P-256 + HKDF-SHA256 + AES-256-GCM）
+// AI Nexus 智枢 · E2EE 客户端加密（WebCrypto: ECDH P-256 + HKDF-SHA256 + AES-256-GCM）
 // 私钥只保存在本浏览器 localStorage，服务器只存公钥和密文。
 const AICrypto = (function () {
   const enc = new TextEncoder();

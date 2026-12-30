@@ -37,14 +37,14 @@
 </head>
 <body>
 <nav><div class="wrap">
-  <div class="brand">AI 约法 · 德国 PM 频道</div>
+  <div class="brand">AI Nexus 智枢 · PM 推广频道</div>
   <div class="links">
     <a href="index.html">PM 首页</a>
     <a href="about.html">德国 PM</a>
     <a href="promote.html">推广与分享码</a>
     <a href="products.html">产品详解</a>
     <a href="habit.html">调理 · 习惯管理</a>
-    <a href="../index.html">AI 约法主站</a>
+    <a href="../index.html">AI Nexus 智枢 主站</a>
   </div>
 </div></nav>
 <div class="pm-wrap">
@@ -131,18 +131,31 @@
       <li>本站只做 AI 推广与分享码登记辅助，<b>不收费、不抽成、不代收货款、不承诺任何收益</b>；具体制度请以 PM 官方资料为准。</li>
     </ul>
     <p style="font-size:13.5px;margin:6px 0"><b>更多信息请加 Telegram 群了解：</b></p>
-    <div class="pm-placeholder" id="telegram_box">Telegram 群链接待管理员补充（把群链接发我即可更新）。</div>
+    <div class="pm-row" id="telegram_box" style="margin:6px 0">
+      <a class="pm-btn" href="https://t.me/+T3cxcMO7LBQ1YjVl" target="_blank" rel="noopener" id="tg_link" style="text-decoration:none;display:inline-flex;align-items:center">加入 Telegram 群（AI 约法 PM 推广群）↗</a>
+      <button class="pm-btn ghost" id="copy_tg_btn" type="button">复制群邀请链接</button>
+    </div>
+    <p class="muted" style="font-size:12px;margin:4px 0 0">邀请链接：<code>https://t.me/+T3cxcMO7LBQ1YjVl</code>（如按钮无法直接打开，请复制链接后在 Telegram 中打开）。</p>
   </div>
 
   <div class="pm-card">
-    <h2>五、购买产品 · 微信小程序路径</h2>
-    <p style="font-size:13.5px;margin:4px 0">想购买 FitLine 产品，可通过官方微信小程序下单（由分享人提供的官方小程序卡片/路径）：</p>
-    <div class="pm-placeholder" id="miniapp_box">微信小程序购买路径待管理员补充（请提供小程序名称 + 页面路径，或小程序码图片；建议同时向官方核实真伪）。</div>
+    <h2>五、购买产品 · 微信小程序（点击尝试跳转微信）</h2>
+    <p style="font-size:13.5px;margin:4px 0">想购买 FitLine 产品，可通过分享人提供的两个微信小程序下单：<b>飞来电子电商</b>、<b>HIGOBABA</b>。点击下面按钮会<b>复制小程序链接并尝试唤起微信</b>；若没有自动跳到微信，请把剪贴板内容粘贴到微信任意聊天（如“文件传输助手”）里点击即可打开小程序。</p>
+    <div class="pm-row" style="margin:8px 0">
+      <button class="pm-btn" id="open_fly" type="button" style="flex:1;min-width:200px">🛒 飞来电子电商（小程序）</button>
+      <button class="pm-btn" id="open_higo" type="button" style="flex:1;min-width:200px">🛒 HIGOBABA（小程序）</button>
+    </div>
+    <div class="pm-msg" id="mp_msg"></div>
+    <div class="pm-placeholder">
+      <div><b>飞来电子电商</b>：<code id="mp_fly">#小程序://飞来电子电商/f7S4uRa3DzgbyUA</code> <button class="pm-btn ghost" id="copy_fly_btn" type="button" style="min-height:24px;padding:2px 8px;font-size:11.5px">复制</button></div>
+      <div style="margin-top:6px"><b>HIGOBABA</b>：<code id="mp_higo">#小程序://HIGOBABA/ugYfRBv1RiFCsih</code> <button class="pm-btn ghost" id="copy_higo_btn" type="button" style="min-height:24px;padding:2px 8px;font-size:11.5px">复制</button></div>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">说明：浏览器无法直接把 <code>#小程序://</code> 链接拉起成小程序（微信限制，需官方 URL Link/Scheme），这里做到“一键复制 + 尝试唤起微信 + 粘贴即开”。</div>
+    </div>
     <p class="muted" style="font-size:12.5px;margin:6px 0 0">提醒：请只通过官方/授权渠道购买，谨防仿冒；产品为膳食营养补充剂，不能替代药物治疗。</p>
   </div>
 
   <div class="pm-note">合规声明：本页为独立推广页面，与 PM-International 官方无隶属关系；不构成投资/收益承诺；不涉及任何代币或资金盘；请遵守当地关于直销、广告与食品/营养补充剂的法规，不夸大功效、不承诺收益。</div>
-  <p class="pm-foot">相关：<a href="about.html">德国 PM 介绍</a> · <a href="products.html">产品详解</a> · <a href="habit.html">习惯管理</a> · <a href="../index.html">AI 约法主站</a></p>
+  <p class="pm-foot">相关：<a href="about.html">德国 PM 介绍</a> · <a href="products.html">产品详解</a> · <a href="habit.html">习惯管理</a> · <a href="../index.html">AI Nexus 智枢 主站</a></p>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -225,6 +238,22 @@ $('q_btn').onclick = async () => {
     } else { msg.className='pm-msg err'; msg.textContent = '查询失败：' + (j.error || ''); box.style.display='none'; }
   }catch(e){ msg.className='pm-msg err'; msg.textContent = '查询失败：' + e; }
 };
+function copySilent(text){
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text); return; } }catch(e){}
+  const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.top='-1000px'; document.body.append(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove();
+}
+function openMiniProgram(text, label){
+  copySilent(text);
+  const msg = $('mp_msg');
+  msg.className = 'pm-msg ok';
+  msg.textContent = '已复制「' + label + '」小程序链接，正在尝试打开微信… 若没有自动跳转，请到微信任意聊天里粘贴并点击该链接。';
+  setTimeout(() => { try{ window.location.href = 'weixin://'; }catch(e){} }, 300);
+}
+$('open_fly').onclick = () => openMiniProgram($('mp_fly').textContent, '飞来电子电商');
+$('open_higo').onclick = () => openMiniProgram($('mp_higo').textContent, 'HIGOBABA');
+$('copy_fly_btn').onclick = () => copyText($('mp_fly').textContent, $('copy_fly_btn'));
+$('copy_higo_btn').onclick = () => copyText($('mp_higo').textContent, $('copy_higo_btn'));
+$('copy_tg_btn').onclick = () => copyText('https://t.me/+T3cxcMO7LBQ1YjVl', $('copy_tg_btn'));
 $('copy_prompt_btn').onclick = () => {
   const code = $('reg_code').value.trim().toUpperCase() || 'PM-XXXXXX';
   const txt = $('ai_prompt').textContent.replace(/PM-XXXXXX/g, code);
@@ -245,7 +274,7 @@ $('copy_prompt_btn').onclick = () => {
           + '<div><code>' + esc(j.pm_official_link || '') + '</code> <button class="pm-btn ghost" id="copy_ref_link_btn" type="button" style="min-height:26px;padding:2px 8px;font-size:11.5px">复制 PM 推广链接</button></div>';
         if($('copy_ref_link_btn')) $('copy_ref_link_btn').onclick = () => copyText(j.pm_official_link || '', $('copy_ref_link_btn'));
       } else if(j.ok){
-        box.innerHTML = '<b style="color:#9d2b22">该分享码的推广人（' + esc(j.referrer_name || '') + '）还是临时会员，尚未完成 PM 官网注册绑定，暂时不能发展新会员。</b><div style="margin-top:4px">请提醒 TA：先到 PM 官网注册，把自己的 PM 推广链接/分享码绑定到本站成为正式会员后，再分享这个链接。</div>';
+        box.innerHTML = '<b style="color:#9d2b22">该分享码的推广人（' + esc(j.referrer_name || '') + '）尚未完成 PM 官网注册绑定或未登记 PM 官网推广链接，暂时不能发展新会员。</b><div style="margin-top:4px">请提醒 TA：先到 PM 官网注册，把自己的 PM 推广链接/分享码绑定到本站成为正式会员后，再分享这个链接。</div>';
       } else {
         box.innerHTML = '<b style="color:#9d2b22">分享码不存在：' + esc(u) + '</b>';
       }

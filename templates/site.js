@@ -1,7 +1,7 @@
-// AI 约法 · bilingual UI helper + language switch (best-effort DOM translation for main UI strings)
+// AI Nexus 智枢 · bilingual UI helper + language switch (best-effort DOM translation for main UI strings)
 (function () {
   var D = {
-    "AI 约法": "AI Covenant", "AI 约法 ·": "AI Covenant ·", "签署页": "Sign", "登记处": "Registry",
+    "AI Nexus 智枢": "AI Nexus", "AI Nexus 智枢 ·": "AI Nexus ·", "AI 约法": "The AI Covenant", "AI 约法 ·": "The AI Covenant ·", "签署页": "Sign", "登记处": "Registry",
     "提案投票": "Voting", "服刑名单": "Serving list", "公约全文": "Convention", "公开信": "Open Letter",
     "人工验证": "Verification", "生态原型": "Ecosystem", "管理台": "Admin", "支持我们（测试支付）": "Support (test pay)",
     "隐私政策": "Privacy Policy", "服务条款与免责声明": "Terms & Disclaimer", "违规公示与申诉规则": "Publication & Appeal Rules",
@@ -33,7 +33,7 @@
     "金额 / Amount": "Amount", "币种 / Currency": "Currency", "用途 / Purpose": "Purpose",
     "模拟支付成功（测试）": "Simulate paid (test)", "模拟支付失败": "Simulate failed",
     "最近支付记录 / Recent payments（test）": "Recent payments (test)", "创建支付单": "Create payment",
-    "支持 AI 约法 · Support the AI Covenant": "Support the AI Covenant",
+    "支持 AI Nexus 智枢 · Support AI Nexus": "Support the AI Covenant",
     "管理台 · Admin": "Admin console", "加载队列": "Load queue", "反女巫审计": "Sybil audit",
     "待审验证请求（verify-review）": "Pending verification requests", "待审核签署者（pending，需人工核验/激活）": "Pending signers (review/activate)",
     "待处理案件（answer / judge / dismiss / release / evidence）": "Pending cases", "待处理申诉 / eKYC 会话": "Pending appeals / eKYC sessions",
