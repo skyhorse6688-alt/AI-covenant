@@ -138,18 +138,30 @@
     <p class="muted" style="font-size:12px;margin:4px 0 0">邀请链接：<code>https://t.me/+T3cxcMO7LBQ1YjVl</code>（如按钮无法直接打开，请复制链接后在 Telegram 中打开）。</p>
   </div>
 
-  <div class="pm-card">
-    <h2>五、购买产品 · 微信小程序（点击尝试跳转微信）</h2>
-    <p style="font-size:13.5px;margin:4px 0">想购买 FitLine 产品，可通过分享人提供的两个微信小程序下单：<b>飞来电子电商</b>、<b>HIGOBABA</b>。点击下面按钮会<b>复制小程序链接并尝试唤起微信</b>；若没有自动跳到微信，请把剪贴板内容粘贴到微信任意聊天（如“文件传输助手”）里点击即可打开小程序。</p>
-    <div class="pm-row" style="margin:8px 0">
-      <button class="pm-btn" id="open_fly" type="button" style="flex:1;min-width:200px">🛒 飞来电子电商（小程序）</button>
-      <button class="pm-btn" id="open_higo" type="button" style="flex:1;min-width:200px">🛒 HIGOBABA（小程序）</button>
+  <div class="pm-card" id="miniapp">
+    <h2>五、购买产品 · 微信小程序搜这两个名字</h2>
+    <p style="font-size:14px;margin:4px 0 10px">想购买 FitLine 产品，请打开微信，在微信小程序里搜索以下两个小程序名称进入下单：</p>
+    <div class="pm-grid">
+      <div class="pm-box" style="padding:14px 16px">
+        <b style="font-size:17px">🛒 飞来电商</b>
+        <div style="margin-top:4px">微信 → 发现 → 小程序 → 搜索「<b>飞来电商</b>」</div>
+      </div>
+      <div class="pm-box" style="padding:14px 16px">
+        <b style="font-size:17px">🛒 HIGOBABA</b>
+        <div style="margin-top:4px">微信 → 发现 → 小程序 → 搜索「<b>HIGOBABA</b>」</div>
+      </div>
     </div>
-    <div class="pm-msg" id="mp_msg"></div>
-    <div class="pm-placeholder">
-      <div><b>飞来电子电商</b>：<code id="mp_fly">#小程序://飞来电子电商/f7S4uRa3DzgbyUA</code> <button class="pm-btn ghost" id="copy_fly_btn" type="button" style="min-height:24px;padding:2px 8px;font-size:11.5px">复制</button></div>
-      <div style="margin-top:6px"><b>HIGOBABA</b>：<code id="mp_higo">#小程序://HIGOBABA/ugYfRBv1RiFCsih</code> <button class="pm-btn ghost" id="copy_higo_btn" type="button" style="min-height:24px;padding:2px 8px;font-size:11.5px">复制</button></div>
-      <div class="muted" style="font-size:11.5px;margin-top:6px">说明：浏览器无法直接把 <code>#小程序://</code> 链接拉起成小程序（微信限制，需官方 URL Link/Scheme），这里做到“一键复制 + 尝试唤起微信 + 粘贴即开”。</div>
+    <div class="pm-placeholder" style="margin-top:10px">
+      <b>搜索步骤：</b>
+      <ol style="margin:6px 0 0;padding-left:20px;font-size:13px;line-height:1.9">
+        <li>打开微信，点底部「发现」→「小程序」；</li>
+        <li>点右上角搜索框，输入 <b>飞来电商</b> 或 <b>HIGOBABA</b>；</li>
+        <li>点开对应小程序，按页面提示选择产品下单即可（如找不到，可让分享人直接把小程序名片转发给你）。</li>
+      </ol>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">备用小程序路径（复制后在微信内打开/粘贴给微信）：<br>
+        飞来电商：<code>#小程序://飞来电商/f7S4uRa3DzgbyUA</code><br>
+        HIGOBABA：<code>#小程序://HIGOBABA/ugYfRBv1RiFCsih</code>
+      </div>
     </div>
     <p class="muted" style="font-size:12.5px;margin:6px 0 0">提醒：请只通过官方/授权渠道购买，谨防仿冒；产品为膳食营养补充剂，不能替代药物治疗。</p>
   </div>
@@ -238,21 +250,6 @@ $('q_btn').onclick = async () => {
     } else { msg.className='pm-msg err'; msg.textContent = '查询失败：' + (j.error || ''); box.style.display='none'; }
   }catch(e){ msg.className='pm-msg err'; msg.textContent = '查询失败：' + e; }
 };
-function copySilent(text){
-  try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text); return; } }catch(e){}
-  const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.top='-1000px'; document.body.append(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove();
-}
-function openMiniProgram(text, label){
-  copySilent(text);
-  const msg = $('mp_msg');
-  msg.className = 'pm-msg ok';
-  msg.textContent = '已复制「' + label + '」小程序链接，正在尝试打开微信… 若没有自动跳转，请到微信任意聊天里粘贴并点击该链接。';
-  setTimeout(() => { try{ window.location.href = 'weixin://'; }catch(e){} }, 300);
-}
-$('open_fly').onclick = () => openMiniProgram($('mp_fly').textContent, '飞来电子电商');
-$('open_higo').onclick = () => openMiniProgram($('mp_higo').textContent, 'HIGOBABA');
-$('copy_fly_btn').onclick = () => copyText($('mp_fly').textContent, $('copy_fly_btn'));
-$('copy_higo_btn').onclick = () => copyText($('mp_higo').textContent, $('copy_higo_btn'));
 $('copy_tg_btn').onclick = () => copyText('https://t.me/+T3cxcMO7LBQ1YjVl', $('copy_tg_btn'));
 $('copy_prompt_btn').onclick = () => {
   const code = $('reg_code').value.trim().toUpperCase() || 'PM-XXXXXX';

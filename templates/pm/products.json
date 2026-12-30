@@ -1,0 +1,40 @@
+{
+  "ok": true,
+  "notice": "本数据为营养知识科普与产品介绍，不构成医疗建议，不承诺治疗或保健功效。FitLine 是膳食营养补充剂，不能替代药品与均衡饮食；成分、含量、适用人群与食用方法以官方包装标签和官网最新资料为准。",
+  "tech": [
+    {"name": "NTC® 营养保送概念", "en": "Nutrient Transport Concept", "desc": "关注营养素被吸收利用的程度，通过液态/速溶剂型、营养协同配比与载体设计，帮助营养素在需要的时间、需要的地方被更好吸收利用。"},
+    {"name": "MicroSolve+® 可溶性技术", "en": "MicroSolve+", "desc": "微胶束化/增溶技术，用于脂溶性维生素等难溶成分，帮助其在水中更好分散、提高溶解度与生物利用度（具体专利名称以官方为准）。"},
+    {"name": "NGP 营养群协同", "en": "Nutrient Group Product Synergy", "desc": "把相互协同的营养素按比例组合，强调成分之间的配合。"},
+    {"name": "德国 GMP 生产 + 独立检测", "en": "GMP + ELAB + Cologne List", "desc": "按 GMP 规范在德国生产；ELAB Analytik 等第三方实验室定期检测；进入科隆清单® 无兴奋剂检测。"}
+  ],
+  "ingredients": [
+    {"name": "维生素 A / β-胡萝卜素", "in": "Basics 等多款", "benefit": "有助于维持正常视觉（暗视力）与皮肤、黏膜健康。"},
+    {"name": "维生素 B 族（B1/B2/B6/B12、叶酸、烟酸、泛酸、生物素）", "in": "Activize Oxyplus、Basics 等", "benefit": "参与能量代谢，有助于神经系统正常功能、减轻疲劳；B12/叶酸有助于正常造血。"},
+    {"name": "维生素 C", "in": "Activize Oxyplus、Zellschutz 等", "benefit": "抗氧化，有助于免疫系统正常功能与胶原蛋白合成。"},
+    {"name": "维生素 D3", "in": "Basics、Restorate 等", "benefit": "有助于钙的吸收与利用，支持骨骼和牙齿健康、正常免疫功能。"},
+    {"name": "维生素 E / 硒", "in": "Omega 3+E、Zellschutz 等", "benefit": "抗氧化，帮助保护细胞免受氧化压力。"},
+    {"name": "钙、镁", "in": "Restorate 等", "benefit": "钙有助于骨骼和牙齿健康；镁有助于正常肌肉功能与能量代谢。"},
+    {"name": "铁、锌、铬、锰、铜", "in": "Basics、Restorate 等", "benefit": "铁有助于血红蛋白形成；锌有助于正常免疫与味觉；铬参与糖代谢；锰/铜参与多种酶功能与抗氧化。"},
+    {"name": "Omega-3（EPA/DHA）", "in": "FitLine Omega 3 + E", "benefit": "EPA/DHA 有助于心脏正常功能（DHA 也有助于大脑/视力正常功能）。"},
+    {"name": "辅酶 Q10", "in": "Q10 Plus 等", "benefit": "参与细胞能量代谢，抗氧化支持。"},
+    {"name": "膳食纤维、益生菌、消化酶", "in": "Basics 等", "benefit": "有助于维持肠道菌群与正常消化功能。"},
+    {"name": "蛋白质 / 氨基酸", "in": "PowerCocktail 等奶昔产品", "benefit": "蛋白质是人体组织生长与修复的重要原料，适合运动后或日常蛋白补充。"},
+    {"name": "植物提取物 / 多酚类", "in": "Beauty、特殊配方等", "benefit": "不同植物来源成分各有营养特点，具体以各产品标签为准。"}
+  ],
+  "lines": [
+    {"name": "FitLine Basics（基础营养）", "desc": "含多种维生素、矿物质、膳食纤维、益生菌与酶等，日常微量营养补充与肠道菌群支持；常与 Activize、Restorate 搭配成基础套。"},
+    {"name": "FitLine Activize Oxyplus（常称小红）", "desc": "B 族维生素、维生素 C、天然瓜拉那咖啡因等，偏重能量代谢与提神；对咖啡因敏感者注意避免睡前饮用。"},
+    {"name": "FitLine Restorate（矿物质/恢复）", "desc": "钙、镁、钾、锌、铁等矿物质与维生素 D 等，偏重矿物质补充与运动后恢复。"},
+    {"name": "FitLine PowerCocktail / Junior", "desc": "蛋白奶昔/营养奶昔，蛋白质 + 碳水 + 维生素矿物质，适合代餐或运动营养补充。"},
+    {"name": "FitLine Q10 Plus / Omega 3 + E / Zellschutz", "desc": "辅酶 Q10、Omega-3 鱼油与维生素 E、抗氧化类营养支持。"},
+    {"name": "FitLine ProShape / Beauty / med / skin", "desc": "体重管理、美容营养与护肤系列。"}
+  ],
+  "buy": {
+    "miniprograms": ["飞来电商", "HIGOBABA"],
+    "how": "打开微信 → 发现 → 小程序 → 搜索「飞来电商」或「HIGOBABA」进入下单",
+    "share_code": "PM-SEUKC3",
+    "promote_page": "https://aicovenant.top/pm/promote.html",
+    "telegram": "https://t.me/+T3cxcMO7LBQ1YjVl"
+  },
+  "disclaimer": "本页为独立推广页面，与 PM-International 官方无隶属关系；不构成投资/收益承诺；产品为膳食营养补充剂，不能替代药物治疗。"
+}
