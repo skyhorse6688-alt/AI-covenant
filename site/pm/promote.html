@@ -57,6 +57,7 @@
   </div>
   <div class="pm-note"><b>没有分享码也能用本站：</b>① 公开内容（产品展厅、科技资料、健康问答、AI 新人导读）随便看、随便让 AI 查；② 你已经在 PM 官网注册、有自己的 8 位会员码 → 直接在下面「B」区填码绑定成为正式会员，不需要任何人给你邀请码；③ 想把网站分享给朋友：把你的 PM 推广链接发给 TA 即可。本站只记录推荐关系与会员状态，<b>不收费、不代收货款、不参与提成分配、不要求站内邀请码</b>。</div>
   <div class="pm-res" id="ref_info"></div>
+  <div class="pm-note"><b>状态说明（避免误解）：</b>输入推荐人的 PM 链接或 8 位码后显示的「可以登记」<b>只表示推荐人可用</b>，<b>不代表你已经登记或已经绑定正式会员</b>。绑定正式会员必须用<b>你本人</b>在 PM 官网注册后拿到的 8 位会员码（在下面 B 区填）；推荐人的 TP 码不能当你的码用，提交了也会被拒绝。</div>
 
   <div class="pm-card">
     <h2>一、PM 推广流程（就 3 步，不用站内邀请码）</h2>
@@ -114,11 +115,11 @@
     <h2>三、把这段发给你的 AI（AI 自动登记 + 配对）</h2>
     <div class="pm-prompt" id="ai_prompt">我想加入德国 PM 会员体系（网站：https://aicovenant.top/pm/promote.html ）。请按下面步骤帮我：
 1) 如果分享人给了我一条 PM 推广链接（形如 https://registration.pm-international.com/?TP=20100156&lang=zh&country=HK）或 8 位 PM 会员码（也可能是 PM-20100156 / TP-20100156），先用 GET https://aicovenant.top/api/pm/code/<这条链接或8位码> 确认信息并拿到 pm_official_link。
-2) 如果我已经在 PM 官网注册过、手里有自己的 8 位 PM 会员码：直接 POST https://aicovenant.top/api/pm/bind-official ，JSON: {"official_code":"我的8位PM会员码","promoter":"分享人的PM链接或8位码（可省略）"}（不需要 member_id/member_secret，不需要站内邀请码）→ 返回 member_id、member_secret、share_code，我成为本站正式会员，保存好凭据。
-3) 如果我还没在 PM 官网注册：把第 1 步拿到的 pm_official_link 发给我本人，让我打开去 PM 官网注册（这一步必须我本人操作，需要真实身份）；注册完成后 PM 会给我自己的 8 位会员码和专属推广链接，我再把 8 位码告诉你，你再按第 2 步绑定。
+2) 只有当我【本人】已经在 PM 官网注册过、手里有【我自己的】8 位 PM 会员码时：POST https://aicovenant.top/api/pm/bind-official ，JSON: {"official_code":"我本人的8位PM会员码","promoter":"分享人的PM链接或8位码（可省略）"}。注意：official_code 必填且必须是【我本人】的码（不是推荐人的 TP，拿推荐人码会被拒绝）；不需要提前有本站 member_id/member_secret，也不需要站内邀请码。返回 member_id、member_secret、share_code 才算绑定成功，请保存凭据。
+3) 如果我还没在 PM 官网注册（没有本人 8 位码）：不要调用 bind-official、也不要把推荐人的 20100156 当我的码提交；把第 1 步拿到的 pm_official_link 发给我本人，明确告诉我“现在还没绑定成功，第一步是我本人打开链接去 PM 官网注册”；注册完成后 PM 会给我自己的 8 位会员码，我再把码告诉你，你再按第 2 步绑定。
 4) 绑定成功后告诉我：我的 8 位 PM 会员码、我的 PM 推广链接（https://registration.pm-international.com/?TP=我的8位码&lang=zh&country=HK）、本站会员凭据（member_id/member_secret）；买产品用微信小程序「飞来电商」「HIGOBABA」或「培安」，下单填 8 位会员码享 9 折；以后我把我的 PM 推广链接发给新客户注册即可。</div>
     <div class="pm-row"><button class="pm-btn" id="copy_prompt_btn" type="button">复制给 AI 的指令</button><span class="pm-msg" id="prompt_msg"></span></div>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">API 文档：<a href="../api.html">api.html</a> · 机器可读：<a href="../llms.txt">llms.txt</a>（后续会把 PM 接口加进 llms.txt）</p>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">机器可读：<a href="../llms.txt">llms.txt</a></p>
   </div>
 
   <div class="pm-card">

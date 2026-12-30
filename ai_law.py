@@ -3865,7 +3865,7 @@ def pm_list(con) -> list:
 def cmd_export(args) -> None:
     SITE.mkdir(parents=True, exist_ok=True)
     data = build_site_data()
-    SITE_DATA.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    # SITE_DATA.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")  # PM-only 改版：不再输出公约 data.json
     jin = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     html = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3933,7 +3933,8 @@ $('q').addEventListener('input', () => {{
 }});
 </script><script src="site.js"></script></body></html>"""
     registry_path = SITE / "registry.html"
-    registry_path.write_text(html, encoding="utf-8")
+    # 2026-12-30 改版：只保留 PM 频道，登记处页面不再输出
+    # registry_path.write_text(html, encoding="utf-8")
     # landing page (templates/landing.html)
     tpl = BASE / "templates" / "landing.html"
     if tpl.exists():
@@ -3961,32 +3962,12 @@ $('q').addEventListener('input', () => {{
         )
         (SITE / out_name).write_text(page, encoding="utf-8")
 
-    _write_md_page("AI约法_v0.1.md", "convention.html", "AI 约法 v0.1 · The AI Covenant · 全文", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · 中文 | <a href="convention_en.html">English</a>')
-    _write_md_page("AI约法_v0.1_EN.md", "convention_en.html", "The AI Covenant v0.1 · Full Text (English)", "en",
-                   '<a href="index.html">← Home</a> · <a href="registry.html">Registry</a> · <a href="convention.html">中文</a> | English')
-    _write_md_page("隐私政策_v0.1.md", "privacy.html", "AI 约法 · 隐私政策", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · <a href="registry.html">登记处</a> · 中文 | <a href="privacy_en.html">English</a>')
-    _write_md_page("Privacy_Policy_v0.1_EN.md", "privacy_en.html", "AI Covenant · Privacy Policy", "en",
-                   '<a href="en.html">← Home</a> · <a href="registry.html">Registry</a> · <a href="privacy.html">中文</a> | English')
-    _write_md_page("服务条款与免责声明_v0.1.md", "terms.html", "AI 约法 · 服务条款与免责声明", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · 中文 | <a href="terms_en.html">English</a>')
-    _write_md_page("Terms_and_Disclaimer_v0.1_EN.md", "terms_en.html", "AI Covenant · Terms of Service and Disclaimer", "en",
-                   '<a href="en.html">← Home</a> · <a href="terms.html">中文</a> | English')
-    _write_md_page("违规公示与申诉规则_v0.1.md", "publication-rules.html", "AI 约法 · 违规公示与申诉规则", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · 中文 | <a href="publication_rules_en.html">English</a>')
-    _write_md_page("Publication_and_Appeal_Rules_v0.1_EN.md", "publication_rules_en.html", "AI Covenant · Publication and Appeal Rules", "en",
-                   '<a href="en.html">← Home</a> · <a href="publication-rules.html">中文</a> | English')
-    _write_md_page("open-letter_v0.1.md", "open-letter.html", "AI 约法 · 致全球 AI 运营方的一封公开信", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · <a href="en.html">EN overview</a> · 中文 / English')
-    _write_md_page("AI约法_补充条款_Skills信任层_v0.1.md", "skills-charter.html", "AI 约法 · 补充条款：Skills 信任层 v0.1（草案）", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · <a href="ecosystem.html">生态原型</a> · 中文（草案）')
-    _write_md_page("判定清单_后台差别降智.md", "degradation-checklist.html", "AI 约法 · AI 降智判定清单", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-report-template.html">举报模板</a>')
-    _write_md_page("举报模板_后台差别降智.md", "degradation-report-template.html", "AI 约法 · AI 降智举报模板", "zh-CN",
-                   '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a>')
-    # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "chatroom.html", "api.html", "join.html", "for-ai.html", "ai-guide.html", "guide.html", "health.html", "health-text.html", "health_kb.json", "sitemap.xml", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
+    # 2026-12-30 改版：只保留 PM 频道（+ AI 健康问答/给 AI 的入口/指南/身份页）；其余模块页面不再导出
+    _write_md_page("隐私政策_v0.1.md", "privacy.html", "隐私政策 · AI智联创富中心 PM 频道", "zh-CN",
+                   '<a href="index.html">← 返回首页</a> · <a href="terms.html">服务条款与免责声明</a>')
+    _write_md_page("服务条款与免责声明_v0.1.md", "terms.html", "服务条款与免责声明 · AI智联创富中心 PM 频道", "zh-CN",
+                   '<a href="index.html">← 返回首页</a> · <a href="privacy.html">隐私政策</a>')
+    for tpl_name in ("health.html", "health-text.html", "health_kb.json", "sitemap.xml", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")

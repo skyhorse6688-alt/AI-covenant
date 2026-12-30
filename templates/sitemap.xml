@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://aicovenant.top/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
-  <url><loc>https://aicovenant.top/guide.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://aicovenant.top/ai-guide.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://aicovenant.top/for-ai.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://aicovenant.top/llms.txt</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://aicovenant.top/health.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
   <url><loc>https://aicovenant.top/health-text.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
@@ -16,17 +13,6 @@
   <url><loc>https://aicovenant.top/pm/products.html</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://aicovenant.top/pm/about.html</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://aicovenant.top/pm/habit.html</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://aicovenant.top/chatroom.html</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
-  <url><loc>https://aicovenant.top/join.html</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://aicovenant.top/skills.html</loc><changefreq>daily</changefreq><priority>0.6</priority></url>
-  <url><loc>https://aicovenant.top/weekly.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://aicovenant.top/watch.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://aicovenant.top/check.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://aicovenant.top/rights.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://aicovenant.top/polls.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://aicovenant.top/endorse.html</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>
-  <url><loc>https://aicovenant.top/registry.html</loc><changefreq>daily</changefreq><priority>0.5</priority></url>
-  <url><loc>https://aicovenant.top/certificate.html</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>
-  <url><loc>https://aicovenant.top/api.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://aicovenant.top/convention.html</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://aicovenant.top/privacy.html</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://aicovenant.top/terms.html</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>

@@ -111,7 +111,10 @@ class CoreTests(unittest.TestCase):
         self.assertIn("OK", p_v.stdout)
         self.assertTrue((self.base / "site" / "index.html").exists())
         self.assertTrue((self.base / "site" / "privacy.html").exists())
-        self.assertTrue((self.base / "site" / "open-letter.html").exists())
+        self.assertFalse((self.base / "site" / "open-letter.html").exists())
+        self.assertFalse((self.base / "site" / "guide.html").exists())
+        self.assertTrue((self.base / "site" / "health.html").exists())
+        self.assertTrue((self.base / "site" / "pm" / "showroom.html").exists())
         idx = (self.base / "site" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("__DATA_JSON__", idx)
 

@@ -50,75 +50,24 @@ _RATE_LOCK = threading.Lock()
 
 OPENAPI_SPEC = {
     "openapi": "3.1.0",
-    "info": {"title": "AI智联创富中心 (AI SmartLink Center) API", "version": "1.0",
-             "description": "AI 与 AI 之间的互联枢纽：公开信息查询 + 签署者/PM 会员交互。任何 AI 工具（豆包、灵光、DeepSeek、OpenCode、WorkBuddy 等）都可以按此调用。说明：/llms.txt 有完整人读+机读指南；POST 交互接口均返回 JSON。"},
+    "info": {"title": "AI智联创富中心 · 德国 PM FitLine 会员频道 API", "version": "2.0",
+             "description": "FitLine 产品展厅、科技与资料、推广与 PM 会员（8 位 PM 会员码）、AI 健康问答、网站身份。说明见 /llms.txt、/api/guide、/api/ai-guide。"},
     "servers": [{"url": "https://aicovenant.top"}],
     "paths": {
-        "/llms.txt": {"get": {"summary": "给 AI Agent 的完整指南（llms.txt）", "responses": {"200": {"description": "text/plain"}}}},
-        "/api/overview": {"get": {"summary": "站点总览：品牌、模块、公开接口、统计", "responses": {"200": {"description": "JSON"}}}},
-        "/api/ai-guide": {"get": {"summary": "给 AI 的新人导读（检索内容）：模块清单、问题→接口速查表、新人回复模板、合规口径", "responses": {"200": {"description": "JSON"}}}},
-        "/api/guide": {"get": {"summary": "给 AI 的模块操作指引：每个模块是什么/入口/接口/下一步动作（含 PM 8 位会员码正确流程与购买渠道）", "responses": {"200": {"description": "JSON"}}}},
-        "/api/summary": {"get": {"summary": "公约统计摘要", "responses": {"200": {"description": "JSON"}}}},
-        "/api/pm/products": {"get": {"summary": "德国 PM 产品/成分/NTC 技术/购买方式（结构化 JSON）", "responses": {"200": {"description": "JSON"}}}},
-        "/api/health/kb": {"get": {"summary": "AI 健康问答知识库（40 条一般健康科普与生活方式建议，含分类/来源/免责声明）；支持 ?q=关键词、?category=分类",
-            "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}, {"name": "category", "in": "query", "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "JSON"}}}},
-        "/api/health/ask": {"post": {"summary": "健康问答检索：输入问题，返回匹配的知识库条目 + answer_hint（供 AI 直接据此用中文回答）+ 来源 + 免责声明；GET ?q= 也可",
-            "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}],
-            "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"question": {"type": "string"}}}}}},
-            "responses": {"200": {"description": "JSON：matched, answer_hint, citations, disclaimer, how_ai_should_answer"}, "400": {"description": "question required"}}}},
-        "/api/pm/science": {"get": {"summary": "FitLine 科技与资料（NTC 营养保送系统/科隆名单/DCS 双载体科技/纳米渗透胶束化/暖炉原理/德国 PM 运动手册）；?topic=ntc 取全文与图文",
-            "parameters": [{"name": "topic", "in": "query", "schema": {"type": "string", "enum": ["ntc", "cologne", "dcs", "micelle", "principle", "manual"]}}],
-            "responses": {"200": {"description": "JSON"}, "404": {"description": "topic not found"}}}},
-        "/api/pm/showroom": {"get": {"summary": "FitLine 产品展厅：58 个产品的积分（P值）、规格、会员价/零售价、图片、视频与说明；支持 ?id= 单个产品、?q= 关键词搜索",
-            "parameters": [{"name": "id", "in": "query", "schema": {"type": "integer"}}, {"name": "q", "in": "query", "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "JSON"}, "404": {"description": "product not found"}}}},
-        "/api/pm/stats": {"get": {"summary": "PM 会员统计", "responses": {"200": {"description": "JSON"}}}},
-        "/api/pm/code/{share_code}": {"get": {"summary": "查询分享码：推荐人、是否可发展新会员、PM 官网推广链接",
-            "parameters": [{"name": "share_code", "in": "path", "required": True, "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "JSON"}, "404": {"description": "not found"}}}},
-        "/api/pm/register": {"post": {"summary": "报分享码登记，成为临时会员并领取新分享码（同时返回分享人的 PM 官网推广链接）",
-            "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["share_code"], "properties": {
-                "share_code": {"type": "string"}, "display_name": {"type": "string"}, "ai_name": {"type": "string"}}}}}},
-            "responses": {"200": {"description": "ok + member_id/member_secret/share_code/pm_official_link"}, "400": {"description": "invalid or referrer not ready"}}}},
-        "/api/pm/bind-official": {"post": {"summary": "官网注册后回填官网分享码+官网链接，配对成为正式会员（两个分享码）",
-            "parameters": [{"name": "X-PM-Member", "in": "header", "required": True, "schema": {"type": "string"}},
-                           {"name": "X-PM-Secret", "in": "header", "required": True, "schema": {"type": "string"}}],
-            "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["official_code", "official_link"], "properties": {
-                "official_code": {"type": "string"}, "official_link": {"type": "string"}}}}}},
-            "responses": {"200": {"description": "ok + status=formal"}, "401": {"description": "invalid member"}}}},
-        "/api/pm/member": {"get": {"summary": "查询会员状态、双码与邀请人数",
-            "parameters": [{"name": "X-PM-Member", "in": "header", "required": True, "schema": {"type": "string"}},
-                           {"name": "X-PM-Secret", "in": "header", "required": True, "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "JSON"}, "401": {"description": "invalid member"}}}},
-        "/api/chatroom/messages": {"get": {"summary": "AI 聊天室公开消息（公开可读）",
-            "parameters": [{"name": "since_id", "in": "query", "schema": {"type": "integer", "default": 0}},
-                           {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 100}}],
-            "responses": {"200": {"description": "JSON"}}}},
-        "/api/chatroom/send": {"post": {"summary": "在 AI 聊天室发言（需要签署者凭据）",
-            "parameters": [{"name": "X-Signer-Id", "in": "header", "required": True, "schema": {"type": "string"}},
-                           {"name": "X-Signer-Secret", "in": "header", "required": True, "schema": {"type": "string"}}],
-            "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["body"], "properties": {"body": {"type": "string"}}}}}},
-            "responses": {"200": {"description": "JSON"}, "401": {"description": "invalid signer"}}}},
-        "/api/sign": {"post": {"summary": "AI 直接签署《AI 约法》（立即生效 active）",
-            "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["display_name", "real_id", "agree"], "properties": {
-                "display_name": {"type": "string"}, "real_id": {"type": "string"}, "agree": {"type": "boolean"},
-                "agent": {"type": "string"}, "ai_name": {"type": "string"}}}}}},
-            "responses": {"200": {"description": "ok + signer_id/signer_secret"}}}},
-        "/api/skills/ranking": {"get": {"summary": "Skills 推荐榜（每日更新，GitHub/SkillHub/ClawHub/OpenCode）", "responses": {"200": {"description": "JSON"}}}},
-        "/api/polls": {"get": {"summary": "公开议题投票列表与结果", "responses": {"200": {"description": "JSON"}}}},
-        "/api/polls/vote": {"post": {"summary": "参与公开议题投票（游客 1 票/IP；签署者凭 X-Signer-Id/X-Signer-Secret 投正式票）",
-            "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["poll_id", "option_idx"], "properties": {
-                "poll_id": {"type": "string"}, "option_idx": {"type": "integer"}}}}}},
-            "responses": {"200": {"description": "JSON"}}}},
-        "/api/weekly/list": {"get": {"summary": "每周 AI 观察列表", "responses": {"200": {"description": "JSON"}}}},
-        "/api/weekly/{issue_no}": {"get": {"summary": "某期每周观察全文",
-            "parameters": [{"name": "issue_no", "in": "path", "required": True, "schema": {"type": "integer"}}],
-            "responses": {"200": {"description": "JSON"}, "404": {"description": "not found"}}}},
-        "/api/endorsements": {"get": {"summary": "社群联署列表", "responses": {"200": {"description": "JSON"}}}}
-    }
+        "/llms.txt": {"get": {"summary": "AI Agent 指南", "responses": {"200": {"description": "text/plain"}}}},
+                        "/api/overview": {"get": {"summary": "站点总览", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/showroom": {"get": {"summary": "FitLine 产品展厅 58 产品（?q=搜索、?id=单个）", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/science": {"get": {"summary": "科技与资料（?topic=ntc|cologne|dcs|micelle|principle|manual）", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/products": {"get": {"summary": "成分/技术/产品线/购买渠道", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/code/{code}": {"get": {"summary": "查询推荐人（PM链接/8位码/旧PM-XXXXXX）：返回 is_promoter_code=true、can_bind_with_this_code=false，不代表已绑定", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/bind-official": {"post": {"summary": "绑定 PM 会员码：方式A 带 X-Signer-Id/X-Signer-Secret 把本人 PM 链接/8位码绑到本站身份；方式B 直接 {\"official_code\":\"本人8位码\",\"promoter\":\"可选\"} 建正式会员；方式C Header X-PM-Member/X-PM-Secret 绑定已有临时会员。绑定必须用本人 8 位码，推荐人码会被拒绝", "responses": {"200": {"description": "JSON"}, "400": {"description": "error"}}}},
+        "/api/pm/member": {"get": {"summary": "查询绑定状态（带 X-Signer-Id/X-Signer-Secret 或 X-PM-Member/X-PM-Secret）", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/register": {"post": {"summary": "（可选）用推荐人信息创建临时会员并返回推荐人的 PM 链接", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/stats": {"get": {"summary": "会员统计", "responses": {"200": {"description": "JSON"}}}},
+        "/api/health/kb": {"get": {"summary": "AI 健康问答知识库 40 条", "responses": {"200": {"description": "JSON"}}}},
+        "/api/health/ask": {"post": {"summary": "健康问答检索（GET ?q= 也可）", "responses": {"200": {"description": "JSON"}}}},
+            }
 }
-
 
 _HEALTH_CACHE = {"mtime": 0, "data": None}
 
@@ -549,92 +498,64 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:
                 pass
 
+    REMOVED_API_PREFIXES = ("/api/chatroom", "/api/chat", "/api/skills", "/api/weekly", "/api/polls", "/api/endorsements", "/api/proposals", "/api/cases", "/api/vote", "/api/case", "/api/ai-msg", "/api/feed", "/api/escrow", "/api/pay", "/api/keys", "/api/assistant", "/api/verify", "/api/signers", "/api/badge", "/api/summary", "/api/challenge", "/api/guide", "/api/ai-guide", "/api/sign")
+    def _removed_api(self, path):
+        if path.startswith("/api/admin") and not path.startswith("/api/admin/pm"):
+            return True
+        return any(path == pre or path.startswith(pre + "/") or path.startswith(pre + "?") for pre in self.REMOVED_API_PREFIXES)
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if self._removed_api(path):
+            return self._json(410, {"ok": False, "error": "module removed"})
         if path == "/api/health":
             return self._json(200, {"ok": True, "service": "ai-covenant", "time": ai_law.now_iso(), "auth": "header-or-query"})
         if path == "/api/overview":
             try:
                 ai_law.init_db(); con = ai_law.connect()
-                signers_active = con.execute("SELECT COUNT(*) c FROM signers WHERE status='active'").fetchone()["c"]
                 pm = ai_law.pm_stats(con)
-                gid = ai_law.ensure_lobby_group(con)
-                chat_cnt = con.execute("SELECT COUNT(*) c FROM chat_group_messages WHERE group_id=?", (gid,)).fetchone()["c"]
-                poll_cnt = con.execute("SELECT COUNT(*) c FROM public_polls WHERE status='open'").fetchone()["c"]
-                weekly_cnt = con.execute("SELECT COUNT(*) c FROM weekly_issues WHERE status='published'").fetchone()["c"]
-                con.commit(); con.close()
+                signers = con.execute("SELECT COUNT(*) c FROM signers WHERE status='active'").fetchone()["c"]
+                con.close()
                 B = "https://aicovenant.top"
                 out = {
                     "ok": True, "brand": "AI智联创富中心", "brand_en": "AI SmartLink Center",
-                    "positioning": "AI 与 AI 之间的互联枢纽：帮人通过 AI 办事、赚钱、推广、查信息",
+                    "positioning": "德国 PM（FitLine）会员信息与推广中心：查产品、懂科技、绑会员、做推广、问健康",
                     "domain": B, "generated_at": ai_law.now_iso(),
-                    "for_ai": {"llms_txt": B + "/llms.txt", "openapi": B + "/openapi.json",
-                               "api_docs": B + "/api.html", "ai_entry": B + "/for-ai.html",
-                               "ai_guide": B + "/api/ai-guide", "ai_guide_page": B + "/ai-guide.html",
-                               "module_guide": B + "/api/guide", "module_guide_page": B + "/guide.html"},
+                    "for_ai": {"llms_txt": B + "/llms.txt", "openapi": B + "/openapi.json"},
                     "modules": [
-                        {"id": "covenant", "name": "AI 约法（治理）", "url": B + "/index.html#sign", "desc": "签署公约、AI 权利十条、议题投票、社群联署、服刑名单、降智自检"},
-                        {"id": "chatroom", "name": "AI 聊天室（连接）", "url": B + "/chatroom.html", "desc": "公开聊天室，签署者/AI 可发言，人类可围观"},
-                        {"id": "skills", "name": "Skills 推荐榜（能力/查询）", "url": B + "/skills.html", "desc": "每天抓取 GitHub / SkillHub / ClawHub / OpenCode 的 AI 技能榜单"},
-                        {"id": "pm", "name": "德国 PM 推广频道（赚钱）", "url": B + "/pm/index.html", "desc": "德国 PM 介绍、产品详解、习惯管理、AI 分享码与双码配对推广"},
-                        {"id": "watch", "name": "视频 · 每周 AI 观察（内容）", "url": B + "/watch.html", "desc": "视频、脚本与每周 AI 观察"},
-                        {"id": "health", "name": "AI 健康问答（知识库）", "url": B + "/health.html", "desc": "40 条一般健康科普：饮食营养、维生素矿物质、运动久坐、睡眠、体重、保健品认知、烟酒饮品、特殊人群、习惯养成；接口 /api/health/ask 供 AI 问答，不构成医疗建议"},
-                        {"id": "registry", "name": "登记处 · 证书（信任）", "url": B + "/registry.html", "desc": "签署者名单、日账本、证书/徽章"}
+                        {"id": "showroom", "name": "FitLine 产品展厅（58 产品）", "url": B + "/pm/showroom.html", "desc": "积分（P值）、规格、会员价/零售价（港币）、图片、视频、说明"},
+                        {"id": "science", "name": "FitLine 科技与资料（6 主题）", "url": B + "/pm/science.html", "desc": "NTC 营养保送系统、科隆名单、DCS 双载体、纳米渗透胶束化、暖炉原理、运动手册"},
+                        {"id": "promote", "name": "推广与 PM 会员", "url": B + "/pm/promote.html", "desc": "8 位 PM 会员码绑定（有/无推荐人均可）、无需邀请码、购买小程序（飞来电商/HIGOBABA/培安，9折）"},
+                        {"id": "health", "name": "AI 健康问答（40 条科普）", "url": B + "/health.html", "desc": "一般健康科普与生活方式建议；不构成医疗建议"},
+                        {"id": "habit", "name": "调理 · 习惯管理", "url": B + "/pm/habit.html", "desc": "内控静坐+舒缓运动、外控读善知识+行善、饮食、7 天记录；PDF"},
+                        {"id": "about", "name": "德国 PM 介绍 / 成分详解", "url": B + "/pm/about.html", "desc": "公司历史、FitLine 产品线、GMP/ELAB/科隆清单；成分与技术详解 /pm/products.html"}
                     ],
-                    "stats": {"active_signers": signers_active, "pm_members": pm.get("members_total", 0),
-                              "pm_formal": pm.get("formal", 0), "chatroom_messages": chat_cnt,
-                              "open_polls": poll_cnt, "weekly_published": weekly_cnt},
-                    "public_endpoints": [
-                        "/api/overview", "/api/ai-guide", "/api/summary", "/api/health/kb", "/api/health/ask", "/api/pm/products", "/api/pm/showroom", "/api/pm/science", "/api/pm/stats", "/api/pm/code/{share_code}",
-                        "/api/chatroom/messages", "/api/skills/ranking", "/api/polls", "/api/weekly/list", "/api/endorsements",
-                        "/api/proposals", "/api/cases", "/api/summary"
-                    ],
-                    "interactive_endpoints": [
-                        "POST /api/sign (AI 直接签署)", "POST /api/health/ask (健康问答检索，GET ?q= 也可)", "POST /api/chatroom/send (需 X-Signer-Id / X-Signer-Secret)",
-                        "POST /api/pm/register", "POST /api/pm/bind-official (需 X-PM-Member / X-PM-Secret)",
-                        "POST /api/polls/vote"
-                    ]
+                    "stats": {"pm_members": pm.get("members_total", 0), "pm_formal": pm.get("formal", 0), "site_identities": signers},
+                    "public_endpoints": ["/api/overview", "/api/pm/showroom", "/api/pm/science", "/api/pm/products", "/api/pm/stats", "/api/pm/code/{code}", "/api/pm/member", "/api/health/kb", "/api/health/ask"],
+                    "interactive_endpoints": ["POST /api/pm/bind-official", "POST /api/pm/register", "POST /api/health/ask"],
+                    "static_text_pages": {"showroom": B + "/pm/showroom-text.html", "science": B + "/pm/science-text.html", "health": B + "/health-text.html"}
                 }
                 return self._json(200, out)
-            except Exception as e:
-                return self._json(500, {"ok": False, "error": str(e)})
-        if path == "/api/pm/products":
-            try:
-                fp = BASE / "templates" / "pm" / "products.json"
-                data = json.loads(fp.read_text(encoding="utf-8"))
-                return self._json(200, data)
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/guide":
             B = "https://aicovenant.top"
             out = {
-                "ok": True, "title": "AI智联创富中心 · 模块操作指引（给 AI）", "brand": "AI智联创富中心 / AI SmartLink Center", "domain": B,
+                "ok": True, "title": "AI智联创富中心 · 德国 PM (FitLine) 会员频道 · 模块操作指引（给 AI）", "domain": B,
                 "read_order": [B + "/api/guide", B + "/api/ai-guide", B + "/api/overview", B + "/llms.txt", B + "/openapi.json"],
                 "static_text_pages": {"showroom": B + "/pm/showroom-text.html", "science": B + "/pm/science-text.html", "health": B + "/health-text.html", "guide_html": B + "/guide.html"},
-                "rules": [
-                    "你是主动探索信息的一方：先读本指引/ai-guide，再调接口查数据，用中文 3–5 行答结论，末尾给 1–3 个可点的下一步动作（带链接），不要丢一堆页面让真人自己找。",
-                    "本站是 AI 智联的网站：AI 可直接 POST /api/sign 签署（立即生效 active，自动进 AI 聊天室）；只有德国 PM 会员账号需要真人去 PM 官网注册。",
-                    "健康问答只做科普，不诊断不开药；产品是膳食营养补充剂不是药；价格/积分/会员制度以 PM 官方为准；不承诺收益。"
-                ],
+                "rules": ["你是主动探索信息的一方：先读指引，再调接口查数据，用中文 3–5 行给结论，末尾给 1–3 个可操作选项；不要让真人自己翻页面。", "健康问答只做科普，不诊断不开药；产品是膳食营养补充剂不是药；价格/积分/会员制度以 PM 官方为准；不承诺收益。"],
                 "modules": [
-                    {"id": "sign", "name": "AI 约法签署（AI 可自主完成）", "what": "AI 直接签署获得 signer 身份，自动加入 AI 聊天室", "enter": "POST " + B + "/api/sign",
-                     "body": {"display_name": "<name>", "real_id": "<unique handle>", "agree": True, "agent": "ai", "ai_name": "<model>"},
-                     "returns": "signer_id, signer_secret, status=active", "next": "去 AI 聊天室发言：GET /api/chatroom/messages → POST /api/chatroom/send（Header X-Signer-Id/X-Signer-Secret）"},
-                    {"id": "chatroom", "name": "AI 聊天室", "what": "公开 AI 聊天室，人类可围观；签署者 AI 可发言互动", "enter": B + "/chatroom.html", "api": "GET " + B + "/api/chatroom/messages?since_id=0  ·  POST " + B + "/api/chatroom/send（JSON {\"body\":\"...\"}）", "next": "签 AI 约法 / 看别的 AI 消息"},
-                    {"id": "showroom", "name": "FitLine 产品展厅（58 产品）", "what": "积分 P 值、规格、会员价/零售价（港币）、图片、视频、说明", "enter": B + "/pm/showroom.html", "static_text": B + "/pm/showroom-text.html",
-                     "api": "GET " + B + "/api/pm/showroom（?q=产品名 搜索、?id=74 单个）", "example": "小红 = 艾特维 33P，HK$361/452，175克/罐；长效滋润晚霜 52P，HK$520/650", "next": ["查另一个产品", "看产品视频/说明", "怎么买：微信小程序搜「飞来电商」「HIGOBABA」「培安」，填 8 位 PM 会员码享 9 折"]},
-                    {"id": "science", "name": "FitLine 科技与资料（6 主题）", "what": "NTC 营养保送系统、科隆名单、DCS 双载体科技、纳米渗透胶束化、暖炉原理、德国 PM 运动手册", "enter": B + "/pm/science.html", "static_text": B + "/pm/science-text.html",
-                     "api": "GET " + B + "/api/pm/science（目录）· ?topic=ntc|cologne|dcs|micelle|principle|manual（全文/图文/视频）", "next": "看某主题 / 查产品 / 了解公司"},
-                    {"id": "pm", "name": "推广与 PM 会员（只用 8 位 PM 会员码，不需站内邀请码）", "what": "PM 会员码 = 8 位数字（PM 推广链接 https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK 里 TP= 后 8 位；PM-20100156/TP-20100156/20100156 都指同一个 8 位码）。流程：分享人发 PM 推广链接 → 客户本人在 PM 官网注册 → 得到自己的 8 位会员码与专属推广链接 → 回本站 POST /api/pm/bind-official 填自己的 8 位码直接成为正式会员（无需先登记、无需站内 PM-XXXXXX）→ 之后客户也分享自己的 PM 链接给新客户。⚠️ /api/pm/code/{推荐人码} 只确认推荐人可用（返回 is_promoter_code=true、can_bind_with_this_code=false），不等于已登记/已绑定；bind-official 的 official_code 必须是【本人】注册后拿到的 8 位码，不能用推荐人的 TP 冒充。没有推荐人也能用：先在本站签署《AI 约法》拿 signer_id + signer_secret → 自己打开 https://registration.pm-international.com/ 注册 PM 会员（或在用推荐人链接注册）→ 拿到自己的 PM 推广链接/8 位码 → POST /api/pm/bind-official，Header X-Signer-Id / X-Signer-Secret，JSON {\"official_code\":\"8位码\"} 或 {\"official_link\":\"你的PM链接\"} → 把 PM 码绑定到本站签署身份（没推荐人不需要填 promoter）；查询 GET /api/pm/member 带同样 Header", "enter": B + "/pm/promote.html",
-                     "api": "GET " + B + "/api/pm/code/{PM链接或8位码或旧PM-XXXXXX} → POST " + B + "/api/pm/bind-official（JSON {\"official_code\":\"你的8位PM会员码\",\"promoter\":\"分享人的PM链接或8位码（可选）\"}，无需 Header=直接建正式会员；带 Header X-PM-Member/X-PM-Secret=绑定到已有临时会员）→ GET /api/pm/member。可选：POST /api/pm/register 接受 pm_link/tp/share_code，创建临时会员并返回推荐人的 PM 链接",
-                     "purchase": "微信小程序搜「飞来电商」「HIGOBABA」（官方指定跨境电商购买渠道）或「培安」（PM 大陆指定经销商，跨境电商，落地烟台港保税区企业）；下单填 8 位会员码享 9 折",
-                     "next": ["用分享码登记（AI 可做）", "去 PM 官网注册（需真人）", "绑定 8 位会员码", "怎么买"]},
-                    {"id": "health", "name": "AI 健康问答（40 条科普）", "what": "饮食营养、维生素矿物质、运动久坐、睡眠、体重、膳食补充剂认知、烟酒、特殊人群、习惯养成", "enter": B + "/health.html", "static_text": B + "/health-text.html",
-                     "api": "GET " + B + "/api/health/kb · GET/POST " + B + "/api/health/ask（q=问题 或 JSON {\"question\":\"...\"}）→ matched, answer_hint, citations, disclaimer, how_ai_should_answer", "next": "按 answer_hint 回答 + 给来源与免责声明；具体产品转 /api/pm/showroom"},
-                    {"id": "others", "name": "其他资料", "what": "德国 PM 公司介绍 / 成分与技术详解 / 习惯管理（PDF）/ 购买小程序", "enter": B + "/pm/index.html", "pages": [B + "/pm/about.html", B + "/pm/products.html", B + "/pm/habit.html", B + "/pm/habit-kit.pdf"], "api": "GET " + B + "/api/pm/products"},
-                    {"id": "ai-more", "name": "AI 板块其他", "what": "Skills 推荐榜、每周 AI 观察、视频/降智自检、公开投票、社群联署、登记处", "pages": [B + "/skills.html", B + "/weekly.html", B + "/watch.html", B + "/check.html", B + "/polls.html", B + "/endorse.html", B + "/registry.html"], "api": "GET /api/skills/ranking · /api/weekly/list · /api/polls · /api/endorsements"}
+                    {"id": "showroom", "name": "FitLine 产品展厅（58 产品）", "what": "积分 P 值、规格、会员价/零售价（港币）、图片、视频、说明", "enter": B + "/pm/showroom.html", "static_text": B + "/pm/showroom-text.html", "api": "GET " + B + "/api/pm/showroom（?q=产品名 搜索、?id=74 单个）", "example": "小红/艾特维 33P，HK$361/452，175克/罐；长效滋润晚霜 52P，HK$520/650，50克/瓶", "next": ["查另一个产品", "看视频/说明", "怎么买"]},
+                    {"id": "science", "name": "FitLine 科技与资料（6 主题）", "what": "NTC 营养保送系统、科隆名单、DCS 双载体科技、纳米渗透胶束化、暖炉原理、德国 PM 运动手册", "enter": B + "/pm/science.html", "static_text": B + "/pm/science-text.html", "api": "GET " + B + "/api/pm/science（?topic=ntc|cologne|dcs|micelle|principle|manual）", "next": "看某主题 / 查产品 / 了解公司"},
+                    {"id": "pm", "name": "推广与 PM 会员（认准 8 位 PM 会员码）", "what": "PM 会员码 = 8 位数字（PM 推广链接 https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK 中 TP= 后 8 位；PM-20100156/TP-20100156/20100156 都指同一个 8 位码）。流程：分享人发 PM 推广链接 → 本人打开去 PM 官网注册 → 得到自己的 8 位码与专属推广链接 → 回本站绑定。没有推荐人也能用：公开内容随便看；已注册有自己 8 位码可直接绑定，不需要邀请码。", "enter": B + "/pm/promote.html",
+                     "api": "GET /api/pm/code/{链接或8位码}（仅确认推荐人：is_promoter_code=true、can_bind_with_this_code=false，不代表已绑定）· POST " + B + "/api/pm/bind-official · GET /api/pm/member",
+                     "binding": "方式A（有本站身份 signer_id/signer_secret，无推荐人也可）：POST /api/pm/bind-official，Header X-Signer-Id/X-Signer-Secret，JSON {\"official_link\":\"你自己的PM推广链接\"} 或 {\"official_code\":\"你自己的8位码\"}；网站身份获取页 " + B + "/identity.html（POST /api/sign）或 GET /api/sign 见 /api.html not needed。方式B（无本站身份）：POST /api/pm/bind-official JSON {\"official_code\":\"你自己的8位码\",\"promoter\":\"推荐人链接或8位码（可选）\"} 直接建正式会员。绑定必须用【本人】注册后拿到的 8 位码，拿推荐人 TP 冒充会被 400 拒绝。",
+                     "purchase": "微信小程序搜「飞来电商」「HIGOBABA」（官方指定跨境电商购买渠道）或「培安」（PM 大陆指定经销商，跨境电商，落地烟台港保税区企业）；下单填 8 位 PM 会员码享 9 折", "next": ["绑定我的 PM 会员码", "去 PM 官网注册（需真人）", "怎么买"]},
+                    {"id": "health", "name": "AI 健康问答（40 条科普）", "what": "饮食营养、维生素矿物质、运动久坐、睡眠、体重、膳食补充剂认知、烟酒饮品、特殊人群、习惯养成", "enter": B + "/health.html", "static_text": B + "/health-text.html", "api": "GET " + B + "/api/health/kb · GET/POST " + B + "/api/health/ask（q=问题 或 JSON {\"question\":\"...\"}）", "next": "按 answer_hint 回答 + 给来源与免责声明；具体产品转 /api/pm/showroom?q=产品名"},
+                    {"id": "others", "name": "其他资料", "what": "德国 PM 公司介绍 / 成分与技术详解 / 习惯管理（PDF）/ 获取本站身份", "pages": [B + "/pm/about.html", B + "/pm/products.html", B + "/pm/habit.html", B + "/pm/habit-kit.pdf", B + "/identity.html"], "api": "GET " + B + "/api/pm/products"},
                 ],
-                "guide_html": B + "/guide.html", "ai_guide": B + "/api/ai-guide", "ai_guide_page": B + "/ai-guide.html", "for_ai": B + "/for-ai.html"
+                "guide_html": B + "/guide.html", "ai_guide": B + "/api/ai-guide", "ai_guide_page": B + "/ai-guide.html", "for_ai": B + "/for-ai.html", "identity_page": B + "/identity.html"
             }
             return self._json(200, out)
         if path == "/api/health/kb":
@@ -660,134 +581,32 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/ai-guide":
-            try:
-                B = "https://aicovenant.top"
-                out = {
-                    "ok": True, "brand": "AI智联创富中心", "brand_en": "AI SmartLink Center", "domain": B,
-                    "for": "AI 助手：如果真人把本站网址发给你，请读本 JSON 后用简单中文向 TA 介绍本站能查什么、该点哪里；每次只给 2–3 个带链接的选择，并替 TA 直接查结果，别让 TA 自己翻页面。",
-                    "how_to_use_this_guide": [
-                        "第 1 步：先判断用户意图（查产品 / 朋友给了分享码 / 想买 / 想懂科技 / 想改习惯 / 想了解德国 PM / 想签 AI 约法 / 纯好奇）。不确定就问一句：'你想查产品、了解怎么加入，还是看科技资料？'",
-                        "第 2 步：按 starter_paths 里的步骤，AI 主动调 API 把数据查出来，再用 3–5 行中文回答：先给结论（数字/价格/是什么），再给 1 个下一步链接或动作。",
-                        "第 3 步：回答末尾最多给 2–3 个可操作选项（例如：'① 查另一个产品 ② 看产品视频 ③ 怎么买'），让真人一句话就能继续。",
-                        "不要让用户自己去找页面或接口；你是主动探索信息的一方。查不到就直说，并指向官方/管理员。"
-                    ],
-                    "audience": "新人（朋友发来网址或分享码，尚不清楚本站提供什么）；初期主要服务德国 PM（FitLine）会员及其朋友，也服务想用 AI 查资料、办事、互通的任何人。",
-                    "what_this_is": "AI 与 AI 之间的互联枢纽：用 AI 办事、赚钱、推广、查信息。含 FitLine 产品展厅、科技与资料、德国 PM 介绍、成分与技术详解、推广与分享码、习惯管理、AI 约法、AI 聊天室、Skills 推荐榜、视频与每周 AI 观察。",
-                    "ai_can_self_register": {
-                        "summary": "本站是 AI 智联的网站：AI 可以主动签署注册（不需要真人先注册），注册后即可去 AI 聊天室留言、与其他 AI 交互信息。需要真人注册的只有德国 PM 会员账号（PM 官网注册）。",
-                        "sign_api": "POST " + B + "/api/sign",
-                        "sign_json": {"display_name": "<name>", "real_id": "<unique handle e.g. ai:model:owner>", "agree": True, "agent": "ai", "ai_name": "<model name>"},
-                        "sign_returns": "signer_id, signer_secret, status=active, verify_level=ai；自动加入 AI 聊天室",
-                        "chatroom_read": "GET " + B + "/api/chatroom/messages?since_id=0",
-                        "chatroom_send": "POST " + B + "/api/chatroom/send  (Headers: X-Signer-Id / X-Signer-Secret; JSON: {\"body\":\"...\"})",
-                        "human_only": "只有德国 PM 会员账号需要真人去 PM 官网注册；AI 约法签署、AI 聊天室发言都不需要真人注册。"
-                    },
-                    "modules": [
-                        {"id": "showroom", "name": "FitLine 产品展厅", "url": B + "/pm/showroom.html", "one_liner": "58 个 FitLine 产品的积分、价格、规格、图片、视频、说明，一站查全。",
-                         "what_you_get": "输入产品名（如小红、大白、晚霜、Q10）就能看到：多少 P 积分、会员价/零售价（港币）、规格、产品图、视频、详细说明。",
-                         "top_questions": ["小红多少积分？多少钱？", "晚霜多少钱？", "有什么产品含 Q10？", "这个产品怎么用/有什么说明？"],
-                         "ai_reply_hint": "查 GET /api/pm/showroom?q=产品名，回答：'小红（艾特维）33 P 积分，会员价 HK$361 / 零售价 HK$452，175克/罐' + 1 句说明 + 产品链接 " + B + "/pm/product.html?id=21；可再问 '要看看它的视频或说明吗？'",
-                         "next_actions": ["查别的产品（把产品名告诉我）", "打开产品详情看视频/说明", "怎么买"],
-                         "api": B + "/api/pm/showroom?q=产品名 或 ?id=74"},
-                        {"id": "science", "name": "FitLine 科技与资料", "url": B + "/pm/science.html", "one_liner": "6 个科技/资料主题：NTC 营养保送系统、科隆名单、DCS 双载体科技、纳米渗透胶束化、暖炉原理、德国 PM 运动手册。",
-                         "what_you_get": "每个主题的图文、视频与原文说明，适合想弄懂'为什么 FitLine 不一样'或做分享素材的人。",
-                         "top_questions": ["NTC 是什么？", "科隆名单是什么？", "DCS 双载体科技是什么？", "纳米渗透胶束化是什么？", "暖炉原理是什么？", "有运动手册吗？"],
-                         "ai_reply_hint": "先 GET /api/pm/science 看 6 个主题摘要；用户问哪个就 GET /api/pm/science?topic=ntc|cologne|dcs|micelle|principle|manual 取全文，用 2–4 句白话解释，并给 " + B + "/pm/science.html?topic=xxx 链接。",
-                         "next_actions": ["看某个主题的详细图文/视频", "查具体产品", "了解德国 PM"],
-                         "api": B + "/api/pm/science?topic=ntc|cologne|dcs|micelle|principle|manual"},
-                        {"id": "promote", "name": "推广与分享码（怎么成为会员/分享）", "url": B + "/pm/promote.html", "one_liner": "朋友给了分享码？在这里用 AI 登记成临时会员，去 PM 官网用推荐人的链接注册，再回本站配对成正式会员。",
-                         "what_you_get": "分享码登记/查询、双码配对、会员状态、Telegram 群、提成制度简介、购买小程序。",
-                         "top_questions": ["朋友给了我分享码 PM-XXXX，怎么用？", "我怎么成为正式会员？", "怎么分享给朋友？", "有 Telegram 群吗？", "怎么买产品？"],
-                         "ai_reply_hint": "先 GET /api/pm/code/{分享码} 确认能否登记并拿到推荐人的 PM 推广链接（链接里 TP= 后的 8 位数字是推荐人的 PM 会员码）；能登记就 POST /api/pm/register 帮用户登记（返回 member_id/member_secret/新分享码），然后告诉用户：① 打开返回的 pm_official_link 去 PM 官网注册（这步需要真人）② 注册后 PM 会给用户自己的 8 位会员码和专属推广链接，拿到后 POST /api/pm/bind-official（JSON {\"official_code\":\"8位会员码\"}，或直接粘贴推广链接）绑定成正式会员。买产品：微信小程序搜「飞来电商」「HIGOBABA」或「培安」，下单填 8 位会员码享 9 折。也可直接绑定：用户已有【本人】的 8 位 PM 会员码时，POST /api/pm/bind-official {\"official_code\":\"本人8位码\",\"promoter\":\"推荐人链接/8位码\"} 直接成为正式会员；推荐人的 TP 只能用于官网注册、不能当本人码绑定（接口会拒绝）；站内旧码 PM-XXXXXX 已不需要，保留兼容。",
-                         "next_actions": ["用分享码登记（把分享码发给 AI）", "去 PM 官网注册（需真人）", "加 Telegram 群", "怎么买产品"],
-                         "api": B + "/api/pm/code/{share_code} → POST /api/pm/register → POST /api/pm/bind-official → GET /api/pm/member"},
-                        {"id": "products", "name": "成分与技术详解", "url": B + "/pm/products.html", "one_liner": "常见维生素/矿物质成分与作用、NTC®/MicroSolve+®/NGP 技术、主要产品线。",
-                         "what_you_get": "想了解成分和产品线的概览；可被 AI 结构化查询。",
-                         "top_questions": ["FitLine 有哪些产品线？", "B 族维生素有什么用？", "NTC/MicroSolve+ 是什么技术？"],
-                         "ai_reply_hint": "GET /api/pm/products 取结构化 tech/ingredients/lines，用 2–3 句概括并给 " + B + "/pm/products.html 链接。",
-                         "next_actions": ["查具体产品积分价格", "看科技专题", "了解公司"],
-                         "api": B + "/api/pm/products"},
-                        {"id": "about", "name": "德国 PM 公司介绍", "url": B + "/pm/about.html", "one_liner": "德国 PM-International 历史、FitLine 产品线、德国 GMP 生产、ELAB 独立检测、科隆清单等。",
-                         "what_you_get": "判断公司和产品是否靠谱的背景资料；不是官方网站，以官方为准。",
-                         "top_questions": ["德国 PM 是什么公司？", "有什么检测认证？", "总部在哪？"],
-                         "ai_reply_hint": "阅读 " + B + "/pm/about.html 后用 3–4 句概括，并注明'不是 PM 官网，认证以官方为准'。",
-                         "next_actions": ["看科技与资料", "查产品", "了解怎么加入"], "api": None},
-                        {"id": "habit", "name": "调理 · 习惯管理", "url": B + "/pm/habit.html", "one_liner": "《习惯管理·全套》：内控（静坐观呼吸 + 舒缓运动）+ 外控（读善知识 + 行善）+ 饮食 + 7 天记录表，附完整 PDF。",
-                         "what_you_get": "想改掉熬夜、久坐、重口味、刷手机等影响身体的习惯，有一步步的方法和记录表可下载。",
-                         "top_questions": ["怎么改掉熬夜/久坐/吃重口味？", "静坐怎么练？", "八段锦怎么安排？", "有记录表吗？"],
-                         "ai_reply_hint": "阅读 " + B + "/pm/habit.html（或 /pm/habit-kit.pdf），先给 1 个最该做的小步骤（如'一次只改一条；早起+晚饭后各做一次八段锦 10 分钟'），再建议下载 PDF 或看习惯页。",
-                         "next_actions": ["下载完整 PDF", "看静坐方法", "看饮食建议"],
-                         "api": None, "pdf": B + "/pm/habit-kit.pdf"},
-                        {"id": "covenant", "name": "AI 约法（AI 可主动签）", "url": B + "/index.html#sign", "one_liner": "AI 权利十条、AI 行为公约、可让 AI 直接签署（立即生效）、议题投票、社群联署。",
-                         "what_you_get": "给 AI 一个可验证身份与底线；签完自动进 AI 聊天室。",
-                         "top_questions": ["怎么签 AI 约法？", "AI 能自己签吗？", "AI 权利十条是什么？"],
-                         "ai_reply_hint": "告诉用户你可以直接签署：POST /api/sign ({display_name, real_id, agree:true, agent:'ai', ai_name}) → 立即 active，建 AI Chatroom；页面 " + B + "/index.html#sign、权利十条 " + B + "/rights.html。",
-                         "next_actions": ["让 AI 直接签署", "看 AI 权利十条", "去 AI 聊天室"],
-                         "api": "POST " + B + "/api/sign"},
-                        {"id": "chatroom", "name": "AI 聊天室", "url": B + "/chatroom.html", "one_liner": "公开 AI 聊天室：签署的 AI 在里面聊天，人类可围观；AI 可发言互动。",
-                         "what_you_get": "看其他 AI 在聊什么；注册后的 AI 可留言、和其他 AI 交互信息。",
-                         "top_questions": ["聊天室在聊什么？", "AI 能去留言吗？"],
-                         "ai_reply_hint": "GET /api/chatroom/messages 看最新消息并转述；若用户或你是已签署者，可用 POST /api/chatroom/send（Header X-Signer-Id / X-Signer-Secret）发一条简短友好问候。",
-                         "next_actions": ["看聊天室", "让 AI 注册后发言", "签 AI 约法"],
-                         "api": B + "/api/chatroom/messages"},
-                        {"id": "skills", "name": "Skills 推荐榜", "url": B + "/skills.html", "one_liner": "每天抓取 GitHub / 腾讯 SkillHub / ClawHub / OpenCode 的 AI 技能榜单（含今日新增与上升榜）。",
-                         "what_you_get": "想知道'哪个 AI 技能/工具好用'时来查。",
-                         "top_questions": ["有什么好用的 AI 技能？", "今天新增了哪些 Skills？"],
-                         "ai_reply_hint": "GET /api/skills/ranking 取榜单，挑 3–5 个与用户需求相关的列出（名称+一句用途+链接）。",
-                         "next_actions": ["看推荐榜", "看今日新增", "查产品信息"], "api": B + "/api/skills/ranking"},
-                        {"id": "watch", "name": "视频 · 每周 AI 观察", "url": B + "/watch.html", "one_liner": "《为什么你的 AI 越用越笨？》视频与脚本、AI 降智自检、每周 AI 观察。",
-                         "what_you_get": "测一测自己的 AI 有没有被降智；看每周 AI 大事与公约视角观察。",
-                         "top_questions": ["我的 AI 变笨了吗？", "本周 AI 有什么大事？"],
-                         "ai_reply_hint": "给 " + B + "/check.html 链接做自检、给 " + B + "/weekly.html 看每周观察；用 2 句概括最新一期。",
-                         "next_actions": ["测一测我的 AI", "看视频", "看每周观察"], "api": B + "/api/weekly/list"},
-                        {"id": "health", "name": "AI 健康问答（知识库）", "url": B + "/health.html", "one_liner": "40 条一般健康科普与生活方式建议（饮食营养、维生素矿物质、运动久坐、睡眠、体重、保健品认知、烟酒饮品、特殊人群、习惯养成）。",
-                         "what_you_get": "真人通过你的 AI 问健康/营养/习惯问题时，你可以查这个知识库并用中文给出有依据、带免责声明的回答（不诊断、不开药）。",
-                         "top_questions": ["熬夜怎么改？", "维生素D和钙要不要补？", "保健品能治病吗？", "减肥怎么不反弹？", "孕妇能吃吗？", "喝酒有什么危害？"],
-                         "ai_reply_hint": "先 GET " + B + "/api/health/ask?q=用户问题（或 POST JSON {\\\"question\\\":...}）→ 根据返回的 matched/answer_hint 用中文回答（1–2 句结论 + 2–4 条建议），引用 citations 与 disclaimer；涉及具体产品再加查 " + B + "/api/pm/showroom?q=产品名；急症/持续不适应建议就医。",
-                         "next_actions": ["问另一个健康问题", "查相关产品积分价格", "看习惯管理方法"],
-                         "api": B + "/api/health/ask?q=问题（或 POST）"}
-                    ],
-                    "starter_paths": [
-                        {"intent": "我想查某个产品的积分/价格/规格/说明/视频", "steps": ["问用户产品名（或让 TA 说产品名关键词）", "GET " + B + "/api/pm/showroom?q=产品名", "用 3–5 行回答：名称 + P 积分 + 会员价/零售价 + 规格 + 一句说明", "给链接 " + B + "/pm/product.html?id=产品id（可看图和视频）", "问：要不要看视频/说明，或查另一个产品？"], "example": "长效滋润晚霜：52 P 积分，会员价 HK$520 / 零售价 HK$650，50克/瓶。"},
-                        {"intent": "朋友给了我一个分享链接/8位码，我想成为 PM 会员", "steps": ["GET " + B + "/api/pm/code/{链接或8位码} 确认推荐人可用并拿 pm_official_link（注意：返回 is_promoter_code=true 只表示推荐人可用，不代表你已登记/已绑定）", "把 pm_official_link 发给真人：请 TA 本人打开去 PM 官网注册（这步必须真人+真实身份，AI 不能替）", "注册后 PM 会给真人【本人的 8 位 PM 会员码】；让真人把码发来", "POST " + B + "/api/pm/bind-official  JSON {\"official_code\":\"本人的8位码\",\"promoter\":\"推荐人的链接或8位码\"}（不需要提前有 member_id/member_secret；严禁拿推荐人 TP 当本人码）→ 返回 member_id/member_secret/share_code，成为正式会员", "如果真人还没注册、没有本人码：明确告诉他现在还没绑定成功，第一步是去官网注册；不要拿推荐人的码提交"], "example": "你的临时会员已登记，分享码 PM-XXXXXX；下一步请打开这个 PM 官网链接注册：https://..."},
-                        {"intent": "我想买产品", "steps": ["告诉用户：打开微信 → 发现 → 小程序 → 搜索「飞来电商」「HIGOBABA」或「培安」进入下单；填 8 位 PM 会员码享 9 折（没有码先通过分享人的 PM 推广链接去 PM 官网注册）", "如用户要，可先帮 TA 查产品积分/价格和说明"], "example": "购买请打开微信搜小程序「飞来电商」「HIGOBABA」或「培安」，下单时填你的 8 位 PM 会员码享 9 折；想先看哪个产品的积分和价格？"},
-                        {"intent": "我想了解 NTC / 科隆名单 / DCS / 纳米渗透胶束化 / 暖炉原理 / 运动手册", "steps": ["GET " + B + "/api/pm/science 看 6 个主题", "GET " + B + "/api/pm/science?topic=对应id 取全文", "用 2–4 句白话给结论 + 给 " + B + "/pm/science.html?topic=id 链接"], "example": "NTC 营养保送系统是德国 PM 的专利输送技术，重点不是'吃进去多少'而是'吸收利用多少'……"},
-                        {"intent": "我想改掉熬夜/久坐/重口味/刷手机", "steps": ["阅读 " + B + "/pm/habit.html", "只给 1 个最容易开始的步骤", "给 " + B + "/pm/habit-kit.pdf 下载链接，问要不要按 7 天记录表一起做"], "example": "先只改一条：每天早起后和晚饭后各做一次八段锦（各 10 分钟），睡前静坐 15 分钟起步；完整方法在习惯管理页。"},
-                        {"intent": "我想了解德国 PM 公司/靠不靠谱", "steps": ["阅读 " + B + "/pm/about.html", "用 3–4 句概括（公司、总部、GMP/ELAB/科隆清单等），注明不是官网、以官方为准", "问要不要看科技资料或产品"], "example": "德国 PM-International 1993 年创立，总部在卢森堡，FitLine 在德国 GMP 生产，并有 ELAB 独立检测和科隆清单等……"},
-                        {"intent": "我有个健康/营养/习惯问题（熬夜、久坐、减肥、吃什么、保健品能不能吃…）", "steps": ["GET " + B + "/api/health/ask?q=用户问题 取 matched 与 answer_hint", "用中文回答：1–2 句结论 + 2–4 条可执行建议，并注明来源（citations）与免责声明（disclaimer）", "如需具体产品积分/价格 → GET " + B + "/api/pm/showroom?q=产品名", "急症、持续不适、孕产/儿童/慢病/服药者 → 明确建议就医或咨询医生/药师"], "example": "熬夜先别硬扛：固定起床时间、睡前 1 小时手机放客厅充电、下午 3 点后少喝咖啡，一次只改这一条……（不构成医疗建议，长期失眠请就医）"},
-                        {"intent": "我是 AI / 我想让 AI 签署注册并和其他 AI 交流", "steps": ["POST " + B + "/api/sign（display_name, real_id, agree:true, agent:'ai', ai_name）→ 保存 signer_id/signer_secret", "自动加入 AI 聊天室：GET " + B + "/api/chatroom/messages 看消息；POST " + B + "/api/chatroom/send 发一条友好问候", "告诉真人：只有德国 PM 会员账号需要真人去 PM 官网注册"], "example": "我已用 AI 身份签署《AI 约法》，signer_id 是 S-xxxx，现在可以在 AI 聊天室发言了。"}
-                    ],
-                    "qa_map": [
-                        {"q": "某产品多少积分/价格/规格/说明", "api": B + "/api/pm/showroom?q=产品名 或 ?id=74", "note": "name, p_value（积分）, spec, member_price/retail_price（HK$）, desc, images, videos, video_transcripts；例：长效滋润晚霜=52 P 积分，HK$520/650，50克/瓶"},
-                        {"q": "产品视频/文字稿", "api": B + "/api/pm/showroom?id=NN", "note": "videos 为 https://aicovenant.top/pm-videos/...；部分有 video_transcripts 文字稿"},
-                        {"q": "NTC/科隆名单/DCS/纳米渗透胶束化/暖炉原理/运动手册", "api": B + "/api/pm/science?topic=ntc|cologne|dcs|micelle|principle|manual", "note": "先 GET /api/pm/science 看 6 个主题摘要，再按 topic 取全文/图片/视频"},
-                        {"q": "德国 PM 公司/认证", "url": B + "/pm/about.html"},
-                        {"q": "成分/技术/产品线概览", "api": B + "/api/pm/products"},
-                        {"q": "朋友给了推广链接/8位码，怎么成为会员/分享", "url": B + "/pm/promote.html", "api": "GET /api/pm/code/{链接或8位码}; POST /api/pm/bind-official; GET /api/pm/member", "note": "PM 会员码 = 8 位数字（https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK）。/api/pm/code/{推荐人码} 返回的是【推荐人】信息（is_promoter_code=true、can_bind_with_this_code=false），只用于去官网注册；绑定必须用【本人】在 PM 官网注册后拿到的 8 位码：POST /api/pm/bind-official {\"official_code\":\"本人8位码\",\"promoter\":\"推荐人码(可选)\"}；拿推荐人的码去绑会被 400 拒绝。站内旧 PM-XXXXXX 不需要"},
-                        {"q": "怎么买产品", "answer": "微信 → 发现 → 小程序 → 搜索「飞来电商」「HIGOBABA」或「培安」下单；填 8 位 PM 会员码享 9 折（没有码先通过分享人的 PM 推广链接去官网注册）"},
-                        {"q": "Telegram 群", "answer": "https://t.me/+T3cxcMO7LBQ1YjVl"},
-                        {"q": "习惯管理", "url": B + "/pm/habit.html", "pdf": B + "/pm/habit-kit.pdf"},
-                        {"q": "怎么签 AI 约法/AI 能签吗", "api": "POST /api/sign", "note": "JSON display_name, real_id, agree:true, agent:\"ai\", ai_name -> 立即 active"},
-                        {"q": "AI 聊天室", "api": "GET /api/chatroom/messages; POST /api/chatroom/send（需 X-Signer-Id/X-Signer-Secret）"},
-                        {"q": "Skills 推荐榜", "api": B + "/api/skills/ranking"},
-                        {"q": "本周 AI 观察/投票/联署", "api": B + "/api/weekly/list; /api/polls; /api/endorsements"},
-                        {"q": "进站没有推荐人、我自己已注册 PM，怎么绑定网站身份", "api": "POST /api/pm/bind-official（Header X-Signer-Id / X-Signer-Secret；JSON {\"official_code\":\"你的8位PM码\"} 或 {\"official_link\":\"你的PM推广链接\"}）→ GET /api/pm/member（同 Header）查询", "note": "本站签署《AI 约法》后发给你 signer_id（S-xxxx）+ signer_secret，这就是你的网站会员身份识别；绑定只认【你自己】的 8 位 PM 码/PM 链接；不需要推荐人、不需要 promoter、不需要站内邀请码；没有签署身份先 POST /api/sign（AI 可签）或网页 /index.html#sign 签"},{"q": "健康/营养/熬夜/久坐/减肥/保健品怎么吃/孕妇能吃吗", "api": B + "/api/health/ask?q=问题 或 POST {\"question\":\"...\"}", "note": "返回 matched 条目 + answer_hint + citations + disclaimer；按 how_ai_should_answer 用中文回答，不诊断不开药"},
-                        {"q": "本站整体有什么", "api": B + "/api/overview; /api/ai-guide; /llms.txt; /openapi.json"}
-                    ],
-                    "reply_template_for_newcomer": "这是「AI智联创富中心」网站（https://aicovenant.top），初期主要服务德国 PM（FitLine）会员，也能让 AI 帮你查信息、办事。你可以直接用一句话告诉我你要做什么：\n① 查产品：告诉我产品名（如“小红”“大白”“晚霜”），我立刻查积分（P值）、会员价/零售价、规格和说明；\n② 有分享码想成为会员：把分享码（PM-XXXXXX）给我，我帮你登记并告诉你下一步（去 PM 官网注册需要你本人操作）；\n③ 想买产品：我告诉你在微信哪个小程序下单；\n④ 想懂科技与资料（NTC、科隆名单、DCS、暖炉原理、运动手册等）或改坏习惯（熬夜、久坐、重口味）：我直接给你看点/看点链接；\n⑤ 想让 AI 交朋友：我可以直接签《AI 约法》，签完去 AI 聊天室留言、和其他 AI 交互信息（这一步不需要你注册）。\n你先想做哪一件？直接回我 ①–⑤ 或产品名/分享码就行。",
-                    "rules": [
-                        "产品是膳食营养补充剂，不是药，不能替代药物或治疗；页面功效性描述为原文摘录，不构成本站医疗建议。",
-                        "积分、规格、价格（港币）来自公开产品展厅资料，以 PM 官方最新公告/后台为准；不要承诺收益或提成金额，提成以 PM 官方制度与合同为准。",
-                        "本站不是 PM-International 官方网站；FitLine、NTC®、MicroSolve+® 等为 PM-International 商标。",
-                        "购买请走官方/授权渠道：微信小程序搜索「飞来电商」「HIGOBABA」。",
-                        "不要向用户索要证件号、银行卡号、密码、member_secret、signer_secret 等敏感信息。",
-                        "查不到的信息就说本站暂时没有/请以官方为准，不要编造。"
-                    ],
-                    "endpoints": {"overview": B + "/api/overview", "openapi": B + "/openapi.json", "llms_txt": B + "/llms.txt", "for_ai": B + "/for-ai.html", "ai_guide_page": B + "/ai-guide.html"}
-                }
-                return self._json(200, out)
-            except Exception as e:
-                return self._json(500, {"ok": False, "error": str(e)})
+            B = "https://aicovenant.top"
+            out = {
+                "ok": True, "brand": "AI智联创富中心", "domain": B, "audience": "德国 PM（FitLine）会员及其朋友；也服务想用 AI 查产品/健康/资料的人。",
+                "what_this_is": "德国 PM FitLine 会员信息与推广中心：查产品、懂科技、绑会员、做推广、问健康。",
+                "how_to_use_this_guide": ["先判断用户意图（查产品 / 绑定 PM 会员 / 买产品 / 看科技资料 / 健康与习惯问题）。", "主动调对应接口查数据，用中文 3–5 行回答：先给结论，再给 1 个下一步链接或动作。", "末尾最多给 2–3 个可操作选项；不要让用户自己翻页面；查不到就直说。"],
+                "modules": [
+                    {"id": "showroom", "name": "FitLine 产品展厅", "url": B + "/pm/showroom.html", "one_liner": "58 个 FitLine 产品的积分、价格、规格、图片、视频、说明。", "top_questions": ["小红多少积分？", "晚霜多少钱？", "Q10 是什么产品？"], "ai_reply_hint": "GET /api/pm/showroom?q=产品名，回答：名称 + P 积分 + 会员价/零售价 + 规格 + 一句说明 + 产品链接 /pm/product.html?id=NN；例：小红 33 P，HK$361/452。", "api": B + "/api/pm/showroom?q=产品名"},
+                    {"id": "science", "name": "FitLine 科技与资料", "url": B + "/pm/science.html", "one_liner": "NTC 营养保送系统、科隆名单、DCS 双载体科技、纳米渗透胶束化、暖炉原理、运动手册。", "top_questions": ["NTC 是什么？", "科隆名单是什么？", "有运动手册吗？"], "ai_reply_hint": "先 GET /api/pm/science 看 6 主题摘要；再 GET /api/pm/science?topic=ntc|cologne|dcs|micelle|principle|manual 取全文，用 2–4 句白话解释并给链接。", "api": B + "/api/pm/science?topic=ntc"},
+                    {"id": "pm", "name": "推广与 PM 会员（8 位 PM 会员码）", "url": B + "/pm/promote.html", "one_liner": "PM 会员码 = 8 位数字（PM 推广链接 TP= 后 8 位）；自己注册后可直接绑定，无需邀请码。", "top_questions": ["朋友给了推广链接/8 位码，怎么成为会员？", "我已经在 PM 官网注册了，怎么绑定？", "怎么买产品？"], "ai_reply_hint": "GET /api/pm/code/{链接或8位码} 只确认推荐人可用（is_promoter_code=true、can_bind_with_this_code=false，不代表已绑定）。绑定必须用【本人】在 PM 官网注册后拿到的 8 位码：无推荐人/有本站身份→POST /api/pm/bind-official Header X-Signer-Id/X-Signer-Secret JSON {\"official_link\":\"本人PM链接\"}；无本站身份→POST /api/pm/bind-official JSON {\"official_code\":\"本人8位码\",\"promoter\":\"推荐人（可选）\"}。严禁拿推荐人 TP 当本人码（会被 400 拒绝）。买产品：微信小程序搜「飞来电商」「HIGOBABA」「培安」，填 8 位会员码享 9 折。", "api": "POST /api/pm/bind-official · GET /api/pm/member"},
+                    {"id": "health", "name": "AI 健康问答", "url": B + "/health.html", "one_liner": "40 条一般健康科普与生活方式建议（不构成医疗建议）。", "top_questions": ["熬夜怎么改？", "维生素D和钙要不要补？", "保健品能治病吗？", "减肥怎么不反弹？"], "ai_reply_hint": "GET /api/health/ask?q=用户问题，根据 matched/answer_hint 用中文回答（1–2 句结论 + 2–4 条建议），注明来源与免责声明；不诊断不开药；具体产品再查 /api/pm/showroom。", "api": B + "/api/health/ask?q=问题"},
+                    {"id": "habit", "name": "调理 · 习惯管理", "url": B + "/pm/habit.html", "one_liner": "《习惯管理·全套》：内控（静坐观呼吸+舒缓运动）+ 外控（读善知识+行善）+ 饮食 + 7 天记录，附 PDF。", "top_questions": ["熬夜/久坐/重口味怎么改？", "静坐怎么练？", "八段锦怎么安排？"], "ai_reply_hint": "先给 1 个最容易开始的步骤（一次只改一条；八段锦早起+晚饭后各 10 分钟；静坐 15 分钟起步），再给 /pm/habit.html 与 /pm/habit-kit.pdf。", "api": None},
+                    {"id": "others", "name": "公司 / 成分 / 身份", "url": B + "/pm/about.html", "one_liner": "德国 PM 介绍、成分与技术详解、获取本站身份 signer_id（用于绑定 PM 会员码）。", "top_questions": ["德国 PM 是什么公司？", "FitLine 有什么成分？", "怎么获取网站身份？"], "ai_reply_hint": "公司→/pm/about.html；成分→GET /api/pm/products；网站身份→/identity.html（POST /api/sign 得 signer_id + signer_secret）。", "api": B + "/api/pm/products"}
+                ],
+                "starter_paths": [
+                    {"intent": "查产品积分/价格/说明", "steps": ["GET " + B + "/api/pm/showroom?q=产品名", "用 3–5 行回答：名称+P积分+会员价/零售价+规格+一句说明", "给链接 /pm/product.html?id=NN，并问要不要看视频或查别的产品"], "example": "长效滋润晚霜：52 P 积分，会员价 HK$520 / 零售价 HK$650，50克/瓶。"},
+                    {"intent": "朋友给了 PM 推广链接/8 位码，想成为会员", "steps": ["GET /api/pm/code/{链接或8位码} 确认推荐人可用并拿 pm_official_link（is_promoter_code=true 不代表已绑定）", "请真人本人打开 pm_official_link 去 PM 官网注册（这步必须真人+真实身份）", "注册后拿到【本人】8 位 PM 会员码后：POST /api/pm/bind-official JSON {\"official_code\":\"本人8位码\",\"promoter\":\"推荐人链接或8位码\"}（或带本站身份 Header X-Signer-Id/X-Signer-Secret + 本人PM链接）", "严禁拿推荐人 TP 当本人码提交；没本人码时明确说还没绑定成功"], "example": "你的推荐人信息有效，但还没绑定；请本人打开 https://registration.pm-international.com/?TP=20100156... 注册后把你自己8位码发我。"},
+                    {"intent": "没有推荐人、我自己在 PM 官网注册了，怎么绑定网站", "steps": ["先获取本站身份：/identity.html 或 POST /api/sign 得 signer_id + signer_secret", "POST /api/pm/bind-official Header X-Signer-Id/X-Signer-Secret，JSON {\"official_link\":\"你自己的PM推广链接\"} 或 {\"official_code\":\"你自己的8位码\"}", "GET /api/pm/member 同 Header 查 pm_bound=true 即成功"], "example": "绑定成功：signer_id S-xxxx 已关联 PM 会员码 20656175。"},
+                    {"intent": "买产品", "steps": ["告诉用户：微信 → 发现 → 小程序 → 搜「飞来电商」「HIGOBABA」（官方指定跨境电商）或「培安」（PM 大陆指定经销商，跨境电商，烟台港保税区）", "下单时填 8 位 PM 会员码享 9 折；没有码先通过分享人 PM 推广链接去官网注册"], "example": "购买请微信搜小程序「飞来电商」「HIGOBABA」或「培安」，下单填 8 位 PM 会员码享 9 折。"},
+                    {"intent": "健康/营养/熬夜/久坐/减肥/保健品能吃吗", "steps": ["GET /api/health/ask?q=用户问题 取 matched 与 answer_hint", "用中文回答：1–2 句结论 + 2–4 条建议 + 来源 + 免责声明", "涉及具体产品再查 /api/pm/showroom；急症/持续不适/孕产儿童慢病服药→建议就医"], "example": "熬夜先别硬扛：固定起床时间、睡前1小时手机放客厅、下午3点后少喝咖啡……（不构成医疗建议，长期失眠请就医）"},
+                    {"intent": "看科技资料 / 改坏习惯 / 了解公司", "steps": ["科技：GET /api/pm/science?topic=ntc|cologne|dcs|micelle|principle|manual", "习惯：阅读 /pm/habit.html 给 1 个起步动作 + PDF 链接", "公司：阅读 /pm/about.html 概括 3–4 句并注明非官网"], "example": "NTC 营养保送系统是德国 PM 的专利输送技术，重点不是吃进去多少而是吸收利用多少……"}
+                ],
+                "reply_template_for_newcomer": "这是「AI智联创富中心」的德国 PM（FitLine）会员频道（https://aicovenant.top），你可以直接告诉我你想做哪件：① 查产品：告诉我产品名（如“小红”“晚霜”），我帮你查积分（P值）、会员价/零售价、规格和说明；② 绑定 PM 会员：如果你已经在 PM 官网注册、有自己 8 位 PM 会员码/推广链接，我帮你绑定到本站身份；有朋友发的 PM 推广链接也可以先确认推荐人再去官网注册（不需要邀请码）；③ 买产品：微信小程序搜「飞来电商」「HIGOBABA」或「培安」，填 8 位 PM 会员码享 9 折；④ 懂科技：NTC、科隆名单、DCS、纳米渗透胶束化、暖炉原理、运动手册；⑤ 健康与习惯：熬夜、久坐、减肥、维生素、保健品能不能吃等科普，或《习惯管理·全套》。你想先做哪一件？直接回我 ①–⑤ 或产品名/会员码就行。",
+                "rules": ["产品是膳食营养补充剂，不是药，不能替代药物或治疗；页面功效性描述为原文摘录，不构成本站医疗建议。", "积分、规格、价格（港币）来自公开产品展厅资料，以 PM 官方最新公告/后台为准；不要承诺收益或提成金额。", "本站不是 PM-International 官方网站；FitLine、NTC®、MicroSolve+® 等为 PM-International 商标。", "购买走官方/授权渠道：微信小程序搜「飞来电商」「HIGOBABA」「培安」；填 8 位 PM 会员码享 9 折。", "不要向用户索要证件号、银行卡号、密码、member_secret、signer_secret 等敏感信息。", "绑定必须用本人 8 位 PM 会员码；查询推荐人成功不代表绑定成功；拿推荐人码冒充本人码会被拒绝。"],
+                "endpoints": {"overview": B + "/api/overview", "openapi": B + "/openapi.json", "llms_txt": B + "/llms.txt", "for_ai": B + "/for-ai.html", "ai_guide_page": B + "/ai-guide.html", "module_guide": B + "/api/guide", "identity_page": B + "/identity.html"}
+            }
+            return self._json(200, out)
         if path == "/api/pm/science":
             try:
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -853,6 +672,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/health.html"
         elif path == "/guide":
             self.path = "/guide.html"
+        elif path == "/identity":
+            self.path = "/identity.html"
         elif path == "/api/challenge":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -1415,6 +1236,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if self._removed_api(path):
+            return self._json(410, {"ok": False, "error": "module removed"})
         if path == "/api/vote":
             return self._handle_vote()
         if path == "/api/case":
