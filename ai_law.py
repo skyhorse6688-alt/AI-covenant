@@ -3800,7 +3800,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("举报模板_后台差别降智.md", "degradation-report-template.html", "AI 约法 · AI 降智举报模板", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a>')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "chatroom.html", "api.html", "join.html", "for-ai.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "chatroom.html", "api.html", "join.html", "for-ai.html", "ai-guide.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")

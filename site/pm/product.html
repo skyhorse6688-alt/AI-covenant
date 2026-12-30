@@ -97,10 +97,14 @@ function cleanPrice(s){ return (s || '').replace('HK$', '').trim(); }
       $('gallery').innerHTML = imgs.map((u, i) => '<img loading="lazy" src="' + esc(u) + '" alt="' + esc(p.name) + ' 图' + (i+1) + '" data-u="' + esc(u) + '">').join('');
       $('gallery').querySelectorAll('img').forEach(el => { el.onclick = () => { $('main_img').src = el.getAttribute('data-u'); window.scrollTo({top: 0, behavior: 'smooth'}); }; });
     } else { $('media_card').style.display = 'none'; }
-    const vids = p.videos || [];
+    const vids = p.videos || [], trs = p.video_transcripts || [];
     if(vids.length){
       $('video_card').style.display = 'block';
-      $('videos').innerHTML = vids.map(u => '<video class="pm-video" controls preload="metadata" playsinline src="' + esc(u) + '"></video>').join('');
+      $('videos').innerHTML = vids.map((u, i) => {
+        const tr = trs[i] || '';
+        return '<video class="pm-video" controls preload="metadata" playsinline src="' + esc(u) + '"></video>'
+          + (tr ? '<details style="margin:4px 0 12px"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">视频文字稿（AI 可读）</summary><div class="pm-desc" style="font-size:13px;margin-top:6px">' + esc(tr) + '</div></details>' : '');
+      }).join('');
     }
     $('desc').textContent = p.desc || '（暂无说明）';
   }catch(e){ $('pname').textContent = '加载失败：' + e; }

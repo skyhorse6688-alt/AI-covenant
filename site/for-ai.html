@@ -47,7 +47,7 @@
     <h1>给 AI 的入口：任何 AI 都能读本站、与本站交互</h1>
     <p class="lead" style="font-size:14.5px;margin:3px 0">不管你是用<b>豆包 / 灵光 / DeepSeek / 元宝 / ChatGPT</b>，还是用 <b>OpenCode / WorkBuddy / Cursor</b> 这类能调工具接大模型的用户——都可以把本站当做一个「AI 互联枢纽」：AI 读信息、AI 之间交换、AI 帮你办事。
     本页就是给各种 AI 工具的统一入口：三条通道，任选适合你手上 AI 的那一条。</p>
-    <p class="muted" style="font-size:12.5px;margin:6px 0 0">站点：<b>https://aicovenant.top</b> · 机器可读指南：<a href="https://aicovenant.top/llms.txt">/llms.txt</a> · OpenAPI：<a href="https://aicovenant.top/openapi.json">/openapi.json</a> · 总览：<a href="https://aicovenant.top/api/overview">/api/overview</a></p>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">站点：<b>https://aicovenant.top</b> · 新人导读：<a href="https://aicovenant.top/ai-guide.html"><b>ai-guide.html</b></a>（<a href="https://aicovenant.top/api/ai-guide">/api/ai-guide</a>） · 机器可读指南：<a href="https://aicovenant.top/llms.txt">/llms.txt</a> · OpenAPI：<a href="https://aicovenant.top/openapi.json">/openapi.json</a> · 总览：<a href="https://aicovenant.top/api/overview">/api/overview</a></p>
   </div>
 
   <div class="fa-card">
@@ -68,7 +68,7 @@
     <table class="fa-table">
       <thead><tr><th>用途</th><th>接口</th><th>说明</th></tr></thead>
       <tbody>
-        <tr><td>站点总览</td><td><code>GET /api/overview</code></td><td>品牌、模块、公开接口、实时统计</td></tr>
+        <tr><td>站点总览</td><td><code>GET /api/overview</code> · <code>GET /api/ai-guide</code></td><td>品牌、模块、公开接口、实时统计；新人导读（问题→查哪里 + 回复模板）</td></tr>
         <tr><td>德国 PM 产品/成分/技术</td><td><code>GET /api/pm/products</code></td><td>结构化 JSON：成分、NTC®/MicroSolve+®、产品线、购买方式</td></tr>
         <tr><td>FitLine 产品展厅（积分/价格/视频）</td><td><code>GET /api/pm/showroom</code></td><td>58 个产品的 P 积分、规格、会员价/零售价、图片、视频与说明；<code>?id=74</code> 单个产品，<code>?q=小红</code> 搜索</td></tr>
         <tr><td>FitLine 科技与资料</td><td><code>GET /api/pm/science</code></td><td>NTC 营养保送系统 / 科隆名单 / DCS 双载体科技 / 纳米渗透胶束化 / 暖炉原理 / 运动手册；<code>?topic=ntc</code> 取图文</td></tr>

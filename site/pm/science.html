@@ -62,7 +62,11 @@ function renderTopic(id){
   document.querySelectorAll('.pm-tab').forEach(a => a.classList.toggle('on', a.getAttribute('data-id') === t.id));
   let h = '<div class="pm-card"><h2>' + esc(t.title) + '</h2>';
   (t.texts || []).forEach(tx => { h += '<div class="pm-text">' + esc(tx) + '</div>'; });
-  (t.videos || []).forEach(u => { h += '<video class="pm-video" controls preload="metadata" playsinline src="' + esc(u) + '"></video>'; });
+  (t.videos || []).forEach((u, i) => {
+    const tr = (t.video_transcripts || [])[i] || '';
+    h += '<video class="pm-video" controls preload="metadata" playsinline src="' + esc(u) + '"></video>';
+    if(tr) h += '<details style="margin:4px 0 12px"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">视频文字稿（AI 可读）</summary><div class="pm-text" style="font-size:13px;margin-top:6px">' + esc(tr) + '</div></details>';
+  });
   if((t.images || []).length){
     h += '<div class="pm-gallery">' + t.images.map(u => '<img loading="lazy" src="' + esc(u) + '" alt="' + esc(t.title) + '" data-u="' + esc(u) + '">').join('') + '</div>';
   }
