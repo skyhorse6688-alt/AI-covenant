@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FitLine 产品展厅 · 积分/价格/视频/说明 · 德国 PM 频道</title>
+<meta name="description" content="FitLine 产品展厅：58 个产品的积分（P值）、规格、会员价/零售价（港币）、图片、视频与产品说明；供 PM 会员及通过 AI 访问的助手查询。">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<style>
+.pm-wrap{max-width:1080px;margin:0 auto;padding:0 clamp(14px,4vw,26px)}
+.pm-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:18px 20px;margin:18px 0 12px}
+.pm-hero h1{margin:0 0 4px}
+.pm-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pm-tools input{flex:1;min-width:200px;padding:9px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--txt);font-size:14px}
+.pm-btn{padding:8px 16px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;font-weight:700;font-size:13.5px;cursor:pointer}
+.pm-btn.ghost{background:var(--card);color:var(--txt);border-color:var(--line-strong)}
+.pm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:10px 0}
+.pm-item{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;text-decoration:none;color:var(--txt);display:flex;flex-direction:column}
+.pm-item:hover{border-color:var(--ac)}
+.pm-thumb{width:100%;height:190px;background:#0d1720;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pm-thumb img{width:100%;height:100%;object-fit:cover}
+.pm-item-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px}
+.pm-item-name{font-weight:700;font-size:14.5px;line-height:1.35}
+.pm-item-meta{font-size:12px;color:var(--muted)}
+.pm-pill{display:inline-block;padding:1px 8px;border-radius:999px;background:#e8f7f4;color:#0b6657;font-size:12px;font-weight:700;margin-right:6px}
+.pm-price{font-size:13px;color:var(--ac);font-weight:700}
+.pm-res{font-size:13px;color:var(--muted);margin:6px 0}
+.pm-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:9px 12px;margin:10px 0 14px}
+.pm-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI智联创富中心 · PM 推广频道</div>
+  <div class="links">
+    <a href="index.html">PM 首页</a>
+    <a href="about.html">德国 PM</a>
+    <a href="promote.html">推广与分享码</a>
+    <a href="showroom.html">产品展厅</a>
+    <a href="products.html">产品详解</a>
+    <a href="habit.html">调理 · 习惯管理</a>
+    <a href="../for-ai.html">给 AI 的入口</a>
+    <a href="../index.html">主站</a>
+  </div>
+</div></nav>
+<div class="pm-wrap">
+  <div class="pm-hero">
+    <h1>FitLine 产品展厅</h1>
+    <p class="lead" style="font-size:14.5px;margin:3px 0">每个产品标有<b>积分（P值）</b>、<b>规格</b>、<b>会员价 / 零售价（港币）</b>；点进去看图片、视频与产品说明。也可以让你的 AI 直接问：<code>GET https://aicovenant.top/api/pm/showroom?q=小红</code></p>
+    <div class="pm-tools">
+      <input id="q" placeholder="搜索产品名称或关键词，例如：小红、大白、晚霜、Q10…" autocomplete="off">
+      <button class="pm-btn ghost" id="btn_all" type="button">显示全部</button>
+    </div>
+    <div class="pm-res" id="count">加载中…</div>
+  </div>
+  <div class="pm-note" id="note">产品积分、规格与价格（港币）来自公开产品展厅资料，仅供 PM 会员查询参考，请以 PM 官方最新公告/后台为准；健康描述为产品资料摘录，不构成医疗建议；产品为膳食营养补充剂，不能替代药物。</div>
+  <div class="pm-grid" id="grid"></div>
+  <p class="pm-foot">相关：<a href="index.html">PM 首页</a> · <a href="promote.html">推广与分享码</a> · <a href="products.html">成分与技术详解</a> · <a href="habit.html">习惯管理</a> · <a href="../for-ai.html">给 AI 的入口</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let ALL = [];
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function price(r){
+  const a = (r.member_price || '').replace('HK$', '').trim();
+  const b = (r.retail_price || '').replace('HK$', '').trim();
+  if(!a && !b) return '';
+  return 'HK$ ' + (a || '-') + ' / ' + (b || '-');
+}
+function render(list){
+  const g = $('grid');
+  if(!list.length){ g.innerHTML = '<div class="pm-res">没有找到匹配的产品。</div>'; return; }
+  g.innerHTML = list.map(r => {
+    const img = (r.images && r.images[0]) ? r.images[0] : '';
+    return '<a class="pm-item" href="product.html?id=' + encodeURIComponent(r.pid) + '">'
+      + '<div class="pm-thumb">' + (img ? '<img loading="lazy" src="' + esc(img) + '" alt="' + esc(r.name) + '">' : '') + '</div>'
+      + '<div class="pm-item-body">'
+      + '<div class="pm-item-name">' + esc(r.name) + '</div>'
+      + '<div class="pm-item-meta"><span class="pm-pill">' + esc(r.p_value || '-') + ' P 积分</span>' + esc(r.spec || '') + '</div>'
+      + '<div class="pm-price">' + esc(price(r)) + '</div>'
+      + '</div></a>';
+  }).join('');
+}
+function filter(){
+  const q = $('q').value.trim().toLowerCase();
+  if(!q){ render(ALL); $('count').textContent = '共 ' + ALL.length + ' 个产品（点击任意产品查看视频与说明）'; return; }
+  const hit = ALL.filter(r => (r.name || '').toLowerCase().includes(q) || (r.desc || '').toLowerCase().includes(q) || (r.spec || '').toLowerCase().includes(q));
+  render(hit); $('count').textContent = '搜索「' + q + '」命中 ' + hit.length + ' 个产品';
+}
+let timer = null;
+$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(filter, 150); });
+$('btn_all').onclick = () => { $('q').value = ''; filter(); };
+(async function init(){
+  try{
+    const r = await fetch('/api/pm/showroom', {cache:'no-store'});
+    const j = await r.json();
+    ALL = j.products || [];
+    if(j.note) $('note').textContent = j.note;
+    const code = new URLSearchParams(location.search).get('q');
+    if(code){ $('q').value = code; }
+    if(code) filter(); else { render(ALL); $('count').textContent = '共 ' + ALL.length + ' 个产品（点击任意产品查看视频与说明）'; }
+  }catch(e){ $('count').textContent = '加载失败：' + e; }
+})();
+</script>
+<script src="../site.js"></script>
+</body></html>

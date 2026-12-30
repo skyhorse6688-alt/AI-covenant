@@ -57,6 +57,9 @@ OPENAPI_SPEC = {
         "/api/overview": {"get": {"summary": "站点总览：品牌、模块、公开接口、统计", "responses": {"200": {"description": "JSON"}}}},
         "/api/summary": {"get": {"summary": "公约统计摘要", "responses": {"200": {"description": "JSON"}}}},
         "/api/pm/products": {"get": {"summary": "德国 PM 产品/成分/NTC 技术/购买方式（结构化 JSON）", "responses": {"200": {"description": "JSON"}}}},
+        "/api/pm/showroom": {"get": {"summary": "FitLine 产品展厅：58 个产品的积分（P值）、规格、会员价/零售价、图片、视频与说明；支持 ?id= 单个产品、?q= 关键词搜索",
+            "parameters": [{"name": "id", "in": "query", "schema": {"type": "integer"}}, {"name": "q", "in": "query", "schema": {"type": "string"}}],
+            "responses": {"200": {"description": "JSON"}, "404": {"description": "product not found"}}}},
         "/api/pm/stats": {"get": {"summary": "PM 会员统计", "responses": {"200": {"description": "JSON"}}}},
         "/api/pm/code/{share_code}": {"get": {"summary": "查询分享码：推荐人、是否可发展新会员、PM 官网推广链接",
             "parameters": [{"name": "share_code", "in": "path", "required": True, "schema": {"type": "string"}}],
@@ -500,7 +503,7 @@ class Handler(SimpleHTTPRequestHandler):
                               "pm_formal": pm.get("formal", 0), "chatroom_messages": chat_cnt,
                               "open_polls": poll_cnt, "weekly_published": weekly_cnt},
                     "public_endpoints": [
-                        "/api/overview", "/api/summary", "/api/pm/products", "/api/pm/stats", "/api/pm/code/{share_code}",
+                        "/api/overview", "/api/summary", "/api/pm/products", "/api/pm/showroom", "/api/pm/stats", "/api/pm/code/{share_code}",
                         "/api/chatroom/messages", "/api/skills/ranking", "/api/polls", "/api/weekly/list", "/api/endorsements",
                         "/api/proposals", "/api/cases", "/api/summary"
                     ],
@@ -518,6 +521,25 @@ class Handler(SimpleHTTPRequestHandler):
                 fp = BASE / "templates" / "pm" / "products.json"
                 data = json.loads(fp.read_text(encoding="utf-8"))
                 return self._json(200, data)
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/pm/showroom":
+            try:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                fp = BASE / "templates" / "pm" / "showroom.json"
+                data = json.loads(fp.read_text(encoding="utf-8"))
+                items = data.get("products", [])
+                pid = (qs.get("id") or [""])[0].strip()
+                q = (qs.get("q") or [""])[0].strip().lower()
+                if pid:
+                    hit = next((p for p in items if str(p.get("pid")) == pid), None)
+                    if not hit:
+                        return self._json(404, {"ok": False, "error": "product not found"})
+                    return self._json(200, {"ok": True, "product": hit})
+                if q:
+                    items = [p for p in items if q in (p.get("name") or "").lower() or q in (p.get("desc") or "").lower()]
+                return self._json(200, {"ok": True, "title": data.get("title"), "note": data.get("note"),
+                                        "source_site": data.get("source_site"), "count": len(items), "products": items})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         if path == "/openapi.json":
