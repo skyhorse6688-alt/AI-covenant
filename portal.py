@@ -845,6 +845,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, out)
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path.startswith("/api/pm/code/"):
+            try:
+                code = urllib.parse.unquote(path.split("/api/pm/code/", 1)[1].split("/")[0])
+                ai_law.init_db(); con = ai_law.connect()
+                out = ai_law.pm_code_info(con, code); con.close()
+                return self._json(200 if out.get("ok") else 404, out)
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         elif path == "/api/pm/member":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -1029,6 +1037,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_pm_bind_official()
         if path == "/api/admin/pm/code":
             return self._handle_admin_pm_code()
+        if path == "/api/admin/pm/set-official":
+            return self._handle_admin_pm_set_official()
         if path == "/api/chatroom/send":
             return self._handle_chatroom_send()
         if path == "/api/polls/vote":
@@ -2021,6 +2031,28 @@ class Handler(SimpleHTTPRequestHandler):
             with LOCK:
                 con = ai_law.connect()
                 out = ai_law.pm_create_root(con, display_name)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_pm_set_official(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            key = str(body.get("member_id") or body.get("share_code") or "").strip()
+            official_code = str(body.get("official_code") or "").strip()
+            official_link = str(body.get("official_link") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.pm_admin_set_official(con, key, official_code, official_link, self._ip_hash())
                 if out.get("ok"):
                     con.commit()
                 con.close()

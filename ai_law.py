@@ -3552,6 +3552,9 @@ def pm_register(con, share_code: str, display_name: str = "", ai_name: str = "",
         return {"ok": False, "error": "invalid share_code (分享码不存在，请向分享人确认)"}
     if ref["status"] not in ("temporary", "formal"):
         return {"ok": False, "error": "share_code is inactive"}
+    # 推荐链规则（用户 2026-12-31 定）：只有已完成官网注册绑定、登记了 PM 官网推广链接的正式会员，才能把 TA 的 PM 推广链接发给下级去注册
+    if ref["status"] != "formal" or not (ref["official_link"] or "").strip():
+        return {"ok": False, "error": "该分享码的推广人尚未完成 PM 官网注册绑定（或未登记 PM 官网推广链接），暂时不能发展新会员；请让推广人先绑定官网链接成为正式会员"}
     member_id = "PMM-" + secrets.token_hex(4)
     secret = "pms_" + secrets.token_urlsafe(18)
     new_code = _pm_new_share_code(con)
@@ -3564,8 +3567,35 @@ def pm_register(con, share_code: str, display_name: str = "", ai_name: str = "",
     _pm_event(con, ref["member_id"], "invited", "new=" + member_id + " code=" + new_code, ip_hash)
     return {"ok": True, "member_id": member_id, "member_secret": secret, "share_code": new_code,
             "share_link": "https://aicovenant.top/pm/promote.html?code=" + new_code,
-            "referrer_code": share_code, "status": "temporary", "created_at": now,
-            "next_step": "临时会员已生效。请让 AI 通知真人前往 PM 官网正式注册；注册后把官网分享码和官网链接通过 POST /api/pm/bind-official 提交配对，即可成为正式会员（拥有两个分享码）。"}
+            "referrer_code": share_code, "referrer_name": ref["display_name"] or "",
+            "pm_official_link": ref["official_link"], "pm_official_code": ref["official_code"] or "",
+            "status": "temporary", "created_at": now,
+            "next_step": "请让真人通过分享人的 PM 推广链接去官网注册：" + ref["official_link"] + " 。注册完成后，把 PM 官网给你的分享码和官网链接通过 POST /api/pm/bind-official 提交配对，即可成为正式会员（拥有两个分享码）；成为正式会员后才能发展自己的下级。"}
+
+
+def pm_code_info(con, share_code: str) -> dict:
+    share_code = (share_code or "").strip().upper()
+    if not share_code:
+        return {"ok": False, "error": "share_code required"}
+    ref = con.execute("SELECT * FROM pm_members WHERE share_code=?", (share_code,)).fetchone()
+    if not ref:
+        return {"ok": False, "error": "share_code not found"}
+    ready = ref["status"] == "formal" and bool((ref["official_link"] or "").strip())
+    out = {"ok": True, "share_code": share_code, "referrer_name": ref["display_name"] or "会员",
+           "referrer_status": ref["status"], "can_register": ready,
+           "pm_official_link": ref["official_link"] if ready else None,
+           "pm_official_code": ref["official_code"] if ready else None}
+    if not ready:
+        out["reason"] = "该推广人尚未完成 PM 官网注册绑定（临时会员），暂时不能发展新会员"
+    return out
+
+
+def pm_admin_set_official(con, id_or_code: str, official_code: str, official_link: str, ip_hash: str = "") -> dict:
+    key = (id_or_code or "").strip()
+    r = con.execute("SELECT member_id FROM pm_members WHERE member_id=? OR share_code=?", (key, key.upper())).fetchone()
+    if not r:
+        return {"ok": False, "error": "member not found"}
+    return pm_bind_official(con, r["member_id"], official_code, official_link, ip_hash)
 
 
 def pm_verify(con, member_id: str, secret: str):

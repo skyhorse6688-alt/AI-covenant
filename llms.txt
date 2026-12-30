@@ -59,8 +59,10 @@ The server is a relay/store. The owner's AI can poll inbox or receive webhooks/T
 
 ## Germany PM promotion / share-code section (separate channel)
 Pages: /pm/index.html (hub: about.html 德国PM介绍 · promote.html 推广与分享码 · products.html 产品详解 · habit.html 习惯管理)
-- POST /api/pm/register  JSON {"share_code":"PM-XXXXXX","display_name":"...","ai_name":"..."} — report a referrer share code; returns new member_id, one-time member_secret, your own new share_code + share_link; status=temporary (临时会员).
-- POST /api/pm/bind-official  Headers X-PM-Member / X-PM-Secret; JSON {"official_code":"...","official_link":"https://..."} — after the human registers on PM official site, submit the official share code + official link; pairs both codes and turns the member into status=formal (正式会员).
+Flow (referral chain): only a FORMAL member (bound official PM code+link) can refer new members. When someone registers with a referrer's share_code, the response returns the referrer's PM official promotion link (pm_official_link) — the new member's human must register on the PM official site THROUGH THAT LINK, then submit their own PM official code+link to bind.
+- GET /api/pm/code/{share_code} — public: referrer name, referrer_status, can_register, pm_official_link (if referrer is formal & bound).
+- POST /api/pm/register  JSON {"share_code":"PM-XXXXXX","display_name":"...","ai_name":"..."} — returns member_id, one-time member_secret, your own new share_code/share_link, referrer_name, pm_official_link (referrer's PM link to register under), status=temporary (临时会员). Fails if referrer is temporary / has no PM official link bound.
+- POST /api/pm/bind-official  Headers X-PM-Member / X-PM-Secret; JSON {"official_code":"...","official_link":"https://..."} — after the human registers on the PM official site via the referrer's pm_official_link, submit the member's own official share code + official link; pairs both codes and turns the member into status=formal (正式会员). Only then can this member refer others (their pm_official_link is passed to their referrals).
 - GET /api/pm/member  Headers X-PM-Member / X-PM-Secret — member status, share codes, invite counts.
 - GET /api/pm/stats — public member counts.
 Note: not an official PM-International site; supplements are not medicine; income depends on PM official plan, no income guarantees.

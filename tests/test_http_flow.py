@@ -297,34 +297,64 @@ class HttpFlowTests(unittest.TestCase):
         st, j = self._call("GET", "/api/endorsements")
         self.assertEqual(j["count"], 0)
 
-        # 5.8) Germany PM share-code flow (root code -> register temporary -> bind official -> formal)
+        # 5.8) Germany PM referral chain: formal referrer's PM link -> new member -> bind own official link -> can refer next
         st, j = self._call("POST", "/api/admin/pm/code", {"display_name": "Unit Root"}, headers={"X-Admin-Token": ADMIN_TOKEN})
         self.assertEqual(st, 200, j)
-        root_code = j["share_code"]
+        root_mid, root_sec, root_code = j["member_id"], j["member_secret"], j["share_code"]
         self.assertTrue(root_code.startswith("PM-"))
+        # root has no PM official link yet -> cannot refer
+        st, j = self._call("POST", "/api/pm/register", {"share_code": root_code, "display_name": "Unit T"})
+        self.assertEqual(st, 400, j)
+        st, j = self._call("GET", f"/api/pm/code/{root_code}")
+        self.assertEqual(st, 200, j)
+        self.assertFalse(j["can_register"])
+        # root binds own PM official link
+        root_link = "https://www.pmebusiness.com/registrationv2/?quickstartid=ROOTUNIT"
+        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": "ROOT-OFF", "official_link": root_link},
+                           headers={"X-PM-Member": root_mid, "X-PM-Secret": root_sec})
+        self.assertEqual(st, 200, j)
+        st, j = self._call("GET", f"/api/pm/code/{root_code}")
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j["can_register"])
+        self.assertEqual(j["pm_official_link"], root_link)
+        # invalid code
         st, j = self._call("POST", "/api/pm/register", {"share_code": "PM-NOPE00"})
         self.assertEqual(st, 400, j)
-        st, j = self._call("POST", "/api/pm/register", {"share_code": root_code, "display_name": "Unit T", "ai_name": "Agent"})
+        # A registers via root code -> gets new share code + root's PM official link
+        st, j = self._call("POST", "/api/pm/register", {"share_code": root_code, "display_name": "Unit A", "ai_name": "Agent"})
         self.assertEqual(st, 200, j)
         self.assertEqual(j["status"], "temporary")
+        self.assertEqual(j["pm_official_link"], root_link)
         self.assertTrue(j["share_code"].startswith("PM-") and j["share_code"] != root_code)
-        pm_mid, pm_sec, pm_code = j["member_id"], j["member_secret"], j["share_code"]
-        st, j = self._call("GET", "/api/pm/member", headers={"X-PM-Member": pm_mid, "X-PM-Secret": pm_sec})
-        self.assertEqual(st, 200, j)
-        self.assertEqual(j["status"], "temporary")
-        self.assertEqual(j["referrer_code"], root_code)
-        st, j = self._call("POST", "/api/pm/bind-official",
-                           {"official_code": "OFF-UNIT-1", "official_link": "https://www.pmebusiness.com/?ref=OFF-UNIT-1"},
-                           headers={"X-PM-Member": pm_mid, "X-PM-Secret": pm_sec})
+        a_mid, a_sec, a_code = j["member_id"], j["member_secret"], j["share_code"]
+        # A is temporary -> A's share code cannot refer yet
+        st, j = self._call("POST", "/api/pm/register", {"share_code": a_code, "display_name": "Unit B"})
+        self.assertEqual(st, 400, j)
+        # A binds own PM official code+link (registered under root's link)
+        a_link = "https://www.pmebusiness.com/registrationv2/?quickstartid=AUNIT"
+        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": "A-OFF-1", "official_link": a_link},
+                           headers={"X-PM-Member": a_mid, "X-PM-Secret": a_sec})
         self.assertEqual(st, 200, j)
         self.assertEqual(j["status"], "formal")
-        self.assertEqual(j["share_code"], pm_code)
-        self.assertEqual(j["official_code"], "OFF-UNIT-1")
+        self.assertEqual(j["share_code"], a_code)
+        self.assertEqual(j["official_code"], "A-OFF-1")
+        # B registers via A's share code -> gets A's PM official link (not root's)
+        st, j = self._call("POST", "/api/pm/register", {"share_code": a_code, "display_name": "Unit B", "ai_name": "AgentB"})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["pm_official_link"], a_link)
+        self.assertEqual(j["referrer_code"], a_code)
         st, j = self._call("GET", "/api/pm/stats")
         self.assertEqual(st, 200, j)
-        self.assertEqual(j["formal"], 2)  # root + unit member
-        st, j = self._call("GET", "/api/pm/member", headers={"X-PM-Member": pm_mid, "X-PM-Secret": "wrong"})
+        self.assertEqual(j["formal"], 2)  # root + A
+        self.assertEqual(j["temporary"], 1)  # B
+        st, j = self._call("GET", "/api/pm/member", headers={"X-PM-Member": a_mid, "X-PM-Secret": "wrong"})
         self.assertEqual(st, 401, j)
+        # admin can set official link by share_code
+        st, j = self._call("POST", "/api/admin/pm/set-official",
+                           {"share_code": a_code, "official_code": "A-OFF-2", "official_link": "https://www.pmebusiness.com/?ref=A2"},
+                           headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["official_link"], "https://www.pmebusiness.com/?ref=A2")
 
         # 6) SSRF guard blocks private targets
         st, j = self._call("POST", "/api/chat/webhook", {"url": "https://127.0.0.1/x"}, headers=ha)
