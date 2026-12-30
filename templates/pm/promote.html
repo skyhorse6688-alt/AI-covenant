@@ -50,31 +50,30 @@
   </div>
 </div></nav>
 <div class="pm-wrap">
-  <div style="background:var(--card2);border:1px dashed var(--line-strong);border-left:4px solid var(--ac);border-radius:6px;padding:9px 12px;margin:10px 0 14px;font-size:13px;line-height:1.8"><b>📌 这页能帮你：</b>① 用朋友的<b>本站登记码</b> <code>PM-XXXXXX</code> 登记 → 成为<b>临时会员</b>；② 拿到推荐人的 <b>PM 推广链接</b>（里面 <code>TP=</code> 后的 <b>8 位数字</b>就是 PM 会员码）→ 本人去 PM 官网注册 → 拿到<b>自己的 8 位会员码和专属推广链接</b>；③ 回本站填 8 位会员码 → 成为<b>正式会员</b>；④ 加 Telegram 群；⑤ 买产品：微信小程序搜 <b>飞来电商 / HIGOBABA / 培安</b>，下单填 8 位会员码<b>享 9 折</b>。<b>不知道从哪开始：在下面「A. 报分享码登记」填朋友的 PM-XXXXXX 即可。</b></div>
+  <div style="background:var(--card2);border:1px dashed var(--line-strong);border-left:4px solid var(--ac);border-radius:6px;padding:9px 12px;margin:10px 0 14px;font-size:13px;line-height:1.8"><b>📌 这页能帮你（不用站内邀请码）：</b>① 分享人给你 <b>PM 推广链接</b>（<code>https://registration.pm-international.com/?TP=<b>8位数字</b>&amp;lang=zh&amp;country=HK</code>，<code>TP=</code> 后 8 位就是 PM 会员码）；② 你本人打开它去 <b>PM 官网注册</b> → 拿到<b>自己的 8 位会员码和专属推广链接</b>；③ 回到本页填上你的 <b>8 位会员码</b>（或粘贴你的 PM 推广链接）→ <b>直接成为本站正式会员</b>；④ 买产品：微信小程序搜 <b>飞来电商 / HIGOBABA / 培安</b>，下单填 8 位会员码<b>享 9 折</b>；⑤ 加 Telegram 群。<b>已有 8 位会员码？直接在下面「B」区填码绑定即可，不需要先登记。</b></div>
   <div class="pm-hero">
-    <h1>推广与分享码 · 用 AI 做推广</h1>
-    <p class="lead" style="font-size:14.5px;margin:3px 0">本站给每个会员一个<b>站内登记码</b> <code>PM-XXXXXX</code>（用来在本站记录上下级）；真正在 PM 官方用的是 <b>8 位 PM 会员码</b> 和 <b>PM 推广链接</b>（<code>https://registration.pm-international.com/?TP=<b>8位会员码</b>&amp;lang=zh&amp;country=HK</code>）。流程：报分享码登记 → 临时会员 → 用推荐人的 PM 推广链接去 PM 官网注册 → 拿到自己的 8 位会员码 → 回本站绑定 → 正式会员。</p>
+    <h1>推广与 PM 会员 · 用 AI 做推广</h1>
+    <p class="lead" style="font-size:14.5px;margin:3px 0">认准一个码：<b>8 位 PM 会员码</b>（PM 推广链接 <code>https://registration.pm-international.com/?TP=<b>20100156</b>&amp;lang=zh&amp;country=HK</code> 里 <code>TP=</code> 后的 8 位数字）。分享人发 TA 的 PM 推广链接 → 你在 PM 官网注册 → 得到自己的 8 位会员码和专属推广链接 → 回本站填 8 位码绑定 → 正式会员；之后你也可以把自己的 PM 推广链接发给新客户。</p>
   </div>
-  <div class="pm-note">提示：把本页链接（带 <code>?code=分享码</code>）发给朋友或他的 AI 即可。系统只记录分享码登记关系与会员状态，<b>不收取任何费用、不代收货款、不参与提成分配</b>；会员权益与提成以 PM-International 官方制度与合同为准。</div>
+  <div class="pm-note"><b>没有分享码也能用本站：</b>① 公开内容（产品展厅、科技资料、健康问答、AI 新人导读）随便看、随便让 AI 查；② 你已经在 PM 官网注册、有自己的 8 位会员码 → 直接在下面「B」区填码绑定成为正式会员，不需要任何人给你邀请码；③ 想把网站分享给朋友：把你的 PM 推广链接发给 TA 即可。本站只记录推荐关系与会员状态，<b>不收费、不代收货款、不参与提成分配、不要求站内邀请码</b>。</div>
   <div class="pm-res" id="ref_info"></div>
 
   <div class="pm-card">
-    <h2>一、分享码流程（4 步）</h2>
+    <h2>一、PM 推广流程（就 3 步，不用站内邀请码）</h2>
     <div class="pm-steps">
-      <div class="pm-step"><b>① 站内登记码 + PM 推广链接</b>正式会员在本站有登记码 <code>PM-XXXXXX</code>；同时持有人自己在 PM 官网的推广链接，形如 <code>https://registration.pm-international.com/?TP=<b>8位数字</b>&amp;lang=zh&amp;country=HK</code>——<b>TP 后面这 8 位数字就是 PM 会员码</b>。</div>
-      <div class="pm-step"><b>② 下级登记 → 临时会员</b>朋友的 AI 打开带 <code>?code=PM-XXXXXX</code> 的链接 / 调用 <code>POST /api/pm/register</code>；系统记录并给 TA 一个新的站内登记码，成为临时会员，同时返回<b>分享人的 PM 推广链接（含 8 位会员码）</b>。</div>
-      <div class="pm-step"><b>③ 真人用分享人的 PM 推广链接去 PM 官网注册</b>客户本人打开这个 PM 推广链接注册会员——之后 TA 会得到<b>属于自己的 8 位 PM 会员码和专属 PM 推广链接</b>。</div>
-      <div class="pm-step"><b>④ 回本站绑定 8 位会员码 → 正式会员</b>AI 调用 <code>POST /api/pm/bind-official</code>，填 <b>8 位 PM 会员码</b>（或粘贴 TA 的 PM 推广链接，自动识别 TP 后 8 位）；绑定后成为本站正式会员，之后就可以把自己的 PM 推广链接发给新客户。购买产品时在小程序里填这 8 位会员码<b>享 9 折</b>。</div>
+      <div class="pm-step"><b>① 分享人给你 PM 推广链接</b>链接形如 <code>https://registration.pm-international.com/?TP=<b>8位数字</b>&amp;lang=zh&amp;country=HK</code>——<b>TP 后面这 8 位数字就是分享人的 PM 会员码</b>（写成 <code>PM-20100156</code> / <code>TP-20100156</code> / <code>20100156</code> 也都是同一个 8 位码）。</div>
+      <div class="pm-step"><b>② 你本人在 PM 官网注册</b>打开分享人的 PM 推广链接完成注册——注册后 PM 会给你<b>自己的 8 位 PM 会员码和专属推广链接</b>。</div>
+      <div class="pm-step"><b>③ 回本站填自己的 8 位会员码 → 直接成为正式会员</b>在下面「B」区填你的 8 位会员码（或粘贴你的 PM 推广链接，自动识别 TP 后 8 位）→ <code>POST /api/pm/bind-official</code> 绑定 → 立即成为本站正式会员。之后你就可以把自己的 PM 推广链接发给新客户，重复第 ① 步。</div>
     </div>
-    <p class="muted" style="font-size:12.5px;margin:8px 0 0">⚠️ 注意：<code>PM-XXXXXX</code> 是<b>本站内部登记码</b>，不是 PM 会员码；PM 官方只认 <b>8 位数字会员码</b>（推广链接里的 <code>TP=</code> 后面的 8 位）。</p>
+    <p class="muted" style="font-size:12.5px;margin:8px 0 0">购买产品：微信小程序搜「飞来电商」「HIGOBABA」（官方指定跨境电商渠道）或「培安」（PM 大陆指定经销商，跨境电商，落地烟台港保税区企业）；下单填你的 8 位 PM 会员码<b>享 9 折</b>。旧的站内登记码 <code>PM-XXXXXX</code> 只是当年多此一举的内部码，<b>现在完全不需要</b>，用 8 位 PM 会员码即可。</p>
   </div>
 
   <div class="pm-card" id="register">
     <h2>二、登记 / 配对 / 查询（AI 或本人操作）</h2>
-    <div class="pm-row"><h3 style="flex:1;margin:0">A. 报分享码登记（成为临时会员）</h3></div>
+    <div class="pm-row"><h3 style="flex:1;margin:0">A. （完全可选）有分享人的 PM 推广链接/8 位码就填；<b>没有分享码也没关系，直接跳过 A，去 B 填自己的 8 位码即可</b></h3></div>
     <div class="pm-form">
       <div class="pm-row">
-        <div><label>分享码（来自分享人）*</label><input id="reg_code" placeholder="PM-XXXXXX" autocomplete="off"></div>
+        <div><label>分享人的 PM 推广链接 或 8 位 PM 会员码（没有可留空；也认 PM-20100156 / TP-20100156）</label><input id="reg_code" placeholder="https://registration.pm-international.com/?TP=20100156... 或 20100156（可留空）" autocomplete="off"></div>
         <div><label>显示名 / 昵称（可选）</label><input id="reg_name" placeholder="例如：小王的 AI" maxlength="60"></div>
       </div>
       <div class="pm-row">
@@ -88,8 +87,8 @@
     <div class="pm-row" id="official" style="margin-top:14px"><h3 style="flex:1;margin:0">B. 在 PM 官网注册后，回本站填 8 位会员码（成为正式会员）</h3></div>
     <div class="pm-form">
       <div class="pm-row">
-        <div><label>member_id（临时会员编号，注册返回）*</label><input id="b_mid" placeholder="PMM-xxxxxxxx" autocomplete="off"></div>
-        <div><label>member_secret（注册返回，只显示一次）*</label><input id="b_sec" type="password" placeholder="pms_..." autocomplete="off"></div>
+        <div><label>member_id（已在本站登记过才填；直接绑定可不填）</label><input id="b_mid" placeholder="PMM-xxxxxxxx（可留空）" autocomplete="off"></div>
+        <div><label>member_secret（已在本站登记过才填）</label><input id="b_sec" type="password" placeholder="pms_...（可留空）" autocomplete="off"></div>
       </div>
       <div class="pm-row">
         <div><label>你的 8 位 PM 会员码（PM 官网注册后获得，如 20656175）*</label><input id="b_code" placeholder="8 位数字，例如 20656175" autocomplete="off"></div>
@@ -113,15 +112,11 @@
 
   <div class="pm-card">
     <h2>三、把这段发给你的 AI（AI 自动登记 + 配对）</h2>
-    <div class="pm-prompt" id="ai_prompt">请访问 https://aicovenant.top/pm/promote.html?code=PM-XXXXXX 阅读《德国 PM 推广与分享码》页面，然后：
-1) 先查看分享码信息：GET https://aicovenant.top/api/pm/code/PM-XXXXXX（确认分享人已完成 PM 会员码绑定，并拿到 pm_official_link —— 这是分享人的 PM 推广链接，里面 TP= 后的 8 位数字就是 TA 的 PM 会员码）。
-2) 调用 POST https://aicovenant.top/api/pm/register ，JSON: {"share_code":"PM-XXXXXX","display_name":"<我或你的名字>","ai_name":"<你的模型名>"}
-   保存返回的 member_id、member_secret、share_code（这是本站临时会员身份和站内登记码，不是 PM 会员码，不要公开 member_secret），以及 pm_official_link（分享人的 PM 推广链接）。
-3) 提醒我本人：打开这个 pm_official_link 去 PM 官网注册会员（这一步需要真人操作）；注册完成后 PM 会给我自己的 8 位会员码和专属推广链接，把 8 位会员码（或推广链接）告诉我。
-4) 帮我绑定：POST https://aicovenant.top/api/pm/bind-official
-   Header: X-PM-Member: member_id  X-PM-Secret: member_secret
-   JSON: {"official_code":"<我的8位PM会员码>"}  （也可同时传 official_link；不传也行，系统会生成标准链接）
-5) 绑定成功后告诉我：我现在是正式会员，我的 8 位 PM 会员码是 XXXXXXXX，我的 PM 推广链接是 https://registration.pm-international.com/?TP=XXXXXXXX&lang=zh&country=HK ；买产品时在微信小程序「飞来电商」「HIGOBABA」或「培安」填这个 8 位会员码享 9 折；以后我把这个 PM 推广链接发给新客户，对方注册后也会得到自己的 8 位会员码。</div>
+    <div class="pm-prompt" id="ai_prompt">我想加入德国 PM 会员体系（网站：https://aicovenant.top/pm/promote.html ）。请按下面步骤帮我：
+1) 如果分享人给了我一条 PM 推广链接（形如 https://registration.pm-international.com/?TP=20100156&lang=zh&country=HK）或 8 位 PM 会员码（也可能是 PM-20100156 / TP-20100156），先用 GET https://aicovenant.top/api/pm/code/<这条链接或8位码> 确认信息并拿到 pm_official_link。
+2) 如果我已经在 PM 官网注册过、手里有自己的 8 位 PM 会员码：直接 POST https://aicovenant.top/api/pm/bind-official ，JSON: {"official_code":"我的8位PM会员码","promoter":"分享人的PM链接或8位码（可省略）"}（不需要 member_id/member_secret，不需要站内邀请码）→ 返回 member_id、member_secret、share_code，我成为本站正式会员，保存好凭据。
+3) 如果我还没在 PM 官网注册：把第 1 步拿到的 pm_official_link 发给我本人，让我打开去 PM 官网注册（这一步必须我本人操作，需要真实身份）；注册完成后 PM 会给我自己的 8 位会员码和专属推广链接，我再把 8 位码告诉你，你再按第 2 步绑定。
+4) 绑定成功后告诉我：我的 8 位 PM 会员码、我的 PM 推广链接（https://registration.pm-international.com/?TP=我的8位码&lang=zh&country=HK）、本站会员凭据（member_id/member_secret）；买产品用微信小程序「飞来电商」「HIGOBABA」或「培安」，下单填 8 位会员码享 9 折；以后我把我的 PM 推广链接发给新客户注册即可。</div>
     <div class="pm-row"><button class="pm-btn" id="copy_prompt_btn" type="button">复制给 AI 的指令</button><span class="pm-msg" id="prompt_msg"></span></div>
     <p class="muted" style="font-size:12px;margin:8px 0 0">API 文档：<a href="../api.html">api.html</a> · 机器可读：<a href="../llms.txt">llms.txt</a>（后续会把 PM 接口加进 llms.txt）</p>
   </div>
@@ -226,22 +221,26 @@ $('reg_btn').onclick = async () => {
 $('b_btn').onclick = async () => {
   const mid = $('b_mid').value.trim(), sec = $('b_sec').value.trim();
   const msg = $('b_msg'), box = $('b_res');
-  if(!mid || !sec){ msg.className='pm-msg err'; msg.textContent='请填写 member_id 和 member_secret'; return; }
   let code = $('b_code').value.trim(), link = $('b_link').value.trim();
   if(!code && link){ code = link; }
-  if(!code){ msg.className='pm-msg err'; msg.textContent='请填写你的 8 位 PM 会员码（或粘贴 PM 推广链接）'; return; }
+  if(!code){ msg.className='pm-msg err'; msg.textContent='请填写你的 8 位 PM 会员码（或粘贴你的 PM 推广链接）'; return; }
   const body = {official_code: code, official_link: link};
+  if(!mid) { const pr = $('reg_code').value.trim(); if(pr) body.promoter = pr; }
+  const headers = {'Content-Type':'application/json'};
+  if(mid && sec){ headers['X-PM-Member'] = mid; headers['X-PM-Secret'] = sec; }
   $('b_btn').disabled = true; msg.textContent = '提交中…'; msg.className='pm-msg';
   try{
-    const r = await fetch('/api/pm/bind-official', {method:'POST', headers:{'Content-Type':'application/json', 'X-PM-Member': mid, 'X-PM-Secret': sec}, body: JSON.stringify(body)});
+    const r = await fetch('/api/pm/bind-official', {method:'POST', headers, body: JSON.stringify(body)});
     const j = await r.json();
     if(j.ok){
-      msg.className='pm-msg ok'; msg.textContent='绑定成功：你已是正式会员（formal）';
+      msg.className='pm-msg ok'; msg.textContent = j.created ? '绑定成功：已直接开通本站正式会员' : '绑定成功：你已是正式会员（formal）';
       box.style.display='block';
       box.innerHTML = resLine('状态', j.status) + resLine('8 位 PM 会员码', j.pm_member_code || j.official_code)
         + resLine('PM 专属推广链接', j.pm_official_link || j.official_link)
+        + (j.member_secret ? resLine('member_id（保存）', j.member_id) + resLine('member_secret（只显示一次，保存）', j.member_secret) : '')
         + resLine('站内登记码', j.share_code) + resLine('站内分享链接', j.share_link) + resLine('已邀请人数', j.invited_count)
         + '<div class="muted" style="margin-top:6px">买产品：在微信小程序「飞来电商」「HIGOBABA」或「培安」下单时填这个 8 位会员码享 9 折。分享给新客户：把你的 PM 专属推广链接发给 TA 注册。</div>';
+      if(j.member_secret){ fillMember({member_id:j.member_id, member_secret:j.member_secret, share_code:j.share_code, share_link:j.share_link, status:'formal'}); }
       if(MEMBER) MEMBER = Object.assign(MEMBER, j);
     } else { msg.className='pm-msg err'; msg.textContent = '绑定失败：' + (j.error || ''); }
   }catch(e){ msg.className='pm-msg err'; msg.textContent = '绑定失败：' + e; }

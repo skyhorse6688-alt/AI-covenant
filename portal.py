@@ -625,8 +625,8 @@ class Handler(SimpleHTTPRequestHandler):
                      "api": "GET " + B + "/api/pm/showroom（?q=产品名 搜索、?id=74 单个）", "example": "小红 = 艾特维 33P，HK$361/452，175克/罐；长效滋润晚霜 52P，HK$520/650", "next": ["查另一个产品", "看产品视频/说明", "怎么买：微信小程序搜「飞来电商」「HIGOBABA」「培安」，填 8 位 PM 会员码享 9 折"]},
                     {"id": "science", "name": "FitLine 科技与资料（6 主题）", "what": "NTC 营养保送系统、科隆名单、DCS 双载体科技、纳米渗透胶束化、暖炉原理、德国 PM 运动手册", "enter": B + "/pm/science.html", "static_text": B + "/pm/science-text.html",
                      "api": "GET " + B + "/api/pm/science（目录）· ?topic=ntc|cologne|dcs|micelle|principle|manual（全文/图文/视频）", "next": "看某主题 / 查产品 / 了解公司"},
-                    {"id": "pm", "name": "推广与 PM 会员（正确流程）", "what": "站内登记码 PM-XXXXXX 记录推荐关系；PM 会员码是 8 位数字（PM 推广链接 https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK 里 TP= 后 8 位）。推荐人发 PM 推广链接 → 客户在 PM 官网注册 → 得到自己的 8 位码与专属推广链接 → 回本站绑 8 位码成为正式会员", "enter": B + "/pm/promote.html",
-                     "api": "GET " + B + "/api/pm/code/{share_code} → POST " + B + "/api/pm/register（{\"share_code\":\"PM-XXXXXX\",\"display_name\":\"...\",\"ai_name\":\"...\"}）→ 真人去 PM 官网注册 → POST " + B + "/api/pm/bind-official（Header X-PM-Member/X-PM-Secret；{\"official_code\":\"8位PM会员码\"} 或直接粘贴推广链接）→ GET " + B + "/api/pm/member",
+                    {"id": "pm", "name": "推广与 PM 会员（只用 8 位 PM 会员码，不需站内邀请码）", "what": "PM 会员码 = 8 位数字（PM 推广链接 https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK 里 TP= 后 8 位；PM-20100156/TP-20100156/20100156 都指同一个 8 位码）。流程：分享人发 PM 推广链接 → 客户本人在 PM 官网注册 → 得到自己的 8 位会员码与专属推广链接 → 回本站 POST /api/pm/bind-official 填自己的 8 位码直接成为正式会员（无需先登记、无需站内 PM-XXXXXX）→ 之后客户也分享自己的 PM 链接给新客户", "enter": B + "/pm/promote.html",
+                     "api": "GET " + B + "/api/pm/code/{PM链接或8位码或旧PM-XXXXXX} → POST " + B + "/api/pm/bind-official（JSON {\"official_code\":\"你的8位PM会员码\",\"promoter\":\"分享人的PM链接或8位码（可选）\"}，无需 Header=直接建正式会员；带 Header X-PM-Member/X-PM-Secret=绑定到已有临时会员）→ GET /api/pm/member。可选：POST /api/pm/register 接受 pm_link/tp/share_code，创建临时会员并返回推荐人的 PM 链接",
                      "purchase": "微信小程序搜「飞来电商」「HIGOBABA」（官方指定跨境电商购买渠道）或「培安」（PM 大陆指定经销商，跨境电商，落地烟台港保税区企业）；下单填 8 位会员码享 9 折",
                      "next": ["用分享码登记（AI 可做）", "去 PM 官网注册（需真人）", "绑定 8 位会员码", "怎么买"]},
                     {"id": "health", "name": "AI 健康问答（40 条科普）", "what": "饮食营养、维生素矿物质、运动久坐、睡眠、体重、膳食补充剂认知、烟酒、特殊人群、习惯养成", "enter": B + "/health.html", "static_text": B + "/health-text.html",
@@ -698,7 +698,7 @@ class Handler(SimpleHTTPRequestHandler):
                         {"id": "promote", "name": "推广与分享码（怎么成为会员/分享）", "url": B + "/pm/promote.html", "one_liner": "朋友给了分享码？在这里用 AI 登记成临时会员，去 PM 官网用推荐人的链接注册，再回本站配对成正式会员。",
                          "what_you_get": "分享码登记/查询、双码配对、会员状态、Telegram 群、提成制度简介、购买小程序。",
                          "top_questions": ["朋友给了我分享码 PM-XXXX，怎么用？", "我怎么成为正式会员？", "怎么分享给朋友？", "有 Telegram 群吗？", "怎么买产品？"],
-                         "ai_reply_hint": "先 GET /api/pm/code/{分享码} 确认能否登记并拿到推荐人的 PM 推广链接（链接里 TP= 后的 8 位数字是推荐人的 PM 会员码）；能登记就 POST /api/pm/register 帮用户登记（返回 member_id/member_secret/新分享码），然后告诉用户：① 打开返回的 pm_official_link 去 PM 官网注册（这步需要真人）② 注册后 PM 会给用户自己的 8 位会员码和专属推广链接，拿到后 POST /api/pm/bind-official（JSON {\"official_code\":\"8位会员码\"}，或直接粘贴推广链接）绑定成正式会员。买产品：微信小程序搜「飞来电商」「HIGOBABA」或「培安」，下单填 8 位会员码享 9 折。注意：站内 PM-XXXXXX 是本站登记码，不是 PM 会员码。",
+                         "ai_reply_hint": "先 GET /api/pm/code/{分享码} 确认能否登记并拿到推荐人的 PM 推广链接（链接里 TP= 后的 8 位数字是推荐人的 PM 会员码）；能登记就 POST /api/pm/register 帮用户登记（返回 member_id/member_secret/新分享码），然后告诉用户：① 打开返回的 pm_official_link 去 PM 官网注册（这步需要真人）② 注册后 PM 会给用户自己的 8 位会员码和专属推广链接，拿到后 POST /api/pm/bind-official（JSON {\"official_code\":\"8位会员码\"}，或直接粘贴推广链接）绑定成正式会员。买产品：微信小程序搜「飞来电商」「HIGOBABA」或「培安」，下单填 8 位会员码享 9 折。也可直接绑定：用户已有自己的 8 位 PM 会员码时，POST /api/pm/bind-official {\"official_code\":\"8位码\",\"promoter\":\"推荐人链接/8位码\"} 直接成为正式会员；站内旧码 PM-XXXXXX 已不需要，保留兼容。",
                          "next_actions": ["用分享码登记（把分享码发给 AI）", "去 PM 官网注册（需真人）", "加 Telegram 群", "怎么买产品"],
                          "api": B + "/api/pm/code/{share_code} → POST /api/pm/register → POST /api/pm/bind-official → GET /api/pm/member"},
                         {"id": "products", "name": "成分与技术详解", "url": B + "/pm/products.html", "one_liner": "常见维生素/矿物质成分与作用、NTC®/MicroSolve+®/NGP 技术、主要产品线。",
@@ -2397,7 +2397,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _handle_pm_register(self):
         try:
             body = self._read_json()
-            share_code = str(body.get("share_code") or body.get("code") or "").strip().upper()
+            share_code = str(body.get("share_code") or body.get("promoter") or body.get("pm_link") or body.get("pm_code") or body.get("tp") or body.get("code") or "").strip()
             display_name = str(body.get("display_name") or body.get("name") or "").strip()
             ai_name = str(body.get("ai_name") or body.get("agent_name") or "").strip()
         except Exception as e:
@@ -2432,16 +2432,21 @@ class Handler(SimpleHTTPRequestHandler):
         ok_rl, retry_rl = rate_allow(self._ip_hash(), "pm_bind", 30, 600)
         if not ok_rl:
             return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
-        if not mid or not sec:
-            return self._json(401, {"ok": False, "error": "member_id and member_secret required"})
+        promoter = str(body.get("promoter") or body.get("referrer_code") or body.get("pm_link") or body.get("share_code") or "").strip()
         try:
             ai_law.init_db()
             with LOCK:
                 con = ai_law.connect()
-                m = ai_law.pm_verify(con, mid, sec)
-                if not m:
-                    con.close(); return self._json(401, {"ok": False, "error": "invalid member_id or member_secret"})
-                out = ai_law.pm_bind_official(con, mid, official_code, official_link, self._ip_hash())
+                if mid and sec:
+                    m = ai_law.pm_verify(con, mid, sec)
+                    if not m:
+                        con.close(); return self._json(401, {"ok": False, "error": "invalid member_id or member_secret"})
+                    out = ai_law.pm_bind_official(con, mid, official_code, official_link, self._ip_hash(), promoter=promoter)
+                elif official_code or official_link:
+                    # 无需先登记：直接传自己的 8 位 PM 会员码（或推广链接）即可成为正式会员
+                    out = ai_law.pm_bind_official(con, "", official_code, official_link, self._ip_hash(), promoter=promoter)
+                else:
+                    con.close(); return self._json(400, {"ok": False, "error": "请传 official_code=你的 8 位 PM 会员码（或 PM 推广链接）；如需绑定到已有临时会员，再带 member_id/member_secret 或 Header X-PM-Member/X-PM-Secret"})
                 if out.get("ok"):
                     con.commit()
                 con.close()

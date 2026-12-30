@@ -366,6 +366,23 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(st, 200, j)
         self.assertEqual(j["pm_member_code"], a_code8_b)
         self.assertIn("TP=" + a_code8_b, j["pm_official_link"])
+        # PM TP recognition (no site share code needed): PM-20100156 / TP-20100156 / 20100156 / full link all resolve
+        for variant in ("20100156", "PM-20100156", "TP-20100156", "https://registration.pm-international.com/?TP=20100156&lang=zh&country=HK"):
+            st, j = self._call("GET", "/api/pm/code/" + urllib.parse.quote(variant, safe=""))
+            self.assertEqual(st, 200, (variant, j))
+            self.assertTrue(j["can_register"])
+            self.assertEqual(j["pm_member_code"], "20100156")
+        # register using an external PM TP (not a site member) works (temporary)
+        st, j = self._call("POST", "/api/pm/register", {"share_code": "TP-20100156", "display_name": "TP User"})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["pm_official_link"], "https://registration.pm-international.com/?TP=20100156&lang=zh&country=HK")
+        # direct bind without any site invite code / member creds: own 8-digit code -> formal member created
+        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": "20100199"})
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j.get("created"))
+        self.assertEqual(j["status"], "formal")
+        self.assertEqual(j["pm_member_code"], "20100199")
+        self.assertTrue(j.get("member_secret"))
         # 5.9) product showroom + science APIs + overview
         st, j = self._call("GET", "/api/pm/showroom")
         self.assertEqual(st, 200, j)

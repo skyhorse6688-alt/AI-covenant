@@ -3548,17 +3548,31 @@ def _pm_member_row(con, r) -> dict:
 
 
 def pm_register(con, share_code: str, display_name: str = "", ai_name: str = "", ip_hash: str = "") -> dict:
-    share_code = (share_code or "").strip().upper()
-    if not share_code:
-        return {"ok": False, "error": "share_code required"}
-    ref = con.execute("SELECT * FROM pm_members WHERE share_code=?", (share_code,)).fetchone()
-    if not ref:
-        return {"ok": False, "error": "invalid share_code (分享码不存在，请向分享人确认)"}
-    if ref["status"] not in ("temporary", "formal"):
-        return {"ok": False, "error": "share_code is inactive"}
-    # 推荐链规则（用户 2026-12-31 定）：只有已完成官网注册绑定、登记了 PM 官网推广链接的正式会员，才能把 TA 的 PM 推广链接发给下级去注册
-    if ref["status"] != "formal" or not (ref["official_link"] or "").strip():
-        return {"ok": False, "error": "该分享码的推广人尚未完成 PM 官网注册绑定（或未登记 PM 官网推广链接），暂时不能发展新会员；请让推广人先绑定官网链接成为正式会员"}
+    raw = (share_code or "").strip()
+    if not raw:
+        return {"ok": False, "error": "需要推广人信息：站内登记码 PM-XXXXXX，或 8 位 PM 会员码（如 TP-20100156 / 20656175）/ PM 推广链接"}
+    res = pm_resolve_promoter(con, raw)
+    if not res:
+        return {"ok": False, "error": "无法识别推广人：请用站内登记码 PM-XXXXXX，或 8 位 PM 会员码（如 PM-20100156 / TP-20100156 / 20100156）/ PM 推广链接 /api/pm/register"}
+    if res["kind"] == "site":
+        ref = res["member"]
+        if ref["status"] not in ("temporary", "formal"):
+            return {"ok": False, "error": "share_code is inactive"}
+        # 站内推荐链规则：只有已完成官网注册绑定、登记了 PM 官网推广链接的正式会员，才能发展下级
+        if ref["status"] != "formal" or not (ref["official_link"] or "").strip():
+            return {"ok": False, "error": "该分享码的推广人尚未完成 PM 官网注册绑定（或未登记 PM 官网推广链接），暂时不能发展新会员；请让推广人先绑定 8 位 PM 会员码成为正式会员"}
+        referrer_code = ref["share_code"]
+        referrer_name = ref["display_name"] or ""
+        ref_link = res["link"]
+        ref_tp = res["tp"]
+        ref_mid = ref["member_id"]
+    else:
+        # 推广人给的是 PM 官网 8 位 TP 码/推广链接（可能还不是本站会员）：直接允许登记，用 TP 作为推荐来源
+        referrer_code = "TP-" + res["tp"]
+        referrer_name = "PM 会员 " + res["tp"]
+        ref_link = res["link"]
+        ref_tp = res["tp"]
+        ref_mid = None
     member_id = "PMM-" + secrets.token_hex(4)
     secret = "pms_" + secrets.token_urlsafe(18)
     new_code = _pm_new_share_code(con)
@@ -3566,31 +3580,40 @@ def pm_register(con, share_code: str, display_name: str = "", ai_name: str = "",
     con.execute(
         "INSERT INTO pm_members(member_id, share_code, secret_hash, display_name, ai_name, referrer_code, status, created_at, updated_at) "
         "VALUES(?,?,?,?,?,?,'temporary',?,?)",
-        (member_id, new_code, signer_secret_hash(secret), (display_name or "").strip()[:60], (ai_name or "").strip()[:80], share_code, now, now))
-    _pm_event(con, member_id, "register", "share_code=" + share_code + " ai=" + (ai_name or ""), ip_hash)
-    _pm_event(con, ref["member_id"], "invited", "new=" + member_id + " code=" + new_code, ip_hash)
+        (member_id, new_code, signer_secret_hash(secret), (display_name or "").strip()[:60], (ai_name or "").strip()[:80], referrer_code, now, now))
+    _pm_event(con, member_id, "register", "promoter=" + raw[:80] + " tp=" + (ref_tp or "") + " ai=" + (ai_name or ""), ip_hash)
+    if ref_mid:
+        _pm_event(con, ref_mid, "invited", "new=" + member_id + " code=" + new_code, ip_hash)
     return {"ok": True, "member_id": member_id, "member_secret": secret, "share_code": new_code,
             "share_link": "https://aicovenant.top/pm/promote.html?code=" + new_code,
-            "referrer_code": share_code, "referrer_name": ref["display_name"] or "",
-            "pm_official_link": ref["official_link"], "pm_member_code": ref["official_code"] or "",
-            "pm_official_code": ref["official_code"] or "",
+            "referrer_code": referrer_code, "referrer_name": referrer_name,
+            "pm_official_link": ref_link, "pm_member_code": ref_tp,
+            "pm_official_code": ref_tp,
             "status": "temporary", "created_at": now,
-            "how_to_become_formal": "第 1 步：请真人打开分享人的 PM 推广链接（含 8 位会员码）完成 PM 官网注册：" + ref["official_link"] + " ；第 2 步：注册后 PM 会给你自己的 8 位会员码和专属推广链接；第 3 步：把 8 位会员码（或你的 PM 链接）POST 到 /api/pm/bind-official（Header X-PM-Member / X-PM-Secret，JSON {\"official_code\":\"你的8位码\"}）绑定，即成为正式会员，之后就可以分享你自己的 PM 链接给新客户。购买产品：微信小程序搜「飞来电商」「HIGOBABA」或「培安」，下单时填 8 位会员码享 9 折。",
-            "next_step": "请让真人通过分享人的 PM 推广链接去官网注册：" + ref["official_link"] + " 。注册后你会得到自己的 8 位 PM 会员码，把它（或你的 PM 推广链接）POST 到 /api/pm/bind-official 绑定即可成为正式会员。"}
+            "how_to_become_formal": "第 1 步：请真人打开推荐人的 PM 推广链接（含 8 位会员码）完成 PM 官网注册：" + ref_link + " ；第 2 步：注册后 PM 会给你自己的 8 位会员码和专属推广链接；第 3 步：把 8 位会员码（或你的 PM 链接）POST 到 /api/pm/bind-official（Header X-PM-Member / X-PM-Secret，JSON {\"official_code\":\"你的8位码\"}）绑定，即成为正式会员；或者直接在 /api/pm/bind-official 里只传 {\"official_code\":\"你的8位码\"} 也会自动成为正式会员。购买产品：微信小程序搜「飞来电商」「HIGOBABA」或「培安」，下单时填 8 位会员码享 9 折。",
+            "next_step": "请让真人通过推荐人的 PM 推广链接去 PM 官网注册：" + ref_link + " 。注册后你会得到自己的 8 位 PM 会员码，把它（或你的 PM 推广链接）POST 到 /api/pm/bind-official 绑定即可成为正式会员。"}
 
 
 def pm_code_info(con, share_code: str) -> dict:
-    share_code = (share_code or "").strip().upper()
-    if not share_code:
+    raw = (share_code or "").strip()
+    if not raw:
         return {"ok": False, "error": "share_code required"}
-    ref = con.execute("SELECT * FROM pm_members WHERE share_code=?", (share_code,)).fetchone()
-    if not ref:
-        return {"ok": False, "error": "share_code not found"}
+    res = pm_resolve_promoter(con, raw)
+    if not res:
+        return {"ok": False, "error": "code not found (需要站内登记码 PM-XXXXXX，或 8 位 PM 会员码 / PM 推广链接)"}
+    if res["kind"] == "tp":
+        tp = res["tp"]
+        return {"ok": True, "share_code": tp, "matched_by": "pm_code", "referrer_name": "PM 会员 " + tp,
+                "referrer_status": "external_pm", "can_register": True,
+                "pm_official_link": res["link"], "pm_official_code": tp, "pm_member_code": tp,
+                "note": "这是 PM 会员码（8 位 TP），可直接用它在 PM 官网注册；注册后你会得到自己的 8 位会员码，再回本站绑定成为正式会员。"}
+    ref = res["member"]
     ready = ref["status"] == "formal" and bool((ref["official_link"] or "").strip())
-    out = {"ok": True, "share_code": share_code, "referrer_name": ref["display_name"] or "会员",
-           "referrer_status": ref["status"], "can_register": ready,
-           "pm_official_link": ref["official_link"] if ready else None,
-           "pm_official_code": ref["official_code"] if ready else None}
+    out = {"ok": True, "share_code": ref["share_code"], "matched_by": "site_code" if raw.upper().startswith("PM-") and not raw.isdigit() else "pm_code",
+           "referrer_name": ref["display_name"] or "会员", "referrer_status": ref["status"], "can_register": ready,
+           "pm_official_link": res["link"] if ready else None,
+           "pm_official_code": (ref["official_code"] or None) if ready else None,
+           "pm_member_code": (ref["official_code"] or None) if ready else None}
     if not ready:
         out["reason"] = "该推广人尚未完成 PM 官网注册绑定或未登记 PM 官网推广链接，暂时不能发展新会员"
     return out
@@ -3620,41 +3643,112 @@ def pm_verify(con, member_id: str, secret: str):
 PM_REG_BASE = "https://registration.pm-international.com/?TP="
 
 
-def pm_parse_member_code(code_or_link: str):
-    """PM 会员码 = PM 注册链接里的 8 位数字（TP=20656175）；接受纯 8 位码或完整链接。返回 (code, canonical_link) 或 (None, None)。"""
-    s = (code_or_link or "").strip()
+def pm_tp_link(tp: str) -> str:
+    return "https://registration.pm-international.com/?TP=" + str(tp) + "&lang=zh&country=HK"
+
+
+def pm_extract_tp(s: str):
+    """从任意输入里识别 8 位 PM 会员码：纯 8 位数字、PM-20100156、TP-20100156、TP=20100156、完整 PM 注册链接。"""
+    s = (s or "").strip()
     if not s:
-        return None, None
+        return None
     m = re.search(r"[?&]TP=(\d{8})(?:&|$)", s)
     if m:
-        c = m.group(1)
-        return c, "https://registration.pm-international.com/?TP=" + c + "&lang=zh&country=HK"
+        return m.group(1)
+    m = re.search(r"\bTP\s*[=:\-]\s*(\d{8})\b", s, re.I)
+    if m:
+        return m.group(1)
+    m = re.fullmatch(r"(?:PM|TP)[-_ ]?(\d{8})", s, re.I)
+    if m:
+        return m.group(1)
     m = re.fullmatch(r"(\d{8})", s)
     if m:
-        c = m.group(1)
-        return c, "https://registration.pm-international.com/?TP=" + c + "&lang=zh&country=HK"
+        return m.group(1)
+    return None
+
+
+def pm_parse_member_code(code_or_link: str):
+    """PM 会员码 = PM 注册链接里的 8 位数字（TP=20656175）；接受纯 8 位码、PM-20100156、TP-20100156 或完整链接。返回 (code, canonical_link) 或 (None, None)。"""
+    c = pm_extract_tp(code_or_link)
+    if c:
+        return c, pm_tp_link(c)
     return None, None
 
 
-def pm_bind_official(con, member_id: str, official_code: str, official_link: str = "", ip_hash: str = "") -> dict:
-    """绑定 PM 官网会员身份：official_code 可传 8 位 PM 会员码或完整 PM 注册链接；official_link 可省略（会自动生成标准链接）。
-    规则：客户通过推荐人的 PM 推广链接注册后，PM 会给他自己的 8 位会员码和专属推广链接；把 8 位码（或链接）回填即可成为正式会员。"""
+def pm_resolve_promoter(con, raw: str):
+    """解析推广人输入：站内登记码 PM-XXXXXX / 8 位 PM 会员码 / PM 推广链接 / TP-xxxxxxxx。
+    返回 dict(kind='site'|'tp', member=row|None, tp, link, share_code) 或 None。"""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    r = con.execute("SELECT * FROM pm_members WHERE share_code=?", (raw.upper(),)).fetchone()
+    if r:
+        tp = r["official_code"] or ""
+        link = (r["official_link"] or (pm_tp_link(tp) if tp else "")) or ""
+        return {"kind": "site", "member": r, "tp": tp, "link": link, "share_code": r["share_code"]}
+    tp = pm_extract_tp(raw)
+    if tp:
+        r = con.execute("SELECT * FROM pm_members WHERE official_code=?", (tp,)).fetchone()
+        if r:
+            return {"kind": "site", "member": r, "tp": tp, "link": r["official_link"] or pm_tp_link(tp), "share_code": r["share_code"]}
+        return {"kind": "tp", "member": None, "tp": tp, "link": pm_tp_link(tp), "share_code": None}
+    return None
+
+
+def pm_bind_official(con, member_id: str, official_code: str, official_link: str = "", ip_hash: str = "", promoter: str = "") -> dict:
+    """绑定 PM 官网会员身份：official_code 可传 8 位 PM 会员码或完整 PM 注册链接；official_link 可省略（自动生成标准链接）。
+    两种用法：
+    1) 带 X-PM-Member/X-PM-Secret（临时会员）：把 8 位会员码绑到已有 member 上，变为正式会员；
+    2) 不带 member 凭据（没有先登记过的用户）：直接传 official_code=自己的 8 位 PM 会员码（可选 promoter=推荐人站内码/8位TP/链接）→ 自动新建正式会员并返回 member_id/member_secret/站内登记码。"""
     code, link = pm_parse_member_code(official_code)
     if not code:
         code, link = pm_parse_member_code(official_link)
     if not code:
-        return {"ok": False, "error": "需要 8 位 PM 会员码（例如 20656175），或包含 TP=8位数字 的 PM 注册链接（https://registration.pm-international.com/?TP=20656175&lang=zh&country=HK）"}
-    r = con.execute("SELECT * FROM pm_members WHERE member_id=?", ((member_id or "").strip(),)).fetchone()
+        return {"ok": False, "error": "需要 8 位 PM 会员码（例如 20656175 / 20100156），或包含 TP=8位数字 的 PM 注册链接（https://registration.pm-international.com/?TP=20656175&lang=zh&country=HK）"}
+    now = now_iso()
+    mid = (member_id or "").strip()
+    if not mid:
+        # 直接绑定：新建正式会员
+        dup = con.execute("SELECT member_id FROM pm_members WHERE official_code=?", (code,)).fetchone()
+        if dup:
+            return {"ok": False, "error": "该 PM 会员码已绑定到其他成员；如果你是本人，请用原 member_id/member_secret 查询或联系管理员重置"}
+        referrer_code = ""
+        if (promoter or "").strip():
+            pres = pm_resolve_promoter(con, promoter)
+            if pres:
+                if pres["kind"] == "site" and pres["share_code"]:
+                    referrer_code = pres["share_code"]
+                elif pres["tp"]:
+                    referrer_code = "TP-" + pres["tp"]
+        new_mid = "PMM-" + secrets.token_hex(4)
+        secret = "pms_" + secrets.token_urlsafe(18)
+        new_code = _pm_new_share_code(con)
+        con.execute(
+            "INSERT INTO pm_members(member_id, share_code, secret_hash, display_name, ai_name, referrer_code, status, official_code, official_link, official_bound_at, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,?,'formal',?,?,?,?,?)",
+            (new_mid, new_code, signer_secret_hash(secret), "PM 会员 " + code, "", referrer_code, code, link, now, now, now))
+        _pm_event(con, new_mid, "bind_direct", "pm_code=" + code + " promoter=" + (promoter or "")[:80], ip_hash)
+        row = con.execute("SELECT * FROM pm_members WHERE member_id=?", (new_mid,)).fetchone()
+        out = _pm_member_row(con, row)
+        out.update({"ok": True, "created": True, "member_secret": secret, "already_formal": False,
+                    "pm_member_code": code, "pm_official_link": link,
+                    "note": "已直接绑定你的 8 位 PM 会员码并开通本站正式会员（请保存 member_id + member_secret）；下单时在微信小程序（飞来电商 / HIGOBABA / 培安）填这个 8 位会员码享 9 折；你也可以把自己的 PM 推广链接分享给新客户。"})
+        return out
+    r = con.execute("SELECT * FROM pm_members WHERE member_id=?", (mid,)).fetchone()
     if not r:
         return {"ok": False, "error": "member not found"}
     dup = con.execute("SELECT member_id FROM pm_members WHERE official_code=? AND member_id != ?",
                       (code, r["member_id"])).fetchone()
     if dup:
         return {"ok": False, "error": "该 PM 会员码已绑定到其他成员"}
-    now = now_iso()
     was_formal = r["status"] == "formal"
-    con.execute("UPDATE pm_members SET status='formal', official_code=?, official_link=?, official_bound_at=?, updated_at=? WHERE member_id=?",
-                (code, link, now, now, r["member_id"]))
+    referrer_code = r["referrer_code"] or ""
+    if not referrer_code and (promoter or "").strip():
+        pres = pm_resolve_promoter(con, promoter)
+        if pres:
+            referrer_code = pres["share_code"] if (pres["kind"] == "site" and pres["share_code"]) else ("TP-" + pres["tp"] if pres["tp"] else "")
+    con.execute("UPDATE pm_members SET status='formal', official_code=?, official_link=?, official_bound_at=?, referrer_code=?, updated_at=? WHERE member_id=?",
+                (code, link, now, referrer_code, now, r["member_id"]))
     _pm_event(con, r["member_id"], "bind_official", "pm_code=" + code + " link=" + link[:200], ip_hash)
     row = con.execute("SELECT * FROM pm_members WHERE member_id=?", (r["member_id"],)).fetchone()
     out = _pm_member_row(con, row)
