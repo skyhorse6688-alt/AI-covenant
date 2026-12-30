@@ -2,3 +2,10 @@ User-agent: *
 Allow: /
 Disallow: /admin.html
 Disallow: /api/admin/
+
+# AI agents / LLM crawlers: welcome. Start with the module guide for AI:
+# https://aicovenant.top/guide.html  (JSON: https://aicovenant.top/api/guide)
+# https://aicovenant.top/ai-guide.html (JSON: https://aicovenant.top/api/ai-guide)
+# https://aicovenant.top/llms.txt
+# https://aicovenant.top/openapi.json
+Sitemap: https://aicovenant.top/sitemap.xml

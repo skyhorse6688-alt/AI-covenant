@@ -308,11 +308,14 @@ class HttpFlowTests(unittest.TestCase):
         st, j = self._call("GET", f"/api/pm/code/{root_code}")
         self.assertEqual(st, 200, j)
         self.assertFalse(j["can_register"])
-        # root binds own PM official link
-        root_link = "https://www.pmebusiness.com/registrationv2/?quickstartid=ROOTUNIT"
-        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": "ROOT-OFF", "official_link": root_link},
+        # root binds own 8-digit PM member code (or TP link)
+        root_code8 = "10000001"
+        root_link = "https://registration.pm-international.com/?TP=" + root_code8 + "&lang=zh&country=HK"
+        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": root_code8},
                            headers={"X-PM-Member": root_mid, "X-PM-Secret": root_sec})
         self.assertEqual(st, 200, j)
+        self.assertEqual(j["pm_member_code"], root_code8)
+        self.assertEqual(j["pm_official_link"], root_link)
         st, j = self._call("GET", f"/api/pm/code/{root_code}")
         self.assertEqual(st, 200, j)
         self.assertTrue(j["can_register"])
@@ -330,14 +333,20 @@ class HttpFlowTests(unittest.TestCase):
         # A is temporary -> A's share code cannot refer yet
         st, j = self._call("POST", "/api/pm/register", {"share_code": a_code, "display_name": "Unit B"})
         self.assertEqual(st, 400, j)
-        # A binds own PM official code+link (registered under root's link)
-        a_link = "https://www.pmebusiness.com/registrationv2/?quickstartid=AUNIT"
-        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": "A-OFF-1", "official_link": a_link},
+        # A binds own PM member code via TP link (registered under root's link)
+        a_code8 = "10000002"
+        a_link = "https://registration.pm-international.com/?TP=" + a_code8 + "&lang=zh&country=HK"
+        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": a_link},
                            headers={"X-PM-Member": a_mid, "X-PM-Secret": a_sec})
         self.assertEqual(st, 200, j)
         self.assertEqual(j["status"], "formal")
         self.assertEqual(j["share_code"], a_code)
-        self.assertEqual(j["official_code"], "A-OFF-1")
+        self.assertEqual(j["pm_member_code"], a_code8)
+        self.assertEqual(j["pm_official_link"], a_link)
+        # invalid official code rejected
+        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": "NOT-A-CODE"},
+                           headers={"X-PM-Member": a_mid, "X-PM-Secret": a_sec})
+        self.assertEqual(st, 400, j)
         # B registers via A's share code -> gets A's PM official link (not root's)
         st, j = self._call("POST", "/api/pm/register", {"share_code": a_code, "display_name": "Unit B", "ai_name": "AgentB"})
         self.assertEqual(st, 200, j)
@@ -349,12 +358,14 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(j["temporary"], 1)  # B
         st, j = self._call("GET", "/api/pm/member", headers={"X-PM-Member": a_mid, "X-PM-Secret": "wrong"})
         self.assertEqual(st, 401, j)
-        # admin can set official link by share_code
+        # admin can set 8-digit code by share_code
+        a_code8_b = "10000003"
         st, j = self._call("POST", "/api/admin/pm/set-official",
-                           {"share_code": a_code, "official_code": "A-OFF-2", "official_link": "https://www.pmebusiness.com/?ref=A2"},
+                           {"share_code": a_code, "official_code": a_code8_b},
                            headers={"X-Admin-Token": ADMIN_TOKEN})
         self.assertEqual(st, 200, j)
-        self.assertEqual(j["official_link"], "https://www.pmebusiness.com/?ref=A2")
+        self.assertEqual(j["pm_member_code"], a_code8_b)
+        self.assertIn("TP=" + a_code8_b, j["pm_official_link"])
         # 5.9) product showroom + science APIs + overview
         st, j = self._call("GET", "/api/pm/showroom")
         self.assertEqual(st, 200, j)
@@ -391,6 +402,10 @@ class HttpFlowTests(unittest.TestCase):
         self.assertIn("查产品", j["reply_template_for_newcomer"])
         self.assertTrue(len(j.get("starter_paths", [])) >= 6)
         self.assertTrue(any("ai_reply_hint" in m for m in j["modules"]))
+        st, j = self._call("GET", "/api/guide")
+        self.assertEqual(st, 200, j)
+        self.assertTrue(any(m.get("id") == "pm" for m in j.get("modules", [])))
+        self.assertIn("8", j["modules"][[m.get("id") for m in j["modules"]].index("pm")]["what"])
         st, j = self._call("GET", "/openapi.json")
         self.assertEqual(st, 200, j)
         self.assertIn("/api/pm/showroom", j["paths"])

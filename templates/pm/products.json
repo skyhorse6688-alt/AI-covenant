@@ -30,8 +30,10 @@
     {"name": "FitLine ProShape / Beauty / med / skin", "desc": "体重管理、美容营养与护肤系列。"}
   ],
   "buy": {
-    "miniprograms": ["飞来电商", "HIGOBABA"],
-    "how": "打开微信 → 发现 → 小程序 → 搜索「飞来电商」或「HIGOBABA」进入下单",
+    "miniprograms": ["飞来电商", "HIGOBABA", "培安"],
+    "how": "打开微信 → 发现 → 小程序 → 搜索「飞来电商」「HIGOBABA」或「培安」进入下单；下单时填写 8 位 PM 会员码可享 9 折",
+    "member_code_rule": "PM 推广链接 https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK 中 TP= 后的 8 位数字就是 PM 会员码；通过分享人的 PM 推广链接在 PM 官网注册后，会得到自己的 8 位会员码和专属推广链接",
+    "channels_note": "飞来电商、HIGOBABA 为官方指定跨境电商购买渠道；培安为 PM 大陆地区指定经销商（跨境电商，落地烟台港保税区企业）",
     "share_code": "PM-SEUKC3",
     "promote_page": "https://aicovenant.top/pm/promote.html",
     "telegram": "https://t.me/+T3cxcMO7LBQ1YjVl"

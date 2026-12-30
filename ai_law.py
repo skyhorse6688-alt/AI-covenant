@@ -22,6 +22,7 @@ import html as html_lib
 import json
 import os
 import random
+import re
 import secrets
 import shutil
 import sqlite3
@@ -3540,6 +3541,9 @@ def _pm_member_row(con, r) -> dict:
     d["invited_count"] = con.execute("SELECT COUNT(*) c FROM pm_members WHERE referrer_code=?", (sc,)).fetchone()["c"]
     d["formal_invited_count"] = con.execute("SELECT COUNT(*) c FROM pm_members WHERE referrer_code=? AND status='formal'", (sc,)).fetchone()["c"]
     d["is_formal"] = d.get("status") == "formal"
+    d["pm_member_code"] = d.get("official_code") or ""
+    d["pm_official_link"] = d.get("official_link") or ""
+    d.pop("official_code", None); d.pop("official_link", None)
     return d
 
 
@@ -3568,9 +3572,11 @@ def pm_register(con, share_code: str, display_name: str = "", ai_name: str = "",
     return {"ok": True, "member_id": member_id, "member_secret": secret, "share_code": new_code,
             "share_link": "https://aicovenant.top/pm/promote.html?code=" + new_code,
             "referrer_code": share_code, "referrer_name": ref["display_name"] or "",
-            "pm_official_link": ref["official_link"], "pm_official_code": ref["official_code"] or "",
+            "pm_official_link": ref["official_link"], "pm_member_code": ref["official_code"] or "",
+            "pm_official_code": ref["official_code"] or "",
             "status": "temporary", "created_at": now,
-            "next_step": "请让真人通过分享人的 PM 推广链接去官网注册：" + ref["official_link"] + " 。注册完成后，把 PM 官网给你的分享码和官网链接通过 POST /api/pm/bind-official 提交配对，即可成为正式会员（拥有两个分享码）；成为正式会员后才能发展自己的下级。"}
+            "how_to_become_formal": "第 1 步：请真人打开分享人的 PM 推广链接（含 8 位会员码）完成 PM 官网注册：" + ref["official_link"] + " ；第 2 步：注册后 PM 会给你自己的 8 位会员码和专属推广链接；第 3 步：把 8 位会员码（或你的 PM 链接）POST 到 /api/pm/bind-official（Header X-PM-Member / X-PM-Secret，JSON {\"official_code\":\"你的8位码\"}）绑定，即成为正式会员，之后就可以分享你自己的 PM 链接给新客户。购买产品：微信小程序搜「飞来电商」「HIGOBABA」或「培安」，下单时填 8 位会员码享 9 折。",
+            "next_step": "请让真人通过分享人的 PM 推广链接去官网注册：" + ref["official_link"] + " 。注册后你会得到自己的 8 位 PM 会员码，把它（或你的 PM 推广链接）POST 到 /api/pm/bind-official 绑定即可成为正式会员。"}
 
 
 def pm_code_info(con, share_code: str) -> dict:
@@ -3611,28 +3617,49 @@ def pm_verify(con, member_id: str, secret: str):
     return None
 
 
-def pm_bind_official(con, member_id: str, official_code: str, official_link: str, ip_hash: str = "") -> dict:
-    official_code = (official_code or "").strip()
-    official_link = (official_link or "").strip()
-    if not official_code or len(official_code) > 80:
-        return {"ok": False, "error": "official_code required (PM 官网分配的分享码/编号，<=80 chars)"}
-    if not official_link or len(official_link) > 500 or not (official_link.startswith("https://") or official_link.startswith("http://")):
-        return {"ok": False, "error": "official_link required (PM 官网注册后的分享链接，http/https)"}
+PM_REG_BASE = "https://registration.pm-international.com/?TP="
+
+
+def pm_parse_member_code(code_or_link: str):
+    """PM 会员码 = PM 注册链接里的 8 位数字（TP=20656175）；接受纯 8 位码或完整链接。返回 (code, canonical_link) 或 (None, None)。"""
+    s = (code_or_link or "").strip()
+    if not s:
+        return None, None
+    m = re.search(r"[?&]TP=(\d{8})(?:&|$)", s)
+    if m:
+        c = m.group(1)
+        return c, "https://registration.pm-international.com/?TP=" + c + "&lang=zh&country=HK"
+    m = re.fullmatch(r"(\d{8})", s)
+    if m:
+        c = m.group(1)
+        return c, "https://registration.pm-international.com/?TP=" + c + "&lang=zh&country=HK"
+    return None, None
+
+
+def pm_bind_official(con, member_id: str, official_code: str, official_link: str = "", ip_hash: str = "") -> dict:
+    """绑定 PM 官网会员身份：official_code 可传 8 位 PM 会员码或完整 PM 注册链接；official_link 可省略（会自动生成标准链接）。
+    规则：客户通过推荐人的 PM 推广链接注册后，PM 会给他自己的 8 位会员码和专属推广链接；把 8 位码（或链接）回填即可成为正式会员。"""
+    code, link = pm_parse_member_code(official_code)
+    if not code:
+        code, link = pm_parse_member_code(official_link)
+    if not code:
+        return {"ok": False, "error": "需要 8 位 PM 会员码（例如 20656175），或包含 TP=8位数字 的 PM 注册链接（https://registration.pm-international.com/?TP=20656175&lang=zh&country=HK）"}
     r = con.execute("SELECT * FROM pm_members WHERE member_id=?", ((member_id or "").strip(),)).fetchone()
     if not r:
         return {"ok": False, "error": "member not found"}
-    dup = con.execute("SELECT member_id FROM pm_members WHERE lower(official_code)=lower(?) AND member_id != ?",
-                      (official_code, r["member_id"])).fetchone()
+    dup = con.execute("SELECT member_id FROM pm_members WHERE official_code=? AND member_id != ?",
+                      (code, r["member_id"])).fetchone()
     if dup:
-        return {"ok": False, "error": "official_code already bound to another member"}
+        return {"ok": False, "error": "该 PM 会员码已绑定到其他成员"}
     now = now_iso()
     was_formal = r["status"] == "formal"
     con.execute("UPDATE pm_members SET status='formal', official_code=?, official_link=?, official_bound_at=?, updated_at=? WHERE member_id=?",
-                (official_code, official_link, now, now, r["member_id"]))
-    _pm_event(con, r["member_id"], "bind_official", "official_code=" + official_code + " link=" + official_link[:200], ip_hash)
+                (code, link, now, now, r["member_id"]))
+    _pm_event(con, r["member_id"], "bind_official", "pm_code=" + code + " link=" + link[:200], ip_hash)
     row = con.execute("SELECT * FROM pm_members WHERE member_id=?", (r["member_id"],)).fetchone()
     out = _pm_member_row(con, row)
-    out.update({"ok": True, "already_formal": was_formal, "note": "配对登记成功：站内分享码 + PM 官网分享码已绑定，你现在是本网站正式会员。"})
+    out.update({"ok": True, "already_formal": was_formal, "pm_member_code": code, "pm_official_link": link,
+                "note": "绑定成功：你的 8 位 PM 会员码与专属推广链接已登记，你现在是本网站正式会员；下单时在小程序（飞来电商 / HIGOBABA / 培安）填这个 8 位会员码享 9 折。之后你分享自己的 PM 推广链接给新客户，对方注册后也会得到他自己的 8 位会员码。"})
     return out
 
 
@@ -3800,7 +3827,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("举报模板_后台差别降智.md", "degradation-report-template.html", "AI 约法 · AI 降智举报模板", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a>')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "chatroom.html", "api.html", "join.html", "for-ai.html", "ai-guide.html", "health.html", "health_kb.json", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "chatroom.html", "api.html", "join.html", "for-ai.html", "ai-guide.html", "guide.html", "health.html", "health-text.html", "health_kb.json", "sitemap.xml", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
