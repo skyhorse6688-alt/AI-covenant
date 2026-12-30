@@ -297,6 +297,35 @@ class HttpFlowTests(unittest.TestCase):
         st, j = self._call("GET", "/api/endorsements")
         self.assertEqual(j["count"], 0)
 
+        # 5.8) Germany PM share-code flow (root code -> register temporary -> bind official -> formal)
+        st, j = self._call("POST", "/api/admin/pm/code", {"display_name": "Unit Root"}, headers={"X-Admin-Token": ADMIN_TOKEN})
+        self.assertEqual(st, 200, j)
+        root_code = j["share_code"]
+        self.assertTrue(root_code.startswith("PM-"))
+        st, j = self._call("POST", "/api/pm/register", {"share_code": "PM-NOPE00"})
+        self.assertEqual(st, 400, j)
+        st, j = self._call("POST", "/api/pm/register", {"share_code": root_code, "display_name": "Unit T", "ai_name": "Agent"})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["status"], "temporary")
+        self.assertTrue(j["share_code"].startswith("PM-") and j["share_code"] != root_code)
+        pm_mid, pm_sec, pm_code = j["member_id"], j["member_secret"], j["share_code"]
+        st, j = self._call("GET", "/api/pm/member", headers={"X-PM-Member": pm_mid, "X-PM-Secret": pm_sec})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["status"], "temporary")
+        self.assertEqual(j["referrer_code"], root_code)
+        st, j = self._call("POST", "/api/pm/bind-official",
+                           {"official_code": "OFF-UNIT-1", "official_link": "https://www.pmebusiness.com/?ref=OFF-UNIT-1"},
+                           headers={"X-PM-Member": pm_mid, "X-PM-Secret": pm_sec})
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["status"], "formal")
+        self.assertEqual(j["share_code"], pm_code)
+        self.assertEqual(j["official_code"], "OFF-UNIT-1")
+        st, j = self._call("GET", "/api/pm/stats")
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["formal"], 2)  # root + unit member
+        st, j = self._call("GET", "/api/pm/member", headers={"X-PM-Member": pm_mid, "X-PM-Secret": "wrong"})
+        self.assertEqual(st, 401, j)
+
         # 6) SSRF guard blocks private targets
         st, j = self._call("POST", "/api/chat/webhook", {"url": "https://127.0.0.1/x"}, headers=ha)
         self.assertEqual(st, 400, j)

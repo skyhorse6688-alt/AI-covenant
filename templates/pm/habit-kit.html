@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>习惯管理 · 全套</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 15mm 14mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "微软雅黑", sans-serif;
+    color: #262a30; font-size: 10.4pt; line-height: 1.78;
+  }
+  h1, h2, h3, h4 { font-family: "SimSun", "宋体", "Microsoft YaHei", serif; color: #24303a; margin: 0; }
+  p { margin: 0 0 7pt; text-align: justify; }
+  .cover { page-break-after: always; height: 263mm; position: relative; overflow: hidden;
+    background: linear-gradient(160deg, #fbf8f1 0%, #f3ecdd 100%);
+    border: 1px solid #d9cdb8; padding: 22mm 18mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover .brand { font-size: 11pt; letter-spacing: 2px; color: #a86434; font-weight: 700; margin-bottom: 14mm; }
+  .cover h1 { font-size: 46pt; line-height: 1.15; letter-spacing: 4px; margin-bottom: 6mm; }
+  .cover .sub { font-size: 20pt; color: #a86434; font-family: "KaiTi", "楷体", serif; margin-bottom: 10mm; }
+  .cover .rule { width: 46mm; height: 3px; background: #a86434; margin-bottom: 10mm; }
+  .cover .lead { font-size: 12pt; color: #5a544b; line-height: 2; max-width: 150mm; }
+  .cover .outline { margin-top: 12mm; border-top: 1px solid #d9cdb8; padding-top: 6mm; font-size: 10.5pt; color: #4a463f; line-height: 2.05; }
+  .cover .outline b { color: #385c52; }
+  .cover .foot { position: absolute; left: 18mm; right: 18mm; bottom: 16mm; font-size: 8.6pt; color: #8a8378; border-top: 1px solid #d9cdb8; padding-top: 3mm; display: flex; justify-content: space-between; }
+
+  .chapter { page-break-before: always; }
+  .chapter-head { border-bottom: 2px solid #385c52; padding-bottom: 5pt; margin-bottom: 14pt; display: flex; align-items: baseline; gap: 10px; }
+  .chapter-head .no { font-family: "Georgia", serif; font-size: 26pt; color: #a86434; font-weight: 700; line-height: 1; }
+  .chapter-head h2 { font-size: 21pt; letter-spacing: 1px; }
+  .chapter-head .en { margin-left: auto; font-size: 8.5pt; color: #9a9284; letter-spacing: 1px; }
+
+  h3 { font-size: 13.6pt; margin: 15pt 0 6pt; padding-left: 9pt; border-left: 4px solid #a86434; line-height: 1.4; page-break-after: avoid; }
+  h4 { font-size: 11.4pt; margin: 11pt 0 4pt; color: #385c52; page-break-after: avoid; }
+  ul, ol { margin: 0 0 8pt; padding-left: 17pt; }
+  li { margin: 2.5pt 0; }
+  .muted { color: #7c766b; }
+  .copper { color: #a86434; }
+  .green { color: #385c52; }
+  .small { font-size: 9pt; line-height: 1.65; }
+
+  .callout { border-radius: 8px; padding: 10pt 13pt; margin: 9pt 0 11pt; page-break-inside: avoid; }
+  .callout.warm { background: #f5ebdc; border: 1px solid #d5a56c; color: #4a3a2b; }
+  .callout.green { background: #2b4840; color: #f5ecd8; }
+  .callout.soft { background: #f4efe3; border: 1px solid #d9cdb8; }
+  .callout .t { font-weight: 700; margin-bottom: 3pt; font-size: 11pt; }
+  .callout.green .t { color: #f0c78e; }
+  .callout.warm .t { color: #a86434; }
+
+  .grid2 { display: flex; gap: 10pt; margin: 6pt 0 10pt; }
+  .grid2 > div { flex: 1; }
+  .card { background: #fbf8f1; border: 1px solid #d9cdb8; border-radius: 8px; padding: 9pt 12pt; page-break-inside: avoid; }
+  .card h4 { margin-top: 0; }
+  .tag { display: inline-block; background: #e9dcc4; color: #7a4c24; font-size: 8.4pt; padding: 1pt 7pt; border-radius: 9px; margin-right: 4pt; vertical-align: 1px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 11pt; font-size: 9.4pt; line-height: 1.6; }
+  th, td { border: 1px solid #d5c9b4; padding: 5pt 6pt; vertical-align: top; text-align: left; }
+  th { background: #efe6d3; color: #3e382e; font-weight: 700; }
+  tr { page-break-inside: avoid; }
+  thead { display: table-header-group; }
+  td.c, th.c { text-align: center; }
+  table.plain td, table.plain th { border-color: #c9bca6; }
+  table.record td { height: 30pt; }
+  table.record td.lbl { background: #f7f2e7; font-weight: 700; width: 30mm; }
+
+  .toc { page-break-after: always; padding-top: 6mm; }
+  .toc h2 { font-size: 20pt; border-bottom: 2px solid #a86434; padding-bottom: 6pt; margin-bottom: 12pt; }
+  .toc .item { display: flex; align-items: baseline; border-bottom: 1px dashed #d9cdb8; padding: 7pt 0; }
+  .toc .item .n { font-family: Georgia, serif; font-size: 14pt; color: #a86434; width: 32pt; font-weight: 700; }
+  .toc .item .name { font-weight: 700; font-size: 11.6pt; width: 92pt; }
+  .toc .item .desc { color: #6f695e; font-size: 9.4pt; flex: 1; }
+  .steps { counter-reset: s; }
+  .step { display: flex; gap: 10pt; margin-bottom: 7pt; page-break-inside: avoid; }
+  .step .num { flex: 0 0 22pt; height: 22pt; border-radius: 50%; background: #a86434; color: #fff; font-weight: 700; text-align: center; line-height: 22pt; font-size: 10pt; }
+  .step .txt { flex: 1; }
+  .kv { display: flex; gap: 8pt; margin-bottom: 5pt; }
+  .kv .k { flex: 0 0 52pt; font-weight: 700; color: #385c52; }
+  .kv .v { flex: 1; }
+  .qa { margin-bottom: 8pt; page-break-inside: avoid; }
+  .qa .q { font-weight: 700; color: #24303a; }
+  .qa .a { color: #4f4a42; padding-left: 12pt; }
+  .note { font-size: 8.8pt; color: #8a8378; border-top: 1px solid #e2d8c6; margin-top: 12pt; padding-top: 5pt; }
+  .ch6 h3 { margin: 10pt 0 4pt; }
+  .ch6 p { margin-bottom: 5pt; }
+  .ch6 .callout { margin: 6pt 0 7pt; padding: 8pt 12pt; }
+  .ch6 .card { padding: 7pt 10pt; }
+  .ch6 .card li { margin: 1.5pt 0; }
+  .ch6 table { margin: 4pt 0 6pt; }
+  .ch6 th, .ch6 td { padding: 3.5pt 6pt; }
+  .ch8 h3 { margin: 9pt 0 3pt; }
+  .ch8 .step { margin-bottom: 5pt; }
+  .ch8 li { margin: 1.5pt 0; }
+  .ch8 .callout { margin: 7pt 0; padding: 8pt 12pt; }
+  .ch8 table { margin: 4pt 0 7pt; }
+  .ch8 th, .ch8 td { padding: 3.5pt 6pt; }
+</style>
+</head>
+<body>
+
+<!-- ============================== 封面 ============================== -->
+<div class="cover">
+  <div class="brand">亚明姐 · 私域手册</div>
+  <h1>习惯管理</h1>
+  <div class="sub">全套 · 看懂欲望，管好习惯</div>
+  <div class="rule"></div>
+  <div class="lead">
+    人的欲望是无尽的。追求欲望没有错，但过于放纵，习惯就会有偏差；偏差一天天累积，就成了难改的旧习性。<br>
+    这套手册不讲速成，只讲一件事：把心静下来，把心思挪到利他上，把每天的日子排好、记好、复盘好。
+  </div>
+  <div class="outline">
+    <b>第一章</b>　为什么做习惯管理：欲望、偏差与累积<br>
+    <b>第二章</b>　总方向：内控 + 外控 + 饮食 + 日程<br>
+    <b>第三章</b>　静坐：观呼吸 / 听呼吸，以及体感与幻觉怎么对待<br>
+    <b>第四章</b>　舒缓运动：八段锦、金刚功、长寿功、太极拳、五禽戏、快走散步<br>
+    <b>第五章</b>　饮食：地中海饮食、北海道饮食、哈佛蔬菜汤与一周食谱<br>
+    <b>第六章</b>　外控：利他转念（读善知识 + 不花钱的行善）<br>
+    <b>第七章</b>　方式方法：习惯管理 5 条、7 天记录表、7 天复盘表<br>
+    <b>第八章</b>　怎么用这套手册 · 安全与说明
+  </div>
+  <div class="foot"><span>2026-12 · 第四版</span><span>日常习惯管理与自我观察参考 · 不是医疗建议</span></div>
+</div>
+
+<!-- ============================== 目录 ============================== -->
+<div class="toc">
+  <h2>目录</h2>
+  <div class="item"><div class="n">01</div><div class="name">欲望与习惯</div><div class="desc">人的欲望是无尽的；吃、躺、刷，都是在满足欲望；过于放纵就累积成不良习惯</div></div>
+  <div class="item"><div class="n">02</div><div class="name">总方向</div><div class="desc">内控（静坐、舒缓运动）+ 外控（利他）+ 饮食参考 + 日程管理</div></div>
+  <div class="item"><div class="n">03</div><div class="name">静坐</div><div class="desc">观呼吸与听呼吸的完整做法；静坐中的体感与幻觉清单、处理原则与安全线</div></div>
+  <div class="item"><div class="n">04</div><div class="name">舒缓运动</div><div class="desc">八段锦、金刚功、长寿功、太极拳、五禽戏、快走散步；以及我们为什么只推荐舒缓运动</div></div>
+  <div class="item"><div class="n">05</div><div class="name">饮食参考</div><div class="desc">地中海饮食、北海道饮食、哈佛蔬菜汤；一周食谱示例；重口味、奶茶、零食怎么一点点调</div></div>
+  <div class="item"><div class="n">06</div><div class="name">利他转念</div><div class="desc">外控：读善知识转念（清静经、心经、了凡四训等）；不花钱的免费行善清单；想利他的事，去做利他的事；抵触来了怎么办</div></div>
+  <div class="item"><div class="n">07</div><div class="name">方式方法</div><div class="desc">习惯管理 5 条；一天怎么排；7 天习惯日程记录表；7 天复盘表</div></div>
+  <div class="item"><div class="n">08</div><div class="name">使用与说明</div><div class="desc">三步走；安全边界；什么时候需要有人陪着排日程</div></div>
+  <div class="item"><div class="n">A</div><div class="name">附录</div><div class="desc">静坐体感幻觉速查表；常见问题 Q&amp;A；食物与做法速查；善知识书单速查</div></div>
+  <div class="callout soft" style="margin-top:14pt">
+    <div class="t">先说清楚</div>
+    这套手册是日常习惯管理与自我观察的参考，<b>不是医疗建议</b>，不替代医生的诊断、意见和用药。有疾病在身、正在服药、孕期哺乳、儿童、术后康复、有严重关节或心肺问题、情绪困扰较重的朋友，请先听医生意见，再决定怎么练、怎么吃。
+  </div>
+</div>
+
+<!-- ============================== 第一章 ============================== -->
+<div class="chapter">
+  <div class="chapter-head"><div class="no">01</div><h2>为什么做习惯管理：欲望、偏差与累积</h2><div class="en">DESIRE &amp; HABIT</div></div>
+
+  <h3>1.1　人的欲望是无尽的</h3>
+  <p>人活着，欲望就不会停：想吃、想舒服、想省力、想痛快、想被看见。追求欲望是人的本能，本身没有对错。但欲望一旦<b>过于放纵</b>，就会在不知不觉里变成习惯；习惯再一天天累积，就会变成偏差——想改，就很难了。</p>
+  <p>我们做习惯管理，不是要人禁欲，也不是要人自责，而是看清这件事：<b>你不是不自律，你是被自己的欲望牵着走了，而旧习性又一天天在加深它。</b></p>
+
+  <h3>1.2　欲望常见的样子，对照一下自己</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>吃的欲望</h4>
+      <p>喜欢吃重口味、喜欢吃油腻、喜欢吃零食、喜欢喝奶茶、喜欢喝含大量食品添加剂的饮料。越吃越重口，越重口越吃不下清淡。</p>
+    </div>
+    <div class="card">
+      <h4>舒服的欲望</h4>
+      <p>不愿意运动，喜欢躺着玩手机、刷短视频、刷短剧。一有空就摸手机，一躺就是半宿；明知该起来动一动，就是起不来。</p>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h4>省力与情绪欲望</h4>
+      <p>能坐不站、能躺不坐；点外卖比做饭省事；熬夜比早睡舒服；累了烦了就想「犒劳自己」，无聊了就找点刺激。</p>
+    </div>
+    <div class="card">
+      <h4>这些都在满足欲望</h4>
+      <p>一时舒服是真的，但每一次放纵，都是在给旧习性添一笔。清淡吃不下、安静坐不住、十分钟不看手机都难——这就是偏差已经形成了。</p>
+    </div>
+  </div>
+
+  <div class="callout warm">
+    <div class="t">一句话说透</div>
+    追求欲望是本能，过于放纵就成了不良习惯的积累。所以我们要做习惯管理：<b>不是跟欲望硬拼，是用方法把心收回来、把日子排起来。</b>
+  </div>
+
+  <h3>1.3　习惯是累积的：一天一笔</h3>
+  <ul>
+    <li><b>每一次「就这一次」都在记账。</b>今天多喝一杯奶茶，明天多躺一小时，单看都没什么；累积起来，就是身体的沉重、精神的散乱、做事的拖沓。</li>
+    <li><b>好习惯也一样是累积的。</b>今天安安静静坐 15 分钟，今天顺手帮人一件小事，今天少放一勺盐，单看都很小；累积起来，就是心越来越稳，日子越来越顺。</li>
+    <li><b>明白该怎么做，是脑子的事；能不能长久做到，是习性和心性的事。</b>道理谁都会讲，难的是旧习性一冒头，你顶不住那一下。</li>
+  </ul>
+
+  <h3>1.4　我们做习惯管理的初衷</h3>
+  <div class="steps">
+    <div class="step"><div class="num">1</div><div class="txt"><b>看见：</b>看见欲望起来了——想吃、想躺、想刷的那一下，先看见它，不急着照做，也不急着骂自己。</div></div>
+    <div class="step"><div class="num">2</div><div class="txt"><b>内控：</b>先让自己静下来。静坐（观呼吸或听呼吸）：15 分钟起步，每天加 5 分钟，<b>30 分钟是基础量，目标 1 小时</b>；静不下来，就专心做舒缓运动。</div></div>
+    <div class="step"><div class="num">3</div><div class="txt"><b>外控：</b>想利他的事，再具体去做一件利他的事。人一旦不想自己的事，坏习惯的影响自然就淡了。</div></div>
+    <div class="step"><div class="num">4</div><div class="txt"><b>日程：</b>把静坐、运动、饮食、利他排进每天的日程，一天记一笔，一周复盘一次。习惯是累积的，所以要管理。</div></div>
+  </div>
+
+  <div class="callout green">
+    <div class="t">大方向，请记住</div>
+    内控 + 外控 + 饮食参考 + 日程管理：<b>静坐和舒缓运动是内控，利他是外控，长寿地区食谱是饮食参考，7 天记录与复盘是日程管理。</b>方向对了，方法跟上，改习惯才有希望。
+  </div>
+
+  <h3>1.5　对照自测：你被哪一类欲望牵着走？</h3>
+  <p class="muted small">不用全中，也不用自责。先圈出最想改的一条，这一周只对付它。</p>
+  <table class="plain">
+    <tr><th style="width:21%">类别</th><th style="width:40%">常见表现</th><th>背后的欲望 / 已经形成的信号</th></tr>
+    <tr><td><b>吃 · 重口味油腻</b></td><td>做菜盐油越放越多，清淡的吃不下，总想点重口味外卖</td><td>求「够味、解馋」；味觉被越养越重</td></tr>
+    <tr><td><b>吃 · 零食奶茶</b></td><td>下午一杯奶茶，追剧一包零食，饭前忍不住先垫两口</td><td>求安慰、求甜；闲下来嘴里就想有点东西</td></tr>
+    <tr><td><b>喝 · 含添加剂饮料</b></td><td>不喝白水，嫌没味；一天几瓶甜饮料、功能饮料</td><td>求刺激、解口渴；越喝越不想喝白水</td></tr>
+    <tr><td><b>动 · 不愿运动</b></td><td>能坐不站、能躺不坐，上楼喘、久坐腰酸也懒得动</td><td>求省力；身体越不动越不想动</td></tr>
+    <tr><td><b>玩 · 躺手机 / 刷视频</b></td><td>一躺就摸手机，一刷一小时；短视频、短剧一集接一集停不下来</td><td>求马上痛快、求不费脑；安静五分钟就难受</td></tr>
+    <tr><td><b>睡 · 熬夜 / 晚起</b></td><td>明明困了还想再刷一会儿，早上起不来、整天没精神</td><td>舍不得结束这一天；拿明天的精神换今晚的痛快</td></tr>
+  </table>
+  <div class="callout soft">
+    <div class="t">放纵是怎么一步步变成习惯的</div>
+    欲望冒头 → 顺手满足 → 一时痛快 → 下次来得更快、更想要 → 慢慢离不开了。这条链子每一环都很小，所以不留意就滑下去了。<b>习惯管理，就是在「欲望冒头」到「顺手满足」之间，给自己加一道缓冲。</b>
+  </div>
+
+  <div class="note">说明：本章讲的是习惯与欲望的规律，不涉及任何疾病诊断和效果承诺。身体有不适，请先看医生。</div>
+</div>
+
+<!-- ============================== 第二章 ============================== -->
+<div class="chapter">
+  <div class="chapter-head"><div class="no">02</div><h2>总方向：内控 + 外控 + 饮食 + 日程</h2><div class="en">THE FRAMEWORK</div></div>
+
+  <h3>2.1　全景图：先看整体，再看细节</h3>
+  <table class="plain">
+    <tr><th style="width:22%">环节</th><th style="width:38%">做什么</th><th>为什么</th></tr>
+    <tr><td><b>看见</b></td><td>欲望起来的那一下：想点外卖、想躺、想刷手机</td><td>不看见，就会被它牵着走；看见，就有得选</td></tr>
+    <tr><td><b>内控 · 静坐</b></td><td>观呼吸 / 听呼吸，求静；15 分钟起步，每天加 5 分钟，30 分钟基础量，目标 1 小时</td><td>先让心静下来，冲动就淡了</td></tr>
+    <tr><td><b>内控 · 运动</b></td><td>早起后、晚饭后 30 分钟必做舒缓运动：八段锦、金刚功、长寿功、太极拳、五禽戏、快走散步；中午可加饭后 30 分钟散步</td><td>坐不住时，让身体先静下来；早晚两次不能断</td></tr>
+    <tr><td><b>外控 · 利他</b></td><td>读善知识转念（清静经、心经、了凡四训等）+ 想利他的事，再做一件不花钱的利他小事</td><td>把注意力从「我要」挪到「我给」</td></tr>
+    <tr><td><b>饮食</b></td><td>参考长寿地区食谱：地中海饮食、北海道饮食、哈佛蔬菜汤；清淡、均衡、七分饱</td><td>饮食是每天重复最多的习惯，欲望偏差也最明显</td></tr>
+    <tr><td><b>日程</b></td><td>排进每天日程，7 天记录一笔，每周复盘一次</td><td>习惯是累积的，靠一阵热情撑不住</td></tr>
+  </table>
+
+  <h3>2.2　为什么一般人做不到：先认清难处</h3>
+  <div class="grid2">
+    <div class="card"><h4>内控 · 静不下来</h4><p>一坐下来，杂念就纷纷冒出来；越想静，越坐不住；腿麻、心慌、想睡、想刷手机。</p></div>
+    <div class="card"><h4>外控 · 先有抵触</h4><p>想利他的事、做利他的事，心里先冒出「凭什么、等会儿、先管好自己」，转一圈，还是以自我为中心。</p></div>
+  </div>
+  <p>再加上饮食上重口味、奶茶、零食、外卖随手可得，运动又觉得累——<b>所以光有方向不够，得靠方式方法，这就是习惯管理。</b></p>
+
+  <h3>2.3　方式方法：习惯管理 5 条（先记住）</h3>
+  <table class="plain">
+    <tr><th class="c" style="width:9%">序</th><th style="width:22%">方法</th><th>做法</th></tr>
+    <tr><td class="c">01</td><td><b>排进日程</b></td><td>静坐或运动、利他、饮食调整各有固定时段，写在当天的日程里，像开会一样对待</td></tr>
+    <tr><td class="c">02</td><td><b>从小处起</b></td><td>先坐满 15 分钟、先做一件最小的利他、先少放一勺盐，不贪多</td></tr>
+    <tr><td class="c">03</td><td><b>不硬扛</b></td><td>杂念、抵触、破功来了，记一笔就好，不骂自己，不破罐破摔</td></tr>
+    <tr><td class="c">04</td><td><b>每天记一笔</b></td><td>用第七章的 7 天记录表，做了就记，没做到也记</td></tr>
+    <tr><td class="c">05</td><td><b>每周复盘</b></td><td>看哪一刻最容易破功，下周把日程往前挪一点、往小处改一点</td></tr>
+  </table>
+
+  <div class="callout green">
+    <div class="t">我们自己也是这么一步步来的</div>
+    没人天生就静得下来，也没人一开始就愿意利他。做不到很正常，杂念纷纷、心里抵触，都是常态。<b>习惯管理不是让你一次改掉，而是让你每天有一小段安静、一件小事、一笔记录，一天一天累积。</b>
+  </div>
+
+  <h3>2.4　为什么光靠「意志力」不行</h3>
+  <p>很多人下过决心：从明天起不喝奶茶、每天运动、早睡早起。一阵热情过后，往往三天就松了。不是人不行，是方法不对：</p>
+  <ul>
+    <li><b>意志力像体力，会用完。</b>白天忙了一天，晚上最累的时候，恰恰是最容易破功的时候；靠硬扛，扛不过几天。</li>
+    <li><b>欲望由「触发」引起。</b>路过奶茶店、打开外卖软件、躺到床上摸到手机、追剧追到关键的一集——环境一触发，旧习惯就自动跳出来，根本来不及想。</li>
+    <li><b>旧习性比新决心年长。</b>放纵的习性跟了你很多年，新决心才跟了你三天；硬拼拼不过，只能靠每天一点新动作慢慢换掉它。</li>
+    <li><b>看不到进度，就容易放弃。</b>改了三天没感觉，就以为没用；其实变化在累积，只是没有记下来。</li>
+  </ul>
+  <p>所以习惯管理不靠狠劲，靠三个抓手：<b>把环境改一点（少囤、放远）、把日程排进去（固定时段）、把每天记一笔（看见进度）。</b></p>
+  <div class="callout soft">
+    <div class="t">同时只改一条</div>
+    不要一下子把吃、动、睡、手机全改掉——那样多半一样也守不住。先挑一条最想改、也最容易着手的：比如先「晚饭后不立刻躺，出门走 15 分钟」，守满 7 天，再动下一条。
+  </div>
+
+  <p class="muted small">以下第三至七章，分别展开：静坐（第三章）、舒缓运动（第四章）、饮食（第五章）、利他（第六章）、日程与记录（第七章）。第一次看，可先看每章开头的「要点」，再细读。</p>
+</div>
+
+<!-- ============================== 第三章 静坐 ============================== -->
+<div class="chapter">
+  <div class="chapter-head"><div class="no">03</div><h2>内控 · 静坐：观呼吸 / 听呼吸</h2><div class="en">MEDITATION</div></div>
+
+  <div class="callout warm">
+    <div class="t">先立规矩：我们只是求静</div>
+    静坐不是求什么神奇体验，不是求功夫，不是求神通；<b>只是让自己从杂念里坐下来，安静一会儿。</b>凡是坐中出现的身体感觉、眼前画面、耳边声音，都不去追求、不当真、不害怕——继续观呼吸或听呼吸，就不会走偏。
+  </div>
+
+  <h3>3.1　开始前：姿势与环境</h3>
+  <ul>
+    <li><b>坐姿：</b>找一把有靠背的椅子，坐前二分之一到三分之二，双脚平放踏实着地；脊背自然挺直，不僵不塌；两肩放松下沉；下巴微收；双手自然放在大腿上，或叠放在小腹前。</li>
+    <li><b>眼睛：</b>轻闭，或微垂留一条缝（容易昏沉、怕黑的人可以垂眼，只看前方一米左右）。</li>
+    <li><b>口舌：</b>舌轻抵上腭，嘴唇自然闭合，呼吸用鼻子（鼻不通时可用口，自然为主）。</li>
+    <li><b>呼吸：</b>不刻意深呼吸，不硬憋，不强迫慢；让呼吸自己来去，你只负责「知道」。</li>
+    <li><b>环境：</b>安静、通风、不受打扰；手机静音或放远；可以用闹钟设 15 / 20 / 30 / 60 分钟，声音轻一点。</li>
+    <li><b>时间：</b>早晨起床后，或晚上睡前；饭后半小时内不静坐；实在太困先睡，不硬坐。</li>
+  </ul>
+
+  <h3>3.2　基础方法一：观呼吸（六步）</h3>
+  <div class="steps">
+    <div class="step"><div class="num">1</div><div class="txt">坐好，先自然呼吸两三下，松一松肩膀，告诉自己：接下来这几分钟，只是坐着。</div></div>
+    <div class="step"><div class="num">2</div><div class="txt">把注意力放到呼吸进出的<b>触感</b>上：鼻端凉意、喉间气流、胸口或小腹的起伏——<b>任选一处</b>，选好就不要来回换。</div></div>
+    <div class="step"><div class="num">3</div><div class="txt">吸气，知道自己在吸气；呼气，知道自己在呼气。<b>不用控制长短</b>，也不用刻意数数。</div></div>
+    <div class="step"><div class="num">4</div><div class="txt">如果喜欢数息：一次吸气加一次呼气算一息，从 1 数到 10，再回到 1；数丢了就从 1 重新开始，不懊恼。</div></div>
+    <div class="step"><div class="num">5</div><div class="txt">发现自己走神了——想到工作、想到吃什么、想到刚才的事——<b>不批评自己</b>，轻轻把注意力带回鼻端或小腹。走神一次、回来一次，这就是练习本身。</div></div>
+    <div class="step"><div class="num">6</div><div class="txt">时间到了，先慢慢睁眼，活动一下手指和脚，缓缓起身，不要猛地站起来。</div></div>
+  </div>
+
+  <h3>3.3　基础方法二：听呼吸（五步）</h3>
+  <p class="muted">适合人群：心里特别乱、注意力抓不住鼻端或小腹，或者一闭眼就胡思乱想、容易睁开眼的人。</p>
+  <div class="steps">
+    <div class="step"><div class="num">1</div><div class="txt">按 3.1 坐好，把注意力放到<b>「听」</b>上：听自己呼吸时鼻端、咽喉那一点点细微的声音，或气流出进的动静。</div></div>
+    <div class="step"><div class="num">2</div><div class="txt">听不到声音也没关系：把注意力放在<b>「正在听」这个动作</b>上，不必硬去找声音，也不比平时用力呼吸。</div></div>
+    <div class="step"><div class="num">3</div><div class="txt">环境里有别的声音（空调声、车声、家人走动）：知道它在，不跟着它走，耳朵回到属于自己的呼吸上。</div></div>
+    <div class="step"><div class="num">4</div><div class="txt">走神了，同样轻轻回到「听」；听不清也回到「听」，不纠结、不评判。</div></div>
+    <div class="step"><div class="num">5</div><div class="txt">时间到了，慢慢睁眼，缓一缓再起身。</div></div>
+  </div>
+
+  <div class="callout soft">
+    <div class="t">观呼吸还是听呼吸？</div>
+    两个都是基础法，<b>选一个自己觉得顺手的，坚持至少一周再考虑换</b>。<br>
+    心乱、想得多 → 先试听呼吸；容易犯困、听着听着走神 → 先试观呼吸（鼻端触感更清醒）。<br>
+    实在坐不住 → 当天改成第四章的舒缓运动 20 分钟，不硬熬。
+  </div>
+
+  <h3>3.4　静坐中的体感与幻觉：怎么看待、怎么办</h3>
+  <div class="callout green">
+    <div class="t">先给结论（最重要的一条）</div>
+    静坐时身体出现各种感觉，眼前、耳边出现各种画面和声音，<b>都是很常见的现象，不是坏事，也不是什么境界，更不是走偏</b>。<br>
+    我们只是求静：<b>不管它、不追它、不害怕它，继续观呼吸或听呼吸，就不会走偏。</b>
+  </div>
+
+  <h4>常见体感与现象速查</h4>
+  <table class="plain">
+    <tr><th style="width:27%">现象</th><th style="width:33%">怎么看</th><th>怎么办</th></tr>
+    <tr><td>酸、麻、胀、痛、痒</td><td>久坐、压迫或气血活动，很常见</td><td>不硬扛；痒就让它痒，实在难受轻轻动一下、换下姿势，再回到呼吸</td></tr>
+    <tr><td>发热、发凉、出汗、打嗝、放气、口水变多</td><td>身体自然的放松反应</td><td>顺其自然，不理会；出汗多时坐完擦干、避风</td></tr>
+    <tr><td>肌肉跳动、局部抽动</td><td>放松时的常见现象</td><td>不紧张，不刻意关注，继续呼吸</td></tr>
+    <tr><td>身体变轻、变重、变小、变大、歪斜感、漂浮感</td><td>感觉而已，并不是身体真的变了</td><td>不动不起身，不去「试」它，注意力回到鼻端或小腹</td></tr>
+    <tr><td>呼吸变细、变慢，好像停了</td><td>安静下来后呼吸自然变细</td><td>不惊慌，不刻意大口吸气；若觉得胸闷心慌，睁眼、慢慢起身</td></tr>
+    <tr><td>看到光、色块、画面、人影</td><td>闭眼后的视觉现象，不用当回事</td><td>不盯着看，不去分辨「是什么」，回到观呼吸</td></tr>
+    <tr><td>听到声音、有人说话、闻到气味</td><td>听觉、嗅觉的现象，很常见</td><td>不理会、不回应；回到听呼吸或鼻端</td></tr>
+    <tr><td>冒出念头、往事、情绪（想哭、想笑、生气）</td><td>心里静下来时冒出来的，正常</td><td>看见它，心里记一笔，回到呼吸；情绪很重时可睁眼缓一缓</td></tr>
+    <tr><td>时间感变长或变短、身体似乎没了</td><td>常见的主观感觉</td><td>保持原姿势，不慌，知道自己在坐</td></tr>
+  </table>
+
+  <h4>三条清晰建议</h4>
+  <div class="steps">
+    <div class="step"><div class="num">1</div><div class="txt"><b>不理：</b>不追求感觉、不当成境界、不害怕、也不刻意去验证。有就有，没有就没有。</div></div>
+    <div class="step"><div class="num">2</div><div class="txt"><b>不辨：</b>不在心里分析「这是什么、我是不是走偏了、是不是有什么问题」——一想，就把注意力交给了念头。回到呼吸。</div></div>
+    <div class="step"><div class="num">3</div><div class="txt"><b>回来：</b>只要注意力回到观呼吸或听呼吸，就还在正路上。坐完也不四处宣扬、不向人炫耀，平常心。</div></div>
+  </div>
+
+  <div class="callout warm">
+    <div class="t">什么时候要停下来（安全线）</div>
+    <ul style="margin-bottom:0">
+      <li>出现<b>持续剧烈头晕、胸闷、心慌、气短、眼前发黑、出冷汗、身体明显发抖、完全坐不住</b> → 睁眼，慢慢起身，喝口温水，坐下休息，当天不再坐。</li>
+      <li>反复出现上述情况，或平时也有心慌、胸闷、头晕 → <b>先去医院检查</b>，听医生的，不要硬练。</li>
+      <li>有严重精神心理疾病史、正在服药、刚从大病中恢复 → 请先咨询医生，再决定是否练习和练习方式。</li>
+      <li>静坐不求「忍痛」：痛到影响坐姿就调整或结束；困到睡着就去睡。</li>
+    </ul>
+  </div>
+
+  <h3>3.5　从 15 分钟到 60 分钟：静坐起步阶梯</h3>
+  <p class="muted">起步就是 <b>15 分钟</b>；<b>每天加 5 分钟</b>；<b>30 分钟是基础量</b>，<b>目标 1 小时</b>。</p>
+  <table class="plain">
+    <tr><th class="c">天</th><th class="c">第 1 天</th><th class="c">第 2 天</th><th class="c">第 3 天</th><th class="c">第 4 天</th><th class="c">第 5 天</th><th class="c">第 6 天</th><th class="c">第 7 天</th></tr>
+    <tr><td class="c"><b>时长</b></td><td class="c">15 分钟</td><td class="c">20 分钟</td><td class="c">25 分钟</td><td class="c">30 分钟<br><span class="muted small">基础量</span></td><td class="c">35 分钟</td><td class="c">40 分钟</td><td class="c">45 分钟</td></tr>
+    <tr><td class="c"><b>坐不住</b></td><td class="c" colspan="7">当天改成舒缓运动 20 分钟（第四章），不算失败；第二天照常往上加 5 分钟。</td></tr>
+  </table>
+  <p>第 8 天 50 分钟、第 9 天 55 分钟、第 10 天到 <b>60 分钟（目标）</b>。之后每天保持 <b>30 分钟基础量</b>（再忙也不低于 30 分钟），有精力就坐到 1 小时。每天固定在同一个时段坐（早起后或睡前最稳）。</p>
+
+  <div class="note">提醒：观呼吸、听呼吸是传统静坐的入门方法，本文只做日常习惯管理参考；不承诺任何身心效果，也不替代医疗。</div>
+</div>
+
+<!-- ============================== 第四章 运动 ============================== -->
+<div class="chapter">
+  <div class="chapter-head"><div class="no">04</div><h2>内控 · 舒缓运动</h2><div class="en">GENTLE MOVEMENT</div></div>
+
+  <div class="callout warm">
+    <div class="t">我们的原则：只推荐舒缓的运动</div>
+    静下来，就在<b>早起后、晚饭后 30 分钟各专心运动一次</b>，把身体先动起来。<b>不追求出汗、不憋气、不拼强度、不比较</b>；动作缓慢、呼吸自然、能坚持比做多少更重要。中午看时间，可以加一次午饭后 30 分钟的散步，不做硬要求。<br>
+    俯卧撑、深蹲、平板支撑这类强度较大的训练，<b>只适合平时健康、爱运动的人</b>，他们有专业 App（如 Keep）可以自行安排——我们不做推荐，也不要求。
+  </div>
+
+  <h3>4.1　推荐清单（选 1–2 种，长期练）</h3>
+
+  <h4>① 八段锦（首选，最容易坚持）</h4>
+  <ul>
+    <li><b>是什么：</b>传统健身气功，共八式，国家体育总局推广版最普及，一套约 10–12 分钟。</li>
+    <li><b>八式名称：</b>两手托天理三焦 · 左右开弓似射雕 · 调理脾胃须单举 · 五劳七伤往后瞧 · 摇头摆尾去心火 · 两手攀足固肾腰 · 攒拳怒目增气力 · 背后七颠百病消（传统动作名称，只是叫法，不是功效承诺）。</li>
+    <li><b>怎么练：</b>找国家体育总局标准教学视频或社区体育指导员，先学动作，再跟练；动作幅度以自己舒服为准，不追求到位；早起后必练一遍，晚饭后 30 分钟也可再练一遍。</li>
+  </ul>
+
+  <h4>② 金刚功（八部金刚功）</h4>
+  <ul>
+    <li><b>是什么：</b>张至顺道长传出的八式功法，动作舒展、有力但不急，一套约 10–15 分钟。</li>
+    <li><b>怎么练：</b>网上有张至顺道长公开的教学视频，建议先完整看几遍再跟练；动作宁慢勿快，呼吸自然、不憋气；一开始可先练 3–4 式，熟练了再练全套。</li>
+  </ul>
+
+  <h4>③ 长寿功（八部长寿功）</h4>
+  <ul>
+    <li><b>是什么：</b>与金刚功同源配套，动作极为柔和缓慢，几乎没有发力，偏放松养神，一套约 10 分钟。</li>
+    <li><b>怎么练：</b>可与金刚功搭配（金刚功白天练、长寿功傍晚或睡前练）；体力较弱、年纪较大的人可以从长寿功开始。</li>
+  </ul>
+
+  <h4>④ 太极拳（简化 24 式 / 八法五步）</h4>
+  <ul>
+    <li><b>是什么：</b>舒缓、圆活、讲究松静自然；24 式简化太极拳一遍约 5–6 分钟，八法五步约 3–4 分钟。</li>
+    <li><b>怎么练：</b>跟正规教学视频或公园里的正规太极拳团队学；膝盖不舒服的人，架子高一点、幅度小一点。</li>
+  </ul>
+
+  <h4>⑤ 五禽戏（健身气功五禽戏）</h4>
+  <ul>
+    <li><b>是什么：</b>模仿虎、鹿、熊、猿、鸟五种动物的动作，约 10 分钟，重点在活动腰、胯、脊柱和关节。</li>
+    <li><b>怎么练：</b>动作幅度不需要大，尤其弯腰、扭转时以不痛为准；慢慢练，呼吸自然。</li>
+  </ul>
+
+  <h4>⑥ 快走 / 散步（最日常、零门槛）</h4>
+  <ul>
+    <li><b>强度：</b>比平时稍快，能说完整句子、微微发热但不出汗到气喘，约每分钟 100–120 步。</li>
+    <li><b>时长：</b>20–30 分钟；早起后、晚饭后 30 分钟各走一次（必做）；午饭后 30 分钟可加走一次（可选）。</li>
+    <li><b>关键：</b>专心走路，不边走边刷手机；走路时也可以顺便做「外控」——看见需要帮忙的人，顺手搭把手。</li>
+  </ul>
+
+  <h3>4.2　我们不推荐大多数人做的</h3>
+  <table class="plain">
+    <tr><th style="width:26%">动作</th><th>说明</th></tr>
+    <tr><td><b>俯卧撑、深蹲、平板支撑等</b></td><td>偏力量训练，对关节、腰背、心肺要求较高，<b>只推荐平时健康、有运动基础的人做</b>。他们可用 Keep 等专业 App 自行安排训练计划；我们只推荐舒缓运动，不把这类训练列入日常日程。</td></tr>
+  </table>
+
+  <h3>4.3　怎么排进每天日程：早起 + 晚饭后必做</h3>
+  <div class="callout green">
+    <div class="t">两条硬规定</div>
+    <b>① 早起后必须运动一次；② 晚饭后 30 分钟必须运动一次。</b>中午看时间，可以加一次午饭后 30 分钟的散步，算加分项，不做硬要求。
+  </div>
+  <table class="plain">
+    <tr><th style="width:19%">时段</th><th style="width:36%">安排</th><th>说明</th></tr>
+    <tr><td><b>早起后（必做）</b></td><td>八段锦 1 遍（约 10 分钟）/ 金刚功 / 快走 20 分钟 / 散步</td><td>唤醒身体，开始一天；再忙也至少 10 分钟</td></tr>
+    <tr><td>中午（可选）</td><td>午饭后 30 分钟后散步 15 分钟</td><td>有时间的加分项，不硬求；中午没空就跳过</td></tr>
+    <tr><td><b>晚饭后 30 分钟（必做）</b></td><td>散步 20–30 分钟 / 八段锦 / 长寿功 / 太极拳 / 五禽戏</td><td>饭后 30 分钟再动；不立刻躺、不立刻刷手机</td></tr>
+    <tr><td>雨天 / 居家</td><td>八段锦、24 式太极、长寿功（室内可练）</td><td>早晚两次不能断，室内哪怕 10 分钟也算，可拆成几次</td></tr>
+  </table>
+  <p class="muted small">静坐另有安排：每天固定一个时段，15 分钟起步、每天加 5 分钟，30 分钟为基础量，目标 1 小时（见 3.5）；放在早起后、傍晚或睡前都可以，与运动错开即可。</p>
+
+  <div class="callout warm">
+    <div class="t">运动安全提醒</div>
+    量力而行，不憋气、不追求出汗、不硬撑；饭后半小时内不练剧烈动作；<b>有高血压、心血管问题、关节腰背疾病、孕期哺乳、术后、正在康复</b>的朋友，请先听医生意见，再决定练什么、练多久；练习中如有胸闷、心慌、头晕、疼痛，立即停下休息，必要时就医。
+  </div>
+
+  <div class="note">教学资源建议找：国家体育总局健身气功系列教学视频、张至顺道长公开的金刚功 / 长寿功视频、当地社区或老年大学的正规培训班。</div>
+</div>
+
+<!-- ============================== 第五章 饮食 ============================== -->
+<div class="chapter">
+  <div class="chapter-head"><div class="no">05</div><h2>饮食：参考长寿地区食谱</h2><div class="en">LONGEVITY DIET</div></div>
+
+  <div class="callout warm">
+    <div class="t">为什么把饮食放进习惯管理</div>
+    吃是每天重复三次的习惯，欲望的偏差在吃上最明显：重口味、油腻、零食、奶茶、含大量食品添加剂的饮料。调整饮食不是节食、不是苛刻自己，而是<b>参考长寿地区人们日常吃什么</b>，把清淡、均衡、七分饱排进日程，一点点替代，一点点减。
+  </div>
+
+  <h3>5.1　地中海饮食（参考模式一）</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>特点</h4>
+      <p>以蔬菜、水果、全谷物、豆类、坚果、橄榄油、鱼和海鲜为主；适量禽、蛋、奶；红肉和加工肉少，甜饮料、甜点、油炸少；食材新鲜，做法简单，多在家做。</p>
+    </div>
+    <div class="card">
+      <h4>一日示例</h4>
+      <p><b>早：</b>燕麦粥 + 牛奶或无糖酸奶 + 鸡蛋 + 一小把坚果<br>
+      <b>午：</b>糙米 / 全麦主食 + 清蒸鱼或烤鱼 + 大量蔬菜 + 橄榄油凉拌<br>
+      <b>晚：</b>豆类浓汤或蔬菜汤 + 全麦面包 + 清炒时蔬<br>
+      <b>加餐：</b>水果一份（或几颗坚果）</p>
+    </div>
+  </div>
+  <p class="small muted">要点：多菜、多粗粮、多豆和鱼；少加工、少油炸、少含糖饮料；每天蔬菜尽量吃够（参考《中国居民膳食指南（2022）》：每天 300–500 克）。</p>
+
+  <h3>5.2　北海道饮食（参考模式二）</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>特点</h4>
+      <p>指日本北海道的<b>家常饮食</b>：海鲜多（鱼、贝、海带、海藻）、时令蔬菜多（土豆、玉米、洋葱、南瓜、卷心菜、萝卜）、菌菇多，乳制品适量，常用味噌汤、蒸、煮、烤、生食，油用得少，口味清淡。<br>
+      <span class="muted">注意：札幌拉面、汤咖喱、成吉思汗烤肉这类重口味不是我们推荐的日常。</span></p>
+    </div>
+    <div class="card">
+      <h4>一日示例</h4>
+      <p><b>早：</b>米饭小半碗 + 豆腐味噌汤 + 煎蛋或纳豆 + 一小碟蔬菜<br>
+      <b>午：</b>糙米或杂粮饭 + 烤鱼 + 卷心菜 / 海带沙拉 + 豆腐<br>
+      <b>晚：</b>蒸南瓜、蒸萝卜 + 海鲜（鱼 / 贝）+ 时蔬 + 味噌汤</p>
+    </div>
+  </div>
+
+  <h3>5.3　哈佛蔬菜汤（日常蔬菜汤，简单好做）</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>材料（1–2 人份）</h4>
+      <p>卷心菜（圆白菜）100 克　洋葱 100 克　胡萝卜 100 克　南瓜 100 克　清水 1000 毫升<br>
+      <span class="muted">南瓜、胡萝卜可带皮切块（按自己能接受的口感）。可按口味加极少量盐，不加糖、不加食用油、少调味。</span></p>
+    </div>
+    <div class="card">
+      <h4>做法与吃法</h4>
+      <p>四种蔬菜洗净切块，加水 1 升，大火煮开后转小火加盖慢煮 20 分钟，连汤带菜一起吃。<br>
+      每周 3–5 次，当日常蔬菜汤；想更饱可以加豆腐、菌菇、裙带菜。它是清淡、蔬菜多的一款家常汤，网上关于它「治病」的说法我们不做承诺，只当日常饮食。</p>
+    </div>
+  </div>
+
+  <h3>5.4　中国餐桌怎么落地</h3>
+  <ul>
+    <li><b>清淡：</b>盐每天不超过 5 克（大约一啤酒瓶盖），油 25–30 克（大约 2–3 瓷勺）；少腌制、少油炸、少酱料。</li>
+    <li><b>杂：</b>每天蔬菜 300–500 克（深色占一半），全谷物 / 杂豆 50–150 克，奶 300–500 毫升，鱼禽蛋肉适量，每周鱼 2 次。</li>
+    <li><b>粗：</b>白米面换一部分糙米、燕麦、玉米、红薯、山药、杂豆。</li>
+    <li><b>七分饱：</b>细嚼慢咽（每口 20 下），坐在餐桌前专心吃，不边吃边看手机；晚饭别太晚。</li>
+  </ul>
+
+  <h3>5.5　一周食谱推荐（家常版，按季节替换）</h3>
+  <table class="plain" style="font-size:8.8pt">
+    <tr><th style="width:9%">天</th><th style="width:30%">早餐</th><th style="width:34%">午餐</th><th style="width:27%">晚餐</th></tr>
+    <tr><td class="c"><b>一</b></td><td>燕麦牛奶粥 + 全麦馒头半个 + 水煮蛋 + 小番茄</td><td>二米饭 + 清蒸鲈鱼 + 蒜蓉西兰花 + 紫菜蛋花汤</td><td>哈佛蔬菜汤 + 豆腐 + 凉拌菠菜 + 蒸山药</td></tr>
+    <tr><td class="c"><b>二</b></td><td>小米粥 + 蒸玉米小半根 + 水煮蛋 + 凉拌黄瓜</td><td>糙米饭 + 白灼虾 + 清炒油麦菜 + 冬瓜汤</td><td>哈佛蔬菜汤 + 鸡胸肉拌黄瓜 + 蒸红薯</td></tr>
+    <tr><td class="c"><b>三</b></td><td>全麦面包 1 片 + 无糖豆浆 + 鸡蛋 + 苹果</td><td>糙米饭 + 清炒鱼片 + 香菇青菜 + 番茄汤</td><td>北海道风：豆腐味噌汤 + 烤鱼 + 蒸南瓜 + 卷心菜沙拉</td></tr>
+    <tr><td class="c"><b>四</b></td><td>蒸红薯 + 牛奶 + 鸡蛋 + 几颗核桃</td><td>海鲜燕麦饭 + 清炒胡萝卜 + 海带豆腐汤 + 青菜</td><td>哈佛蔬菜汤 + 拌豆干 + 清炒小青菜 + 半根玉米</td></tr>
+    <tr><td class="c"><b>五</b></td><td>蒸玉米 + 无糖酸奶 + 全麦馒头半个 + 鸡蛋</td><td>二米饭 + 家常豆腐 + 清蒸鱼 + 炒菠菜</td><td>杂粮粥 + 蒸茄子 + 鸡胸肉 + 白灼秋葵</td></tr>
+    <tr><td class="c"><b>六</b></td><td>燕麦粥 + 鸡蛋 + 香蕉 + 牛奶</td><td>糙米饭 + 清炒虾仁 + 炒花菜 + 海带豆腐汤</td><td>哈佛蔬菜汤 + 白灼生菜 + 香煎三文鱼小块 + 蒸土豆</td></tr>
+    <tr><td class="c"><b>日</b></td><td>小米粥 + 水煮蛋 + 全麦馒头半个 + 黄瓜</td><td>菌菇炖鸡 + 糙米饭 + 清炒油菜 + 南瓜汤</td><td>蔬菜汤 + 豆腐 + 凉拌木耳 + 小半碗杂粮饭</td></tr>
+  </table>
+  <p class="small muted">加餐建议：上午或下午各一小份水果，或一小把原味坚果（约 10 克），或无糖酸奶。食材灵活替换：鱼的种类按当地、按季节；不吃海鲜的人可换成鸡蛋、豆腐、豆类；有慢性病、孕期哺乳、儿童、过敏体质，请按医生或注册营养师的建议调整。</p>
+
+  <h3>5.6　重口味、奶茶、零食、饮料怎么一点点调</h3>
+  <p>这些正是欲望偏差最明显的地方。不要一次戒掉——一次戒掉最容易反弹；<b>用「替代 + 定量 + 记账」的思路，写进日程一点点改。</b></p>
+  <table class="plain">
+    <tr><th style="width:22%">习惯</th><th style="width:40%">欲望在说什么</th><th>我们怎么调（小步目标）</th></tr>
+    <tr><td><b>重口味、油腻</b></td><td>「不咸不香，不解馋」</td><td>每周少放一勺盐、少放一勺油；多用蒸、煮、烤、凉拌；用葱姜蒜、醋、柠檬、香料提味；逐步过渡</td></tr>
+    <tr><td><b>奶茶、含糖饮料</b></td><td>「累了、烦了，来一杯就好」</td><td>先减频次：一周 3 杯 → 2 杯 → 1 杯；改三分糖 → 无糖 → 无糖茶 / 白水 / 气泡水；不囤在家、不囤在工位</td></tr>
+    <tr><td><b>零食、油炸</b></td><td>「嘴巴闲着难受、想吃点」</td><td>不囤、不进视线；换成原味坚果、无糖酸奶、水果、蒸玉米、小番茄；每天定量，不抱袋吃</td></tr>
+    <tr><td><b>外卖</b></td><td>「不想做饭」</td><td>每周先自己做饭 2 顿（哈佛蔬菜汤、清蒸、凉拌都不难）；点外卖时选清淡、有青菜、少汁的</td></tr>
+    <tr><td><b>含大量添加剂的饮料</b></td><td>「口渴、想喝点有味道的」</td><td>先看配料表：糖、香精、色素越多越不选；随身带水，一天喝够水；口渴优先白水 / 淡茶</td></tr>
+  </table>
+  <div class="callout soft">
+    <div class="t">记账的小提醒</div>
+    「放纵了」也记在 7 天记录表里，不骂自己。看见就是改变的开始：记上几天，你会自己发现哪一刻最容易放纵——那就是下周要调整的日程。
+  </div>
+
+  <div class="note">说明：以上为日常饮食参考，不构成医疗或营养治疗建议；不承诺任何预防或治疗效果。饮食调整请结合自身情况，必要时咨询医生或注册营养师。</div>
+</div>
+
+<!-- ============================== 第六章 外控 ============================== -->
+<div class="chapter ch6">
+  <div class="chapter-head"><div class="no">06</div><h2>外控：利他转念</h2><div class="en">OUTER CONTROL</div></div>
+
+  <h3>6.1　原理：人不想自己的事，坏习惯的影响自然就淡了</h3>
+  <p>欲望和坏习惯，很多都是以「我」为中心：我饿了、我累了、我烦了、我要犒劳自己。外控，就是把注意力从「我要」挪到「我能给」——</p>
+  <div class="callout green">
+    <div class="t">一句话记住</div>
+    当一个人心里想的是利他的事、做的是利他的事，注意力就不在自己身上了；<b>人一旦不想自己的事，坏习惯的影响自然就淡了。</b>
+  </div>
+
+  <h3>6.2　可是，想利他、做利他，心里先有抵触</h3>
+  <p>这也很正常。旧习惯是「先顾自己」，突然要往外给，心里就会冒出声音：「凭什么、等会儿、我自己的事还没弄完、先管好自己吧。」<b>抵触不是道德问题，是旧习性在反弹。</b></p>
+  <ul>
+    <li><b>先承认：</b>「我现在只想着自己」，承认就好，不批判自己，也不跟它较劲。</li>
+    <li><b>照样做一点点：</b>和心里的抵触反着来一点点——不用大，用最小的动作带自己出去。</li>
+    <li><b>做完就记一笔：</b>不写感想也行，记一个勾就够了。</li>
+  </ul>
+
+  <h3>6.3　思考利他：读善知识，给心里换个念头</h3>
+  <p>外控有两半：<b>思考利他</b>（心里想什么）和<b>行动利他</b>（手上做什么）。想利他，先得心里有「利他」这个念头；可平时心里装的都是「我要、我累、我烦」。<b>读善知识，就是借古人的话，把念头拨正。</b>每天读几行，像给心里开一次窗。</p>
+  <table class="plain">
+    <tr><th style="width:27%">书 / 篇</th><th style="width:43%">讲什么</th><th>怎么读</th></tr>
+    <tr><td><b>《清静经》</b><br><span class="small muted">太上老君说常清静经 · 约 400 字</span></td><td>「人能常清静，天地悉皆归」；讲遣欲澄心——念头少一点，心自然静</td><td>短，几分钟读一遍；静坐前读，最容易收心</td></tr>
+    <tr><td><b>《心经》</b><br><span class="small muted">般若波罗蜜多心经 · 260 字</span></td><td>「照见五蕴皆空」「心无挂碍」；心里堵、想不开时读，帮你松一松</td><td>每天读一遍；不求解深意，读得心静就对了</td></tr>
+    <tr><td><b>《了凡四训》</b><br><span class="small muted">袁了凡 · 明</span></td><td>四篇：立命之学、改过之法、积善之方、谦德之效；讲「日日知非，日日改过」与行善十纲（与人为善、成人之美、救人危急、敬重尊长、爱惜物命等）</td><td>最贴这本手册；每天读一小段，边读边对照自己</td></tr>
+    <tr><td><b>《道德经》选章</b></td><td>「上善若水，水善利万物而不争」「后其身而身先」「致虚极，守静笃」</td><td>不贪多，一次一章，记一句，当天用出来</td></tr>
+    <tr><td><b>《金刚经》选句</b></td><td>「应无所住而生其心」「凡所有相，皆是虚妄」；帮人不图回报，做了就放下</td><td>挑名句读，不必求全</td></tr>
+    <tr><td><b>《菜根谭》</b><br><span class="small muted">洪应明 · 明</span></td><td>处世修心的短句：「处世让一步为高」「待人宽一分是福，利人实利己的根基」</td><td>像翻日历，随手翻一页、读一条</td></tr>
+    <tr><td><b>《曾国藩日课十二条》· 家书</b></td><td>早起、静坐、读书不二、谨言、养气……看一百多年前的人怎么每天管自己</td><td>跟第七章的日程表对着用，挑一两条放进日程</td></tr>
+    <tr><td><b>《正念的奇迹》</b><br><span class="small muted">一行禅师</span></td><td>观呼吸、专注当下；和第三章的静坐相通</td><td>和静坐一起练，读一段、坐一次</td></tr>
+    <tr><td><b>《活法》</b><br><span class="small muted">稻盛和夫</span></td><td>「利他之心」「敬天爱人」：为什么先把别人放进心里，路反而宽</td><td>现代白话，读起来轻松，可以先看这本</td></tr>
+  </table>
+  <div class="callout soft">
+    <div class="t">怎么读：四句话</div>
+    <b>每天 10 分钟</b>——早起或睡前，跟静坐挨着，读几行就够；<b>不求多、不求快</b>——读不动就停，不硬啃，不当任务；<b>不研究教派、不求神通感应</b>——只取劝善修身那一层，读到心里安稳就好；<b>读到一句，做一句</b>——当天挑一句用在身边一件小事上，读 → 想 → 做，才算完成。
+  </div>
+  <p class="small muted">去哪儿找：微信读书、喜马拉雅、B 站等平台都有免费的原文与白话讲解（公版经典基本不收费）；公众号搜书名加「白话」「讲解」即可。看到收费拉群、卖「消灾」「开运」物件、讲神通的，直接划走。</p>
+
+  <h3>6.4　行动利他：不花钱的免费行善清单（每天选一件）</h3>
+  <p>很多人说「我想行善，可我没钱」。行善不一定花钱——古人讲<b>「无财七施」</b>：好脸色、好话、好眼神、搭把手、一颗真心、让个座、容人一步，一样都不花钱。按场合从下面挑着做：</p>
+  <div class="grid2">
+    <div class="card">
+      <h4>嘴上的善 · 说好话</h4>
+      <ul style="margin-bottom:0">
+        <li>真心夸人一句（夸到具体处）</li>
+        <li>对家人、外卖、快递、保洁多说谢谢、辛苦了</li>
+        <li>朋友低落时，安慰一句、鼓励一句</li>
+        <li>给人台阶下，不当众揭人短</li>
+        <li>不抱怨、不传闲话，不背后议论人</li>
+        <li>给久没联系的长辈打个电话、问声好</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>手上的善 · 举手之劳</h4>
+      <ul style="margin-bottom:0">
+        <li>帮后面的人扶一下门、按住电梯</li>
+        <li>让座；帮人提一下重物</li>
+        <li>把共享单车摆好；捡起地上的垃圾</li>
+        <li>顺手帮邻居带一袋垃圾、取个快递</li>
+        <li>给问路的人指个路，给老人按个电梯</li>
+        <li>见人推婴儿车、拎菜上台阶，搭把手</li>
+      </ul>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h4>耳朵和时间的善 · 陪伴和倾听</h4>
+      <ul style="margin-bottom:0">
+        <li>听人把话说完，不打断、不看手机</li>
+        <li>陪父母 / 长辈聊 10 分钟，听他们说说</li>
+        <li>陪家里人散步 10 分钟，不刷手机</li>
+        <li>群里 / 朋友圈认真回一个求助</li>
+        <li>给新人、陌生人耐心答一个问题</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>用本事的善 · 用所长不花钱</h4>
+      <ul style="margin-bottom:0">
+        <li>教长辈用手机：调大字、挂号、发视频</li>
+        <li>帮人修个小东西、看看手机小毛病</li>
+        <li>帮邻居、路人拍张合照</li>
+        <li>把经验写成一段话，分享到群里</li>
+        <li>帮人看一段简历 / 文章，提一句建议</li>
+      </ul>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h4>线上的善 · 手机上就能做</h4>
+      <ul style="margin-bottom:0">
+        <li>帮寻人 / 失物 / 辟谣信息转发（先核实再转）</li>
+        <li>给小店、老实的小师傅一个好评</li>
+        <li>给好内容点赞，给认真的人一句鼓励</li>
+        <li>不网暴、不传谣、不跟着起哄</li>
+        <li>参与正规公益平台的「步数捐」「阅读捐」</li>
+        <li>整理闲置衣物、书籍，寄到正规回收 / 捐赠点（只是清闲置，不花钱）</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>心里的善 · 没人知道也算</h4>
+      <ul style="margin-bottom:0">
+        <li>替别人高兴，不嫉妒、不眼红</li>
+        <li>原谅一次；不记仇；给人留面子</li>
+        <li>遇事先想对方难处，少争一句</li>
+        <li>默默祝别人好，不图人知道</li>
+        <li>随手关灯关水、不浪费粮食、分好垃圾</li>
+        <li>身体允许的话，无偿献血（先问医生 / 血站）</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout warm">
+    <div class="t">行善也有边界</div>
+    量力而行：<b>不借钱、不贷款、不转账、不替人担保</b>（防「卖惨」骗局）；<b>不越界</b>：不掺和别家家事、不替人做主；<b>不勉强</b>：每天只做一件，做完记一笔；<b>不期待回报</b>：对方不领情也不纠结；<b>不张扬</b>：做了就放下（《了凡四训》：为善而人不知，是阴德）；<b>不硬撑</b>：自己累了先歇着，把自己照顾好也是善。
+  </div>
+
+  <h3>6.5　每天什么时候做</h3>
+  <table class="plain">
+    <tr><th style="width:17%">动作</th><th style="width:27%">时间</th><th>做法</th></tr>
+    <tr><td><b>读</b></td><td>早起或睡前 10 分钟</td><td>读几行善知识（清静经 / 心经 / 了凡四训 / 菜根谭…），读到心静就放下；和静坐前后接着做最好</td></tr>
+    <tr><td><b>想</b></td><td>晨起或出门前 1 分钟</td><td>想一件事：今天能为别人做点什么？越想不出，就选越小的事</td></tr>
+    <tr><td><b>做</b></td><td>白天当口（中午、傍晚都可以）</td><td>从 6.4 的清单里只做一件，做完就记一笔；不求大、不求多、不求回报</td></tr>
+    <tr><td><b>回想</b></td><td>睡前 1 分钟</td><td>回想刚才那一刻，心思是不是没在自己身上？是什么感觉？</td></tr>
+  </table>
+
+  <div class="callout warm">
+    <div class="t">小提醒</div>
+    利他不是「讨好」，也不是「委屈自己」。量力而行，不勉强、不硬撑、不期待回报；如果对方不需要，也不纠结。<b>做的时候顺手，做完就放下。</b>读善知识也一样：读进去一句，当天用出来一次，就够了。
+  </div>
+</div>
+
+<!-- ============================== 第七章 方式方法与记录 ============================== -->
+<div class="chapter">
+  <div class="chapter-head"><div class="no">07</div><h2>方式方法：习惯管理与日程记录</h2><div class="en">METHOD &amp; SCHEDULE</div></div>
+
+  <div class="callout warm">
+    <div class="t">回到那句大实话</div>
+    内控和外控就是这两样：静坐或舒缓运动 + 利他。<b>但人一般做不到</b>——一坐下来杂念纷纷，想利他又有抵触，还是以自我为中心；吃得重口、懒得动、想躺着刷手机，也都是欲望惯性。<b>所以光有方向不够，得靠方式方法，这就是习惯管理。</b>
+  </div>
+
+  <h3>7.1　习惯管理 5 条</h3>
+  <table class="plain">
+    <tr><th class="c" style="width:9%">序</th><th style="width:20%">方法</th><th>具体怎么做</th></tr>
+    <tr><td class="c">01</td><td><b>排进日程</b></td><td>静坐（或舒缓运动）、利他、饮食小目标，各有固定时段，写进当天的日程里</td></tr>
+    <tr><td class="c">02</td><td><b>从小处起</b></td><td>先坐满 15 分钟；先做一件最小的利他；先少放一勺盐；先少喝一杯奶茶</td></tr>
+    <tr><td class="c">03</td><td><b>不硬扛</b></td><td>杂念、抵触、破功来了，记一笔就好，不骂自己，不破罐破摔</td></tr>
+    <tr><td class="c">04</td><td><b>每天记一笔</b></td><td>用 7.3 的 7 天记录表，做了打勾，没做到也记</td></tr>
+    <tr><td class="c">05</td><td><b>每周复盘</b></td><td>用 7.4 的 7 天复盘表，看哪一刻最容易破功，下周把日程往前挪一点</td></tr>
+  </table>
+
+  <h3>7.2　一天怎么排（参考，按自己作息改）</h3>
+  <table class="plain">
+    <tr><th style="width:18%">时间</th><th style="width:40%">日程</th><th>习惯管理要点</th></tr>
+    <tr><td>06:30–07:00</td><td>起床、一杯温水；<b>早起运动（必做）</b>：八段锦 1 遍 / 金刚功 / 快走 20 分钟</td><td>内控 · 运动（早起必做）</td></tr>
+    <tr><td>07:00–08:00</td><td>早餐：全谷 + 蛋白 + 蔬菜，七分饱</td><td>饮食：清淡均衡，不边走边吃</td></tr>
+    <tr><td>午饭 / 中午</td><td>午饭后 30 分钟：散步 15 分钟（可选）；想一件今天能为别人做的小事</td><td>舒缓运动（加分项）+ 外控</td></tr>
+    <tr><td>下午</td><td>做那一件不花钱的利他小事，做了记一笔</td><td>外控：把心思挪出去</td></tr>
+    <tr><td>晚饭</td><td>清淡，少油少盐，七分饱；饭后不立刻躺、不立刻刷手机</td><td>饮食：跟欲望多等一会儿</td></tr>
+    <tr><td><b>晚饭后 30 分钟</b></td><td><b>晚饭后运动（必做）</b>：散步 20–30 分钟 / 八段锦 / 长寿功 / 太极</td><td>内控 · 运动（晚饭后必做）</td></tr>
+    <tr><td>睡前 / 早起</td><td>读善知识 10 分钟（清静经、心经、了凡四训、菜根谭…读几行就够）</td><td>外控 · 思考利他（转念）</td></tr>
+    <tr><td>睡前</td><td>少刷手机；静坐（观呼吸 / 听呼吸）：15 分钟起步，每天加 5 分钟，30 分钟基础量，目标 1 小时；也可放在早起后</td><td>内控 · 静坐（保底 30 分钟）</td></tr>
+    <tr><td>睡前 2 分钟</td><td>记一笔 7 天记录表；回想今天做的那件利他的事</td><td>记录 + 外控回想</td></tr>
+    <tr><td>周末</td><td>用 30 分钟做 7 天复盘；准备下周买菜和日程</td><td>复盘：下周只改一小处</td></tr>
+  </table>
+
+  <h3>7.3　7 天 · 习惯日程记录表（可打印）</h3>
+  <table class="record">
+    <thead>
+      <tr><th style="width:26mm">项　目</th><th class="c">周一</th><th class="c">周二</th><th class="c">周三</th><th class="c">周四</th><th class="c">周五</th><th class="c">周六</th><th class="c">周日</th></tr>
+    </thead>
+    <tr><td class="lbl">静坐（分钟）</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="lbl">舒缓运动（种 / 分钟）</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="lbl">饮食小目标（做到了吗）</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="lbl">读善知识（做到了吗）</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="lbl">利他 1 件（不花钱）</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="lbl">最想放纵 / 破功的一刻</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="lbl">杂念 / 抵触，记一笔</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+  <p class="small muted">做不到、破功了都没关系，记下来就是看见。第二天接着记。</p>
+
+  <h3>7.4　7 天复盘表（第 8 天填）</h3>
+  <div class="qa"><div class="q">Q1　这 7 天，最想放纵 / 破功的是哪几刻？最常发生在什么时间、什么事上？</div><div class="a">____________________________________________________________________________________</div></div>
+  <div class="qa"><div class="q">Q2　静坐或舒缓运动做了几次？哪一次最坐得住 / 动得最舒服？</div><div class="a">____________________________________________________________________________________</div></div>
+  <div class="qa"><div class="q">Q3　饮食小目标做到了几天？最想吃重口味、奶茶、零食的是哪一刻？</div><div class="a">____________________________________________________________________________________</div></div>
+  <div class="qa"><div class="q">Q4　读善知识、利他的事做了几件？哪一次读完 / 做完心里最舒服？</div><div class="a">____________________________________________________________________________________</div></div>
+  <div class="qa"><div class="q">Q5　杂念和抵触最多出现在哪一刻？当时是怎么过去的？下一个 7 天，日程里想改的一小处是？</div><div class="a">____________________________________________________________________________________</div></div>
+
+  <div class="callout green">
+    <div class="t">什么时候需要有人陪着做</div>
+    习惯是累积的，自己做很难坚持。如果你总在同一个地方卡住——比如杂念多、抵触重、饮食总是破功——看完手册想有人陪着你练，可以加入我们的 <b>99 元/年 · 习惯管理陪跑（年卡）</b>：缴费后拉进<b>公司企业微信</b>，<b>定时打卡</b>，主要是起<b>监督作用</b>，有问题<b>随时问、随时解答</b>；大家都打卡，也有一个<b>氛围</b>。打卡<b>不强求</b>，按自己的节奏来。<br>
+    具体的习惯日程管理，就是有人按你的作息，把静坐、运动、饮食、利他排进每天的日程，一周一周陪着调。把复盘表填完发给我，我们一起看下一周怎么排。
+  </div>
+</div>
+
+<!-- ============================== 第八章 怎么用 ============================== -->
+<div class="chapter ch8">
+  <div class="chapter-head"><div class="no">08</div><h2>怎么用这套手册 · 安全与说明</h2><div class="en">HOW TO USE</div></div>
+
+  <h3>8.1　三步走，从今天开始</h3>
+  <div class="steps">
+    <div class="step"><div class="num">1</div><div class="txt"><b>先读一遍：</b>第一、二章看懂「欲望 → 偏差 → 累积 → 习惯管理」这个大方向；第三、四、五、六章挑自己眼下最想改的一两样细读。</div></div>
+    <div class="step"><div class="num">2</div><div class="txt"><b>从最小的开始：</b>今天先做三件小事里的任意一件——静坐 15 分钟 / 早起后或晚饭后 30 分钟八段锦 1 遍 / 为别人做一件小事；饮食先定一个小目标（比如少放一勺盐）。</div></div>
+    <div class="step"><div class="num">3</div><div class="txt"><b>记 7 天，做一次复盘：</b>打印第七章的记录表，每天睡前记一笔；第 8 天填复盘表，发给我，一起看下一周怎么排。</div></div>
+  </div>
+
+  <h3>8.2　一张纸记住</h3>
+  <table class="plain">
+    <tr><th style="width:24%">关键词</th><th>一句话</th></tr>
+    <tr><td><b>大方向</b></td><td>人的欲望是无尽的；过于放纵，习惯就有偏差，偏差一天天累积，所以要管理</td></tr>
+    <tr><td><b>内控 · 静坐</b></td><td>观呼吸或听呼吸，只是求静；15 分钟起步，每天加 5 分钟，30 分钟基础量，目标 1 小时；体感和幻觉不管它，回到呼吸就不会走偏</td></tr>
+    <tr><td><b>内控 · 运动</b></td><td>只推荐舒缓运动：八段锦、金刚功、长寿功、太极拳、五禽戏、快走散步；早起后、晚饭后 30 分钟各一次必做，中午可加饭后 30 分钟散步</td></tr>
+    <tr><td><b>外控 · 利他</b></td><td>读善知识转念（清静经、心经、了凡四训、菜根谭…每天 10 分钟）；想利他的事，再做一件不花钱的利他小事；有抵触很正常，照样做一点点</td></tr>
+    <tr><td><b>饮食</b></td><td>参考地中海饮食、北海道饮食、哈佛蔬菜汤；清淡、均衡、七分饱，小步调整</td></tr>
+    <tr><td><b>日程</b></td><td>排进日程、从小处起、不硬扛、每天记一笔、每周复盘</td></tr>
+  </table>
+
+  <h3>8.3　安全与说明（请务必看完）</h3>
+  <ul>
+    <li>本手册是<b>日常习惯管理与自我观察的参考，不是医疗建议</b>，不替代医生的诊断、治疗意见和用药。</li>
+    <li><b>静坐</b>：出现持续剧烈头晕、胸闷、心慌、气短、眼前发黑、出冷汗、明显发抖，立即停止、缓慢起身、休息；反复出现或平时也有类似情况，请先看医生。有严重精神心理疾病史、正在服药者，先咨询医生。</li>
+    <li><b>运动</b>：量力而行，不憋气、不拼强度；有心血管、高血压、关节腰背疾病、孕期哺乳、术后康复等情况，请先听医生意见；俯卧撑、深蹲、平板支撑等力量训练只建议健康且爱运动的人自行安排，我们不推荐。</li>
+    <li><b>饮食</b>：参考为主，不节食、不极端；有慢性病、过敏、孕期哺乳、儿童等，请按医生或注册营养师建议调整；不承诺任何预防或治疗效果。</li>
+    <li><b>不硬推产品、不催单</b>；本手册只做习惯管理，进私域即可领取。若你主动问起我日常自用的东西，我再单独说；99 元/年的习惯管理陪跑（年卡）为习惯管理服务（缴费后拉进公司企业微信，定时打卡、监督、随时解答），自愿参加。</li>
+  </ul>
+
+  <div class="callout green">
+    <div class="t">最后一句</div>
+    习惯是累积的，改习惯也是一天一笔。不求一天改掉，只求今天比昨天多一笔好的。<b>慢慢来，我们一周一周地看。</b>
+  </div>
+</div>
+
+<!-- ============================== 附录 ============================== -->
+<div class="chapter">
+  <div class="chapter-head"><div class="no">A</div><h2>附录：速查与常见问题</h2><div class="en">APPENDIX</div></div>
+
+  <h3>A1　静坐体感与幻觉 · 一句话速查</h3>
+  <table class="plain">
+    <tr><th style="width:34%">出现了什么</th><th>一句话处理</th></tr>
+    <tr><td>酸麻胀痛痒、热冷出汗、打嗝放气</td><td>正常，不硬扛；难受轻轻动一下，回到呼吸</td></tr>
+    <tr><td>肌肉跳动、身体轻 / 重 / 大 / 小、漂浮歪斜感</td><td>感觉而已，不动不试，回到鼻端或听呼吸</td></tr>
+    <tr><td>看到光、画面、人影；听到声音、气味</td><td>不追、不盯、不回应，回到呼吸</td></tr>
+    <tr><td>呼吸变细变慢、像停了</td><td>不慌，不刻意大口吸；胸闷就睁眼慢起</td></tr>
+    <tr><td>念头纷飞、情绪涌起、时间变长变短</td><td>看见、记一笔、回来；重的睁眼缓一缓</td></tr>
+    <tr><td>头晕、胸闷、心慌、气短、眼前发黑、冷汗</td><td><b>停下、慢起、休息；反复出现先看医生</b></td></tr>
+  </table>
+
+  <h3>A2　静坐常见问题 Q&amp;A</h3>
+  <div class="qa"><div class="q">Q：一坐下来念头更多了，是不是不适合静坐？</div><div class="a">A：不是退步，是终于看见了。念头本来就在，只是你以前没注意。发现走神、拉回来，这就是练习。</div></div>
+  <div class="qa"><div class="q">Q：观呼吸看哪里？鼻端还是肚子？</div><div class="a">A：任选一处：鼻端的凉意、喉间气流、胸口或小腹起伏都行。选好一处，不要来回换。</div></div>
+  <div class="qa"><div class="q">Q：听呼吸听不到声音怎么办？</div><div class="a">A：听不到很正常。把注意力放在「在听」这个动作上，不刻意弄出声，也不用力呼吸。</div></div>
+  <div class="qa"><div class="q">Q：腿麻了、坐不住怎么办？</div><div class="a">A：轻轻动一下、换下姿势，再回到呼吸；实在坐不住，今天就改成舒缓运动 20 分钟，不算失败。</div></div>
+  <div class="qa"><div class="q">Q：静坐时想睡、睡着了怎么办？</div><div class="a">A：困就先去睡；白天坐可以睁眼垂视、坐直一点；不要在太累或刚吃饱时坐。</div></div>
+  <div class="qa"><div class="q">Q：静坐完要不要跟人说我的体验？</div><div class="a">A：不必。不求感应、不炫耀、不比较；平常心，坐完该干什么干什么。</div></div>
+  <div class="qa"><div class="q">Q：要不要点香、放音乐、盘腿？</div><div class="a">A：都不必。椅子坐直、双脚踏实、安静即可；盘腿不是必须，腿麻反而影响静坐。</div></div>
+
+  <h3>A3　舒缓运动速查</h3>
+  <div style="page-break-inside: avoid;">
+  <table class="plain" style="margin-top:0">
+    <tr><th style="width:18%">功法</th><th style="width:14%">一套时长</th><th style="width:32%">适合谁</th><th>要点</th></tr>
+    <tr><td><b>八段锦</b></td><td>约 10–12 分钟</td><td>几乎所有想开始动的人（首选）</td><td>动作舒展、幅度以舒服为准</td></tr>
+    <tr><td><b>金刚功</b></td><td>约 10–15 分钟</td><td>体力尚可、想练舒展动作的人</td><td>宁慢勿快，呼吸自然不憋气</td></tr>
+    <tr><td><b>长寿功</b></td><td>约 10 分钟</td><td>体力较弱、年纪较大、睡前放松</td><td>极柔和缓慢，讲究松静自然</td></tr>
+    <tr><td><b>太极拳</b></td><td>3–6 分钟 / 遍</td><td>喜欢慢动作、想练平衡协调的人</td><td>膝盖不适者架子高一点</td></tr>
+    <tr><td><b>五禽戏</b></td><td>约 10 分钟</td><td>想活动腰胯脊柱的人</td><td>虎鹿熊猿鸟，幅度小、不痛为度</td></tr>
+    <tr><td><b>快走散步</b></td><td>15–30 分钟</td><td>所有人，零门槛</td><td>能说完整句子的速度，不刷手机</td></tr>
+  </table>
+  </div>
+
+  <h3>A4　饮食速查</h3>
+  <table class="plain">
+    <tr><th style="width:24%">参考</th><th>核心要点</th></tr>
+    <tr><td><b>地中海饮食</b></td><td>蔬果、全谷、豆类、坚果、橄榄油、鱼和海鲜多；红肉、加工肉、甜食、油炸少</td></tr>
+    <tr><td><b>北海道饮食</b></td><td>海鲜、时令蔬菜（土豆玉米洋葱南瓜卷心菜萝卜）、菌菇、乳制品适量；蒸煮烤、味噌汤、清淡少油</td></tr>
+    <tr><td><b>哈佛蔬菜汤</b></td><td>卷心菜、洋葱、胡萝卜、南瓜各 100 克 + 水 1 升，煮开转小火 20 分钟；无油无糖，可加少量盐</td></tr>
+    <tr><td><b>通用落地</b></td><td>清淡、杂、粗、七分饱；盐 ≤5 克、油 25–30 克 / 天；蔬菜 300–500 克，奶 300–500 毫升</td></tr>
+    <tr><td><b>欲望管理</b></td><td>重口味少放一勺盐 / 油；奶茶含糖饮料逐周减频；零食不囤；多白水、无糖茶</td></tr>
+  </table>
+
+  <h3>A5　善知识书单速查</h3>
+  <div style="page-break-inside: avoid;">
+  <table class="plain" style="margin-top:0">
+    <tr><th style="width:24%">书 / 篇</th><th style="width:50%">一句话</th><th>怎么读</th></tr>
+    <tr><td><b>《清静经》</b></td><td>「人能常清静，天地悉皆归」；遣欲澄心</td><td>静坐前读一遍</td></tr>
+    <tr><td><b>《心经》</b></td><td>「照见五蕴皆空」「心无挂碍」</td><td>心里堵时读一遍</td></tr>
+    <tr><td><b>《了凡四训》</b></td><td>立命、改过、积善、谦德；日日知非，日日改过</td><td>每天一小段，对照自己</td></tr>
+    <tr><td><b>《道德经》选章</b></td><td>上善若水、后其身而身先、致虚极守静笃</td><td>一次一章，记一句</td></tr>
+    <tr><td><b>《金刚经》选句</b></td><td>应无所住而生其心；凡所有相，皆是虚妄</td><td>挑名句读</td></tr>
+    <tr><td><b>《菜根谭》</b></td><td>处世让一步为高；利人实利己的根基</td><td>随手翻一页</td></tr>
+    <tr><td><b>《曾国藩日课十二条》</b></td><td>早起、静坐、读书不二、谨言、养气……</td><td>挑一两条进日程</td></tr>
+    <tr><td><b>《正念的奇迹》</b></td><td>观呼吸、专注当下</td><td>和静坐一起练</td></tr>
+    <tr><td><b>《活法》</b></td><td>利他之心、敬天爱人</td><td>白话好书，可先看</td></tr>
+  </table>
+  </div>
+
+  <div class="note">《习惯管理 · 全套》第四版 · 亚明姐 · 2026-12-18。日常习惯管理与自我观察参考，不是医疗建议。别商用，仅私域发送与个人使用。</div>
+</div>
+
+</body>
+</html>

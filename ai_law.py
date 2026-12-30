@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import hmac
 import html as html_lib
 import json
 import os
@@ -346,6 +347,30 @@ def init_db() -> None:
             updated_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_endorse_status ON community_endorsements(status, created_at);
+        CREATE TABLE IF NOT EXISTS pm_members (
+            member_id TEXT PRIMARY KEY,
+            share_code TEXT UNIQUE NOT NULL,
+            secret_hash TEXT NOT NULL,
+            display_name TEXT,
+            ai_name TEXT,
+            referrer_code TEXT,
+            status TEXT NOT NULL DEFAULT 'temporary',
+            official_code TEXT,
+            official_link TEXT,
+            official_bound_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_pm_ref ON pm_members(referrer_code);
+        CREATE INDEX IF NOT EXISTS idx_pm_status ON pm_members(status);
+        CREATE TABLE IF NOT EXISTS pm_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id TEXT,
+            event TEXT NOT NULL,
+            detail TEXT,
+            ip_hash TEXT,
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS channel_deliveries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             signer_id TEXT,
@@ -3487,6 +3512,140 @@ def endorsement_revoke(con, endorse_id: str, reason: str = "", status: str = "re
     return {"ok": True, "endorse_id": endorse_id, "from": r["status"], "to": status}
 
 
+# ---------------------------------------------------------------- 德国 PM 推广板块：分享码 / 临时会员 / 正式会员配对
+PM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _pm_new_share_code(con) -> str:
+    for _ in range(100):
+        code = "PM-" + "".join(secrets.choice(PM_CODE_ALPHABET) for _ in range(6))
+        if not con.execute("SELECT 1 FROM pm_members WHERE share_code=?", (code,)).fetchone():
+            return code
+    raise RuntimeError("could not allocate PM share code")
+
+
+def _pm_event(con, member_id: str, event: str, detail: str = "", ip_hash: str = "") -> None:
+    try:
+        con.execute("INSERT INTO pm_events(member_id, event, detail, ip_hash, created_at) VALUES(?,?,?,?,?)",
+                    (member_id or "", event, (detail or "")[:500], ip_hash or "", now_iso()))
+    except Exception:
+        pass
+
+
+def _pm_member_row(con, r) -> dict:
+    d = dict(r)
+    d.pop("secret_hash", None)
+    sc = d.get("share_code") or ""
+    d["share_link"] = "https://aicovenant.top/pm/promote.html?code=" + sc
+    d["invited_count"] = con.execute("SELECT COUNT(*) c FROM pm_members WHERE referrer_code=?", (sc,)).fetchone()["c"]
+    d["formal_invited_count"] = con.execute("SELECT COUNT(*) c FROM pm_members WHERE referrer_code=? AND status='formal'", (sc,)).fetchone()["c"]
+    d["is_formal"] = d.get("status") == "formal"
+    return d
+
+
+def pm_register(con, share_code: str, display_name: str = "", ai_name: str = "", ip_hash: str = "") -> dict:
+    share_code = (share_code or "").strip().upper()
+    if not share_code:
+        return {"ok": False, "error": "share_code required"}
+    ref = con.execute("SELECT * FROM pm_members WHERE share_code=?", (share_code,)).fetchone()
+    if not ref:
+        return {"ok": False, "error": "invalid share_code (分享码不存在，请向分享人确认)"}
+    if ref["status"] not in ("temporary", "formal"):
+        return {"ok": False, "error": "share_code is inactive"}
+    member_id = "PMM-" + secrets.token_hex(4)
+    secret = "pms_" + secrets.token_urlsafe(18)
+    new_code = _pm_new_share_code(con)
+    now = now_iso()
+    con.execute(
+        "INSERT INTO pm_members(member_id, share_code, secret_hash, display_name, ai_name, referrer_code, status, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,?,'temporary',?,?)",
+        (member_id, new_code, signer_secret_hash(secret), (display_name or "").strip()[:60], (ai_name or "").strip()[:80], share_code, now, now))
+    _pm_event(con, member_id, "register", "share_code=" + share_code + " ai=" + (ai_name or ""), ip_hash)
+    _pm_event(con, ref["member_id"], "invited", "new=" + member_id + " code=" + new_code, ip_hash)
+    return {"ok": True, "member_id": member_id, "member_secret": secret, "share_code": new_code,
+            "share_link": "https://aicovenant.top/pm/promote.html?code=" + new_code,
+            "referrer_code": share_code, "status": "temporary", "created_at": now,
+            "next_step": "临时会员已生效。请让 AI 通知真人前往 PM 官网正式注册；注册后把官网分享码和官网链接通过 POST /api/pm/bind-official 提交配对，即可成为正式会员（拥有两个分享码）。"}
+
+
+def pm_verify(con, member_id: str, secret: str):
+    member_id = (member_id or "").strip()
+    secret = (secret or "").strip()
+    if not member_id or not secret:
+        return None
+    r = con.execute("SELECT * FROM pm_members WHERE member_id=?", (member_id,)).fetchone()
+    if not r or not r["secret_hash"]:
+        return None
+    if hmac.compare_digest(signer_secret_hash(secret), r["secret_hash"]):
+        return r
+    return None
+
+
+def pm_bind_official(con, member_id: str, official_code: str, official_link: str, ip_hash: str = "") -> dict:
+    official_code = (official_code or "").strip()
+    official_link = (official_link or "").strip()
+    if not official_code or len(official_code) > 80:
+        return {"ok": False, "error": "official_code required (PM 官网分配的分享码/编号，<=80 chars)"}
+    if not official_link or len(official_link) > 500 or not (official_link.startswith("https://") or official_link.startswith("http://")):
+        return {"ok": False, "error": "official_link required (PM 官网注册后的分享链接，http/https)"}
+    r = con.execute("SELECT * FROM pm_members WHERE member_id=?", ((member_id or "").strip(),)).fetchone()
+    if not r:
+        return {"ok": False, "error": "member not found"}
+    dup = con.execute("SELECT member_id FROM pm_members WHERE lower(official_code)=lower(?) AND member_id != ?",
+                      (official_code, r["member_id"])).fetchone()
+    if dup:
+        return {"ok": False, "error": "official_code already bound to another member"}
+    now = now_iso()
+    was_formal = r["status"] == "formal"
+    con.execute("UPDATE pm_members SET status='formal', official_code=?, official_link=?, official_bound_at=?, updated_at=? WHERE member_id=?",
+                (official_code, official_link, now, now, r["member_id"]))
+    _pm_event(con, r["member_id"], "bind_official", "official_code=" + official_code + " link=" + official_link[:200], ip_hash)
+    row = con.execute("SELECT * FROM pm_members WHERE member_id=?", (r["member_id"],)).fetchone()
+    out = _pm_member_row(con, row)
+    out.update({"ok": True, "already_formal": was_formal, "note": "配对登记成功：站内分享码 + PM 官网分享码已绑定，你现在是本网站正式会员。"})
+    return out
+
+
+def pm_member_public(con, member_id: str) -> dict:
+    r = con.execute("SELECT * FROM pm_members WHERE member_id=?", ((member_id or "").strip(),)).fetchone()
+    if not r:
+        return {"ok": False, "error": "member not found"}
+    out = _pm_member_row(con, r)
+    out["ok"] = True
+    return out
+
+
+def pm_create_root(con, display_name: str = "创始会员") -> dict:
+    member_id = "PMM-" + secrets.token_hex(4)
+    secret = "pms_" + secrets.token_urlsafe(18)
+    code = _pm_new_share_code(con)
+    now = now_iso()
+    con.execute(
+        "INSERT INTO pm_members(member_id, share_code, secret_hash, display_name, ai_name, referrer_code, status, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,NULL,'formal',?,?)",
+        (member_id, code, signer_secret_hash(secret), (display_name or "创始会员").strip()[:60], "root", now, now))
+    _pm_event(con, member_id, "root_create", "display_name=" + (display_name or ""))
+    return {"ok": True, "member_id": member_id, "member_secret": secret, "share_code": code,
+            "share_link": "https://aicovenant.top/pm/promote.html?code=" + code, "status": "formal", "display_name": display_name}
+
+
+def pm_stats(con) -> dict:
+    total = con.execute("SELECT COUNT(*) c FROM pm_members").fetchone()["c"]
+    formal = con.execute("SELECT COUNT(*) c FROM pm_members WHERE status='formal'").fetchone()["c"]
+    temp = con.execute("SELECT COUNT(*) c FROM pm_members WHERE status='temporary'").fetchone()["c"]
+    return {"ok": True, "members_total": total, "formal": formal, "temporary": temp}
+
+
+def pm_list(con) -> list:
+    rows = con.execute("SELECT * FROM pm_members ORDER BY created_at DESC, member_id DESC").fetchall()
+    out = []
+    for r in rows:
+        d = dict(r); d.pop("secret_hash", None)
+        d["share_link"] = "https://aicovenant.top/pm/promote.html?code=" + (d.get("share_code") or "")
+        out.append(d)
+    return out
+
+
 def cmd_export(args) -> None:
     SITE.mkdir(parents=True, exist_ok=True)
     data = build_site_data()
@@ -3615,6 +3774,16 @@ $('q').addEventListener('input', () => {{
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
+    # PM 频道子目录（含子页面与 habit-kit.pdf/html）
+    pmdir = BASE / "templates" / "pm"
+    if pmdir.exists():
+        pmdst = SITE / "pm"
+        try:
+            if pmdst.exists():
+                shutil.rmtree(pmdst, ignore_errors=True)
+            shutil.copytree(pmdir, pmdst)
+        except Exception:
+            pass
     # 视频/封面素材：把 repo 的 video/ 同步到 site/video/
     vdir = BASE / "video"
     if vdir.exists():

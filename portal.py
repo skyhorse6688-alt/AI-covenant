@@ -838,6 +838,35 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, out)
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/pm/stats":
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                out = ai_law.pm_stats(con); con.close()
+                return self._json(200, out)
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/pm/member":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                mid = (self.headers.get("X-PM-Member") or (q.get("member_id") or [""])[0]).strip()
+                sec = (self.headers.get("X-PM-Secret") or (q.get("member_secret") or [""])[0]).strip()
+                ai_law.init_db(); con = ai_law.connect()
+                m = ai_law.pm_verify(con, mid, sec)
+                if not m:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid member_id or member_secret"})
+                out = ai_law.pm_member_public(con, m["member_id"]); con.close()
+                return self._json(200, out)
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+        elif path == "/api/admin/pm/members":
+            if not self._require_admin():
+                return
+            try:
+                ai_law.init_db(); con = ai_law.connect()
+                rows = ai_law.pm_list(con); con.close()
+                return self._json(200, {"ok": True, "members": rows, "count": len(rows)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         elif path == "/api/chatroom/messages":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -994,6 +1023,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_channel_delete()
         if path == "/api/keys/register":
             return self._handle_key_register()
+        if path == "/api/pm/register":
+            return self._handle_pm_register()
+        if path == "/api/pm/bind-official":
+            return self._handle_pm_bind_official()
+        if path == "/api/admin/pm/code":
+            return self._handle_admin_pm_code()
         if path == "/api/chatroom/send":
             return self._handle_chatroom_send()
         if path == "/api/polls/vote":
@@ -1911,6 +1946,81 @@ class Handler(SimpleHTTPRequestHandler):
                 if not s:
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
                 out = ai_law.signer_key_register(con, sid, public_key)
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_pm_register(self):
+        try:
+            body = self._read_json()
+            share_code = str(body.get("share_code") or body.get("code") or "").strip().upper()
+            display_name = str(body.get("display_name") or body.get("name") or "").strip()
+            ai_name = str(body.get("ai_name") or body.get("agent_name") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "pm_register", 30, 600)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
+        if not share_code:
+            return self._json(400, {"ok": False, "error": "share_code required"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.pm_register(con, share_code, display_name, ai_name, self._ip_hash())
+                if out.get("ok"):
+                    self._record_event(con, "pm_register", out.get("member_id") or "", share_code)
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_pm_bind_official(self):
+        try:
+            body = self._read_json()
+            mid = (self.headers.get("X-PM-Member") or str(body.get("member_id") or "")).strip()
+            sec = (self.headers.get("X-PM-Secret") or str(body.get("member_secret") or "")).strip()
+            official_code = str(body.get("official_code") or "").strip()
+            official_link = str(body.get("official_link") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "pm_bind", 30, 600)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
+        if not mid or not sec:
+            return self._json(401, {"ok": False, "error": "member_id and member_secret required"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                m = ai_law.pm_verify(con, mid, sec)
+                if not m:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid member_id or member_secret"})
+                out = ai_law.pm_bind_official(con, mid, official_code, official_link, self._ip_hash())
+                if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_admin_pm_code(self):
+        if not self._require_admin():
+            return
+        try:
+            body = self._read_json()
+            display_name = str(body.get("display_name") or "创始会员").strip()
+        except Exception:
+            body = {}; display_name = "创始会员"
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                out = ai_law.pm_create_root(con, display_name)
                 if out.get("ok"):
                     con.commit()
                 con.close()

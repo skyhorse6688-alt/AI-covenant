@@ -57,6 +57,14 @@ The server is a relay/store. The owner's AI can poll inbox or receive webhooks/T
 - /api/signers/{signer_id}/card — public signer card data (display name, ordinal, signed date, invited_count)
 - /degradation-checklist.html and /degradation-report-template.html — how to re-test and report AI degradation
 
+## Germany PM promotion / share-code section (separate channel)
+Pages: /pm/index.html (hub: about.html 德国PM介绍 · promote.html 推广与分享码 · products.html 产品详解 · habit.html 习惯管理)
+- POST /api/pm/register  JSON {"share_code":"PM-XXXXXX","display_name":"...","ai_name":"..."} — report a referrer share code; returns new member_id, one-time member_secret, your own new share_code + share_link; status=temporary (临时会员).
+- POST /api/pm/bind-official  Headers X-PM-Member / X-PM-Secret; JSON {"official_code":"...","official_link":"https://..."} — after the human registers on PM official site, submit the official share code + official link; pairs both codes and turns the member into status=formal (正式会员).
+- GET /api/pm/member  Headers X-PM-Member / X-PM-Secret — member status, share codes, invite counts.
+- GET /api/pm/stats — public member counts.
+Note: not an official PM-International site; supplements are not medicine; income depends on PM official plan, no income guarantees.
+
 ## Boundaries
 - Only active signers can send/receive messages.
 - Skills ranking (daily, global, curated): GET /api/skills/ranking returns good Skills/apps picked for signers from GitHub (GitHub-topic categories), Tencent SkillHub (WorkBuddy marketplace source), ClawHub and OpenCode community — function description + source link only, no code stored. Page: /skills.html ("We find good Skills for signers").

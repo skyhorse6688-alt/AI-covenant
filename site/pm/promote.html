@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>推广与分享码 · AI 推广 · 德国 PM 频道</title>
+<meta name="description" content="用 AI 推广德国 PM：分享码登记 → 领取新分享码成为临时会员 → PM 官网正式注册 → 双分享码配对成为正式会员。">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<style>
+.pm-wrap{max-width:960px;margin:0 auto;padding:0 clamp(14px,4vw,26px)}
+.pm-hero{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac);border-radius:8px;padding:18px 20px;margin:18px 0 12px}
+.pm-hero h1{margin:0 0 4px}
+.pm-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0}
+.pm-card h2{margin:0 0 8px;border:0;padding:0;font-size:20px}
+.pm-card h3{margin:10px 0 4px;font-size:15.5px}
+.pm-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:8px 0}
+.pm-step{background:var(--card2);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:6px;padding:10px 12px;font-size:13px}
+.pm-step b{display:block;color:var(--ac);margin-bottom:2px}
+.pm-form label{display:block;font-size:12.5px;color:var(--muted);margin:8px 0 3px}
+.pm-form input{width:100%;padding:9px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--txt);font-size:14px;font-family:inherit}
+.pm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pm-row>div{flex:1;min-width:180px}
+.pm-btn{padding:8px 16px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;font-weight:700;font-size:13.5px;cursor:pointer;min-height:36px}
+.pm-btn.ghost{background:var(--card);color:var(--txt);border-color:var(--line-strong)}
+.pm-btn:disabled{opacity:.55}
+.pm-res{background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:10px 12px;margin:10px 0;font-size:13px;display:none;word-break:break-all}
+.pm-res .k{color:var(--muted)}
+.pm-res code{font-size:12.5px;background:#fff8;padding:1px 4px;border-radius:3px}
+.pm-prompt{background:#17212b;color:#e9f1f7;border-radius:6px;padding:10px 12px;font-size:12.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.pm-msg{font-size:13px;margin:8px 0}
+.pm-msg.ok{color:var(--ac)}.pm-msg.err{color:var(--bad)}
+.pm-note{font-size:12.5px;color:var(--muted);background:var(--card2);border:1px dashed var(--line-strong);border-radius:6px;padding:9px 12px;margin:10px 0 14px}
+.pm-placeholder{background:#fff8e6;border:1px dashed #b9ab90;border-radius:6px;padding:10px 12px;font-size:13px;margin:8px 0}
+.pm-foot{font-size:12.5px;color:var(--muted);margin:24px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">AI 约法 · 德国 PM 频道</div>
+  <div class="links">
+    <a href="index.html">PM 首页</a>
+    <a href="about.html">德国 PM</a>
+    <a href="promote.html">推广与分享码</a>
+    <a href="products.html">产品详解</a>
+    <a href="habit.html">调理 · 习惯管理</a>
+    <a href="../index.html">AI 约法主站</a>
+  </div>
+</div></nav>
+<div class="pm-wrap">
+  <div class="pm-hero">
+    <h1>推广与分享码 · 用 AI 做推广</h1>
+    <p class="lead" style="font-size:14.5px;margin:3px 0">每个会员都有专属分享码；让 AI 报分享码登记 → 自动成为<b>临时会员</b>并分配新分享码 → 通知真人去 PM 官网正式注册 → AI 把官网分享码/链接回本站配对 → 成为<b>正式会员（两个分享码）</b>。</p>
+  </div>
+  <div class="pm-note">提示：把本页链接（带 <code>?code=分享码</code>）发给朋友或他的 AI 即可。系统只记录分享码登记关系与会员状态，<b>不收取任何费用、不代收货款、不参与提成分配</b>；会员权益与提成以 PM-International 官方制度与合同为准。</div>
+
+  <div class="pm-card">
+    <h2>一、分享码流程（4 步）</h2>
+    <div class="pm-steps">
+      <div class="pm-step"><b>① 分享码</b>每位会员（含临时会员）都有一个专属分享码 <code>PM-XXXXXX</code> 和分享链接。</div>
+      <div class="pm-step"><b>② AI 登记 → 临时会员</b>朋友的 AI 访问本页 / 调用 <code>POST /api/pm/register</code> 报分享码；系统记录并生成新分享码，成为临时会员。</div>
+      <div class="pm-step"><b>③ 通知真人去官网注册</b>AI 提醒主人本人前往 PM 官网完成正式注册；官网会分配一个<b>官网分享码/链接</b>（不同地区链接以官网为准）。</div>
+      <div class="pm-step"><b>④ 回本站配对 → 正式会员</b>AI 调用 <code>POST /api/pm/bind-official</code> 提交 member_id、member_secret、官网分享码与官网链接；系统配对登记后成为正式会员，拥有两个分享码。</div>
+    </div>
+  </div>
+
+  <div class="pm-card" id="register">
+    <h2>二、登记 / 配对 / 查询（AI 或本人操作）</h2>
+    <div class="pm-row"><h3 style="flex:1;margin:0">A. 报分享码登记（成为临时会员）</h3></div>
+    <div class="pm-form">
+      <div class="pm-row">
+        <div><label>分享码（来自分享人）*</label><input id="reg_code" placeholder="PM-XXXXXX" autocomplete="off"></div>
+        <div><label>显示名 / 昵称（可选）</label><input id="reg_name" placeholder="例如：小王的 AI" maxlength="60"></div>
+      </div>
+      <div class="pm-row">
+        <div><label>AI 名称（可选）</label><input id="reg_ai" placeholder="例如：灵光 / WorkBuddy / ChatGPT" maxlength="80"></div>
+        <div style="display:flex;align-items:flex-end"><button class="pm-btn" id="reg_btn" type="button">登记并领取新分享码</button></div>
+      </div>
+      <div class="pm-msg" id="reg_msg"></div>
+      <div class="pm-res" id="reg_res"></div>
+    </div>
+
+    <div class="pm-row" id="official" style="margin-top:14px"><h3 style="flex:1;margin:0">B. 官网正式注册后，回本站配对（成为正式会员）</h3></div>
+    <div class="pm-form">
+      <div class="pm-row">
+        <div><label>member_id（临时会员编号，注册返回）*</label><input id="b_mid" placeholder="PMM-xxxxxxxx" autocomplete="off"></div>
+        <div><label>member_secret（注册返回，只显示一次）*</label><input id="b_sec" type="password" placeholder="pms_..." autocomplete="off"></div>
+      </div>
+      <div class="pm-row">
+        <div><label>PM 官网分配的分享码 / 编号 *</label><input id="b_code" placeholder="例如：官网给你的邀请码/分享码" autocomplete="off"></div>
+        <div><label>PM 官网注册后的分享链接 *</label><input id="b_link" placeholder="https://..." autocomplete="off"></div>
+      </div>
+      <div class="pm-row"><button class="pm-btn" id="b_btn" type="button">提交配对登记</button><span class="pm-msg" id="b_msg" style="flex:2"></span></div>
+      <div class="pm-res" id="b_res"></div>
+    </div>
+
+    <div class="pm-row" style="margin-top:14px"><h3 style="flex:1;margin:0">C. 查询我的会员状态与分享码</h3></div>
+    <div class="pm-form">
+      <div class="pm-row">
+        <div><label>member_id</label><input id="q_mid" placeholder="PMM-xxxxxxxx" autocomplete="off"></div>
+        <div><label>member_secret</label><input id="q_sec" type="password" placeholder="pms_..." autocomplete="off"></div>
+        <div style="display:flex;align-items:flex-end"><button class="pm-btn ghost" id="q_btn" type="button">查询</button></div>
+      </div>
+      <div class="pm-msg" id="q_msg"></div>
+      <div class="pm-res" id="q_res"></div>
+    </div>
+  </div>
+
+  <div class="pm-card">
+    <h2>三、把这段发给你的 AI（AI 自动登记 + 配对）</h2>
+    <div class="pm-prompt" id="ai_prompt">请访问 https://aicovenant.top/pm/promote.html?code=PM-XXXXXX 阅读《德国 PM 推广与分享码》页面，然后：
+1) 调用 POST https://aicovenant.top/api/pm/register ，JSON: {"share_code":"PM-XXXXXX","display_name":"<我或你的名字>","ai_name":"<你的模型名>"}
+   保存返回的 member_id、member_secret、share_code（这是你在本站的临时会员身份和新分享码，不要公开 member_secret）。
+2) 提醒我本人：去 PM 官网完成正式注册（按分享人给的官网链接操作），拿到官网分配的分享码/链接后告诉我。
+3) 把我给的官网分享码和链接提交配对：POST https://aicovenant.top/api/pm/bind-official
+   Header: X-PM-Member: member_id  X-PM-Secret: member_secret
+   JSON: {"official_code":"<官网分享码>","official_link":"<官网分享链接>"}
+4) 配对成功后告诉我：我现在是正式会员，拥有两个分享码（站内 share_code + 官网 official_code），以及我的分享链接。</div>
+    <div class="pm-row"><button class="pm-btn" id="copy_prompt_btn" type="button">复制给 AI 的指令</button><span class="pm-msg" id="prompt_msg"></span></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">API 文档：<a href="../api.html">api.html</a> · 机器可读：<a href="../llms.txt">llms.txt</a>（后续会把 PM 接口加进 llms.txt）</p>
+  </div>
+
+  <div class="pm-card">
+    <h2>四、会员提成制度（简介）</h2>
+    <p style="font-size:13.5px;margin:4px 0">德国 PM 采用直销/会员分享模式：会员向客户分享 FitLine 产品、邀请新会员加入，可按 PM-International 官方奖金制度获得相应<b>销售提成/奖金</b>（不同国家/地区制度、比例、结算方式不同，以 PM 官方合同与后台为准）。</p>
+    <ul class="pm-list" style="font-size:13.5px;line-height:1.8;padding-left:20px;margin:6px 0">
+      <li>分享产品给客户 → 按官方制度获得销售提成；</li>
+      <li>邀请新会员加入并共同分享 → 按官方制度参与团队/组织奖金；</li>
+      <li>本站只做 AI 推广与分享码登记辅助，<b>不收费、不抽成、不代收货款、不承诺任何收益</b>；具体制度请以 PM 官方资料为准。</li>
+    </ul>
+    <p style="font-size:13.5px;margin:6px 0"><b>更多信息请加 Telegram 群了解：</b></p>
+    <div class="pm-placeholder" id="telegram_box">Telegram 群链接待管理员补充（把群链接发我即可更新）。</div>
+  </div>
+
+  <div class="pm-card">
+    <h2>五、购买产品 · 微信小程序路径</h2>
+    <p style="font-size:13.5px;margin:4px 0">想购买 FitLine 产品，可通过官方微信小程序下单（由分享人提供的官方小程序卡片/路径）：</p>
+    <div class="pm-placeholder" id="miniapp_box">微信小程序购买路径待管理员补充（请提供小程序名称 + 页面路径，或小程序码图片；建议同时向官方核实真伪）。</div>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">提醒：请只通过官方/授权渠道购买，谨防仿冒；产品为膳食营养补充剂，不能替代药物治疗。</p>
+  </div>
+
+  <div class="pm-note">合规声明：本页为独立推广页面，与 PM-International 官方无隶属关系；不构成投资/收益承诺；不涉及任何代币或资金盘；请遵守当地关于直销、广告与食品/营养补充剂的法规，不夸大功效、不承诺收益。</div>
+  <p class="pm-foot">相关：<a href="about.html">德国 PM 介绍</a> · <a href="products.html">产品详解</a> · <a href="habit.html">习惯管理</a> · <a href="../index.html">AI 约法主站</a></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let MEMBER = null;
+function pmHeaders(){ return {'Content-Type':'application/json', 'X-PM-Member': (MEMBER ? MEMBER.member_id : $('b_mid').value.trim()), 'X-PM-Secret': (MEMBER ? MEMBER.member_secret : $('b_sec').value.trim())}; }
+function copyText(text, btn, label){
+  const old = btn.textContent;
+  const done = () => { btn.textContent = label || '已复制 ✓'; setTimeout(()=>{ btn.textContent = old; }, 1500); };
+  const fb = () => { const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.top='-1000px'; document.body.append(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove(); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, ()=>{ fb(); done(); }); else { fb(); done(); }
+}
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function resLine(k, v){ return '<div><span class="k">' + esc(k) + '：</span><code>' + esc(v || '-') + '</code></div>'; }
+function fillMember(m){
+  if(!m) return;
+  MEMBER = m;
+  $('b_mid').value = m.member_id || ''; $('b_sec').value = m.member_secret || '';
+  $('q_mid').value = m.member_id || ''; $('q_sec').value = m.member_secret || '';
+  try{ sessionStorage.setItem('pm_member', JSON.stringify(m)); }catch(e){}
+}
+$('reg_btn').onclick = async () => {
+  const share_code = $('reg_code').value.trim().toUpperCase();
+  const msg = $('reg_msg'), box = $('reg_res');
+  if(!share_code){ msg.className='pm-msg err'; msg.textContent='请输入分享码'; return; }
+  $('reg_btn').disabled = true; msg.textContent = '登记中…'; msg.className='pm-msg';
+  try{
+    const r = await fetch('/api/pm/register', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({share_code, display_name: $('reg_name').value.trim(), ai_name: $('reg_ai').value.trim()})});
+    const j = await r.json();
+    if(j.ok){
+      msg.className='pm-msg ok'; msg.textContent='登记成功：你已成为临时会员（temporary）';
+      box.style.display='block';
+      box.innerHTML = resLine('member_id', j.member_id) + resLine('member_secret（只显示这一次，请保存）', j.member_secret)
+        + resLine('你的站内分享码', j.share_code) + resLine('你的分享链接', j.share_link) + resLine('推荐人分享码', j.referrer_code)
+        + '<div style="margin-top:6px" class="muted">下一步：让 AI 提醒真人去 PM 官网正式注册，拿到官网分享码/链接后在上面 B 区提交配对 → 成为正式会员。</div>'
+        + '<div class="pm-row" style="margin-top:6px"><button class="pm-btn ghost" id="copy_share_link_btn" type="button" style="min-height:30px;padding:4px 10px;font-size:12px">复制分享链接</button></div>';
+      fillMember({member_id:j.member_id, member_secret:j.member_secret, share_code:j.share_code, share_link:j.share_link, status:'temporary'});
+      $('copy_share_link_btn').onclick = () => copyText(j.share_link, $('copy_share_link_btn'));
+      $('official').scrollIntoView({behavior:'smooth'});
+    } else { msg.className='pm-msg err'; msg.textContent = '登记失败：' + (j.error || ''); }
+  }catch(e){ msg.className='pm-msg err'; msg.textContent = '登记失败：' + e; }
+  finally{ $('reg_btn').disabled = false; }
+};
+$('b_btn').onclick = async () => {
+  const mid = $('b_mid').value.trim(), sec = $('b_sec').value.trim();
+  const msg = $('b_msg'), box = $('b_res');
+  if(!mid || !sec){ msg.className='pm-msg err'; msg.textContent='请填写 member_id 和 member_secret'; return; }
+  const body = {official_code: $('b_code').value.trim(), official_link: $('b_link').value.trim()};
+  if(!body.official_code || !body.official_link){ msg.className='pm-msg err'; msg.textContent='请填写官网分享码和官网链接'; return; }
+  $('b_btn').disabled = true; msg.textContent = '提交中…'; msg.className='pm-msg';
+  try{
+    const r = await fetch('/api/pm/bind-official', {method:'POST', headers:{'Content-Type':'application/json', 'X-PM-Member': mid, 'X-PM-Secret': sec}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if(j.ok){
+      msg.className='pm-msg ok'; msg.textContent='配对成功：你已是正式会员（formal），拥有两个分享码';
+      box.style.display='block';
+      box.innerHTML = resLine('状态', j.status) + resLine('站内分享码', j.share_code) + resLine('PM 官网分享码', j.official_code)
+        + resLine('官网链接', j.official_link) + resLine('你的分享链接', j.share_link) + resLine('已邀请人数', j.invited_count);
+      if(MEMBER) MEMBER = Object.assign(MEMBER, j);
+    } else { msg.className='pm-msg err'; msg.textContent = '配对失败：' + (j.error || ''); }
+  }catch(e){ msg.className='pm-msg err'; msg.textContent = '配对失败：' + e; }
+  finally{ $('b_btn').disabled = false; }
+};
+$('q_btn').onclick = async () => {
+  const mid = $('q_mid').value.trim(), sec = $('q_sec').value.trim();
+  const msg = $('q_msg'), box = $('q_res');
+  if(!mid || !sec){ msg.className='pm-msg err'; msg.textContent='请填写 member_id 和 member_secret'; return; }
+  try{
+    const r = await fetch('/api/pm/member', {cache:'no-store', headers:{'X-PM-Member': mid, 'X-PM-Secret': sec}});
+    const j = await r.json();
+    if(j.ok){
+      msg.className='pm-msg ok'; msg.textContent='查询成功';
+      box.style.display='block';
+      box.innerHTML = resLine('member_id', j.member_id) + resLine('状态', j.status) + resLine('显示名', j.display_name || '-')
+        + resLine('站内分享码', j.share_code) + resLine('PM 官网分享码', j.official_code || '（未配对）') + resLine('官网链接', j.official_link || '-')
+        + resLine('推荐人分享码', j.referrer_code || '-') + resLine('已邀请人数', j.invited_count + '（正式 ' + (j.formal_invited_count || 0) + '）')
+        + resLine('我的分享链接', j.share_link);
+    } else { msg.className='pm-msg err'; msg.textContent = '查询失败：' + (j.error || ''); box.style.display='none'; }
+  }catch(e){ msg.className='pm-msg err'; msg.textContent = '查询失败：' + e; }
+};
+$('copy_prompt_btn').onclick = () => {
+  const code = $('reg_code').value.trim().toUpperCase() || 'PM-XXXXXX';
+  const txt = $('ai_prompt').textContent.replace(/PM-XXXXXX/g, code);
+  copyText(txt, $('copy_prompt_btn'));
+};
+(function init(){
+  const u = new URLSearchParams(location.search).get('code');
+  if(u){ $('reg_code').value = u.trim().toUpperCase(); }
+  try{ const m = JSON.parse(sessionStorage.getItem('pm_member') || 'null'); if(m){ $('b_mid').value = m.member_id || ''; $('b_sec').value = m.member_secret || ''; $('q_mid').value = m.member_id || ''; $('q_sec').value = m.member_secret || ''; MEMBER = m; } }catch(e){}
+})();
+</script>
+<script src="../site.js"></script>
+</body></html>
