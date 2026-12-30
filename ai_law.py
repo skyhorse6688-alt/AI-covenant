@@ -544,7 +544,8 @@ def init_db() -> None:
     if "pcu_units" not in cols:
         con.execute("ALTER TABLE signers ADD COLUMN pcu_units REAL NOT NULL DEFAULT 0")
     for col, ddl in (("verify_level", "TEXT NOT NULL DEFAULT 'demo'"), ("verify_ref", "TEXT"), ("verify_note", "TEXT"),
-                     ("auth_hash", "TEXT"), ("webhook_url", "TEXT"), ("webhook_secret", "TEXT"), ("referrer", "TEXT")):
+                     ("auth_hash", "TEXT"), ("webhook_url", "TEXT"), ("webhook_secret", "TEXT"), ("referrer", "TEXT"),
+                     ("pm_code", "TEXT"), ("pm_link", "TEXT"), ("pm_bound_at", "TEXT")):
         if col not in cols:
             con.execute(f"ALTER TABLE signers ADD COLUMN {col} {ddl}")
     ccols = [r[1] for r in con.execute("PRAGMA table_info(cases)").fetchall()]
@@ -3567,9 +3568,12 @@ def pm_register(con, share_code: str, display_name: str = "", ai_name: str = "",
         ref_tp = res["tp"]
         ref_mid = ref["member_id"]
     else:
-        # 推广人给的是 PM 官网 8 位 TP 码/推广链接（可能还不是本站会员）：直接允许登记，用 TP 作为推荐来源
+        # 推广人给的是 PM 官网 8 位 TP 码/推广链接，或是某位签署者的 PM 码：直接允许登记，用 TP 作为推荐来源
         referrer_code = "TP-" + res["tp"]
-        referrer_name = "PM 会员 " + res["tp"]
+        if res["kind"] == "signer" and res.get("signer"):
+            referrer_name = res["signer"]["display_name"] or ("签署者 " + res["signer"]["signer_id"])
+        else:
+            referrer_name = "PM 会员 " + res["tp"]
         ref_link = res["link"]
         ref_tp = res["tp"]
         ref_mid = None
@@ -3601,6 +3605,14 @@ def pm_code_info(con, share_code: str) -> dict:
     res = pm_resolve_promoter(con, raw)
     if not res:
         return {"ok": False, "error": "code not found (需要站内登记码 PM-XXXXXX，或 8 位 PM 会员码 / PM 推广链接)"}
+    if res["kind"] == "signer":
+        tp = res["tp"]; sr = res["signer"]
+        return {"ok": True, "share_code": tp, "matched_by": "signer_pm_code", "referrer_name": sr["display_name"] or ("签署者 " + sr["signer_id"]),
+                "referrer_status": "signer_pm_bound", "referrer_signer_id": sr["signer_id"], "can_register": True,
+                "is_promoter_code": True, "can_bind_with_this_code": False, "is_own_member_code": False,
+                "pm_official_link": res["link"], "pm_official_code": tp, "pm_member_code": tp,
+                "what_this_is": "这是某位本站签署者（已绑定 PM 会员码）的 PM 推广链接/8 位码，只用来去 PM 官网注册；不能当作你自己的码绑定。",
+                "next_actions": ["把 pm_official_link 发给真人，请 TA 本人打开去 PM 官网注册", "注册完成后拿到【本人】的 8 位 PM 会员码", "POST /api/pm/bind-official {\"official_code\":\"本人8位码\"} 绑定成为正式会员"]}
     if res["kind"] == "tp":
         tp = res["tp"]
         return {"ok": True, "share_code": tp, "matched_by": "pm_code", "referrer_name": "PM 会员 " + tp,
@@ -3683,7 +3695,8 @@ def pm_parse_member_code(code_or_link: str):
 
 def pm_resolve_promoter(con, raw: str):
     """解析推广人输入：站内登记码 PM-XXXXXX / 8 位 PM 会员码 / PM 推广链接 / TP-xxxxxxxx。
-    返回 dict(kind='site'|'tp', member=row|None, tp, link, share_code) 或 None。"""
+    也会查找“签署者身份绑定的 PM 码”（signers.pm_code）。
+    返回 dict(kind='site'|'signer'|'tp', member=row|None, signer=row|None, tp, link, share_code) 或 None。"""
     raw = (raw or "").strip()
     if not raw:
         return None
@@ -3691,14 +3704,53 @@ def pm_resolve_promoter(con, raw: str):
     if r:
         tp = r["official_code"] or ""
         link = (r["official_link"] or (pm_tp_link(tp) if tp else "")) or ""
-        return {"kind": "site", "member": r, "tp": tp, "link": link, "share_code": r["share_code"]}
+        return {"kind": "site", "member": r, "signer": None, "tp": tp, "link": link, "share_code": r["share_code"]}
     tp = pm_extract_tp(raw)
     if tp:
         r = con.execute("SELECT * FROM pm_members WHERE official_code=?", (tp,)).fetchone()
         if r:
-            return {"kind": "site", "member": r, "tp": tp, "link": r["official_link"] or pm_tp_link(tp), "share_code": r["share_code"]}
-        return {"kind": "tp", "member": None, "tp": tp, "link": pm_tp_link(tp), "share_code": None}
+            return {"kind": "site", "member": r, "signer": None, "tp": tp, "link": r["official_link"] or pm_tp_link(tp), "share_code": r["share_code"]}
+        try:
+            sr = con.execute("SELECT signer_id, display_name, status, pm_code, pm_link FROM signers WHERE pm_code=? AND status='active'", (tp,)).fetchone()
+        except Exception:
+            sr = None
+        if sr:
+            return {"kind": "signer", "member": None, "signer": sr, "tp": tp, "link": sr["pm_link"] or pm_tp_link(tp), "share_code": None}
+        return {"kind": "tp", "member": None, "signer": None, "tp": tp, "link": pm_tp_link(tp), "share_code": None}
     return None
+
+
+def signer_bind_pm(con, signer_id: str, secret: str, official_code: str = "", official_link: str = "") -> dict:
+    """用本站签署身份（signer_id + signer_secret）绑定【本人】PM 官网会员码/推广链接（8 位 TP）。
+    适用：进站时没有推荐人、自己已去 PM 官网注册的人——把网站签署后发给你的身份识别(S-xxxx)与你的 PM 会员码绑定起来。"""
+    s = verify_signer_secret(con, signer_id, secret)
+    if not s:
+        return {"ok": False, "error": "invalid signer_id or signer_secret（请用你在本站签署《AI 约法》后拿到的 S-xxxx 身份和 signer_secret）"}
+    code, link = pm_parse_member_code(official_code)
+    if not code:
+        code, link = pm_parse_member_code(official_link)
+    if not code:
+        return {"ok": False, "error": "需要【你本人】的 8 位 PM 会员码，或 PM 官网注册成功后给你的 PM 推广链接（https://registration.pm-international.com/?TP=8位数字&lang=zh&country=HK）"}
+    dup = con.execute("SELECT signer_id FROM signers WHERE pm_code=? AND signer_id != ?", (code, signer_id)).fetchone()
+    if dup:
+        return {"ok": False, "error": "该 PM 会员码已绑定到其他本站签署身份"}
+    dpm = con.execute("SELECT member_id FROM pm_members WHERE official_code=? AND status='formal'", (code,)).fetchone()
+    if dpm:
+        return {"ok": False, "error": "该 PM 会员码已绑定到其他会员记录"}
+    now = now_iso()
+    con.execute("UPDATE signers SET pm_code=?, pm_link=?, pm_bound_at=?, updated_at=? WHERE signer_id=?",
+                (code, link, now, now, signer_id))
+    try:
+        con.execute("INSERT INTO signer_events(signer_id, at, actor, action, note) VALUES(?,?,?,?,?)",
+                    (signer_id, now, "signer", "pm_bind", "pm_code=" + code))
+    except Exception:
+        pass
+    row = con.execute("SELECT signer_id, display_name, status, verify_level, pm_code, pm_link, pm_bound_at FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
+    return {"ok": True, "bound": True, "signer_id": row["signer_id"], "display_name": row["display_name"],
+            "status": row["status"], "verify_level": row["verify_level"],
+            "pm_member_code": code, "pm_official_link": link, "pm_bound_at": now,
+            "share_link": "https://aicovenant.top/?ref=" + row["signer_id"],
+            "note": "绑定成功：你的本站签署身份 " + row["signer_id"] + " 已与你的 PM 会员码 " + code + " 关联。你的 PM 推广链接是 " + link + " ，可以发给新客户；买产品在微信小程序（飞来电商 / HIGOBABA / 培安）填这个 8 位会员码享 9 折。"}
 
 
 def pm_bind_official(con, member_id: str, official_code: str, official_link: str = "", ip_hash: str = "", promoter: str = "") -> dict:

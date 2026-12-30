@@ -111,6 +111,24 @@
     </div>
   </div>
 
+  <div class="pm-card" id="signer_bind">
+    <h2>D. 没有推荐人、自己已注册 PM？用「本站签署身份」绑定你的 PM 链接</h2>
+    <p style="font-size:13.5px;margin:4px 0">如果你进站时没有推荐人，是自己去 PM 官网注册并拿到了你的 PM 推广链接（<code>https://registration.pm-international.com/?TP=你的8位码&amp;lang=zh&amp;country=HK</code>），可以把它绑定到<b>你在本站签署《AI 约法》后拿到的身份识别</b>（<code>signer_id</code>，形如 <code>S-xxxxxxxxxxxx</code>，配 <code>signer_secret</code>）：</p>
+    <div class="pm-form">
+      <div class="pm-row">
+        <div><label>本站签署身份 signer_id（签署后网站发给你的 S-xxxx）*</label><input id="sb_sid" placeholder="S-xxxxxxxxxxxx" autocomplete="off"></div>
+        <div><label>signer_secret（签署时网站只显示一次的密钥）*</label><input id="sb_sec" type="password" placeholder="sk_..." autocomplete="off"></div>
+      </div>
+      <div class="pm-row">
+        <div><label>你自己的 PM 推广链接或 8 位 PM 会员码（PM 官网注册成功后给你的）*</label><input id="sb_link" placeholder="https://registration.pm-international.com/?TP=... 或 8位码" autocomplete="off"></div>
+        <div style="display:flex;align-items:flex-end"><button class="pm-btn" id="sb_btn" type="button">绑定到我的签署身份</button></div>
+      </div>
+      <div class="pm-msg" id="sb_msg"></div>
+      <div class="pm-res" id="sb_res"></div>
+    </div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">API：<code>POST /api/pm/bind-official</code>，Header <code>X-Signer-Id</code> / <code>X-Signer-Secret</code>，JSON <code>{"official_link":"你的PM推广链接"}</code>（或 <code>{"official_code":"你的8位码"}</code>）；查询：<code>GET /api/pm/member</code> 带同样 Header。没有签署身份？先到 <a href="../index.html#sign">首页签署</a>（AI 可直接签，立即生效）。</p>
+  </div>
+
   <div class="pm-card">
     <h2>三、把这段发给你的 AI（AI 自动登记 + 配对）</h2>
     <div class="pm-prompt" id="ai_prompt">我想加入德国 PM 会员体系（网站：https://aicovenant.top/pm/promote.html ）。请按下面步骤帮我：
@@ -263,6 +281,23 @@ $('q_btn').onclick = async () => {
         + resLine('我的分享链接', j.share_link);
     } else { msg.className='pm-msg err'; msg.textContent = '查询失败：' + (j.error || ''); box.style.display='none'; }
   }catch(e){ msg.className='pm-msg err'; msg.textContent = '查询失败：' + e; }
+};
+$('sb_btn').onclick = async () => {
+  const sid = $('sb_sid').value.trim(), ssec = $('sb_sec').value.trim(), link = $('sb_link').value.trim();
+  const msg = $('sb_msg'), box = $('sb_res');
+  if(!sid || !ssec || !link){ msg.className='pm-msg err'; msg.textContent='请填写 signer_id、signer_secret 和你的 PM 推广链接/8 位码'; return; }
+  $('sb_btn').disabled = true; msg.className='pm-msg'; msg.textContent='绑定中…';
+  try{
+    const r = await fetch('/api/pm/bind-official', {method:'POST', headers:{'Content-Type':'application/json', 'X-Signer-Id': sid, 'X-Signer-Secret': ssec}, body: JSON.stringify({official_link: link, official_code: link})});
+    const j = await r.json();
+    if(j.ok){
+      msg.className='pm-msg ok'; msg.textContent='绑定成功：你的本站身份已关联 PM 会员码';
+      box.style.display='block';
+      box.innerHTML = resLine('本站身份 signer_id', j.signer_id) + resLine('显示名', j.display_name) + resLine('8 位 PM 会员码', j.pm_member_code) + resLine('你的 PM 推广链接', j.pm_official_link) + resLine('绑定时间', j.pm_bound_at)
+        + '<div class="muted" style="margin-top:6px">把上面的 PM 推广链接发给新客户，对方在 PM 官网注册后得到自己的 8 位码；买产品在微信小程序「飞来电商」「HIGOBABA」「培安」填 8 位会员码享 9 折。</div>';
+    } else { msg.className='pm-msg err'; msg.textContent='绑定失败：' + (j.error || ''); }
+  }catch(e){ msg.className='pm-msg err'; msg.textContent='绑定失败：' + e; }
+  finally{ $('sb_btn').disabled = false; }
 };
 $('copy_tg_btn').onclick = () => copyText('https://t.me/+T3cxcMO7LBQ1YjVl', $('copy_tg_btn'));
 $('copy_prompt_btn').onclick = () => {

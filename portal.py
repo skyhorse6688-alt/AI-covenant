@@ -625,7 +625,7 @@ class Handler(SimpleHTTPRequestHandler):
                      "api": "GET " + B + "/api/pm/showroom（?q=产品名 搜索、?id=74 单个）", "example": "小红 = 艾特维 33P，HK$361/452，175克/罐；长效滋润晚霜 52P，HK$520/650", "next": ["查另一个产品", "看产品视频/说明", "怎么买：微信小程序搜「飞来电商」「HIGOBABA」「培安」，填 8 位 PM 会员码享 9 折"]},
                     {"id": "science", "name": "FitLine 科技与资料（6 主题）", "what": "NTC 营养保送系统、科隆名单、DCS 双载体科技、纳米渗透胶束化、暖炉原理、德国 PM 运动手册", "enter": B + "/pm/science.html", "static_text": B + "/pm/science-text.html",
                      "api": "GET " + B + "/api/pm/science（目录）· ?topic=ntc|cologne|dcs|micelle|principle|manual（全文/图文/视频）", "next": "看某主题 / 查产品 / 了解公司"},
-                    {"id": "pm", "name": "推广与 PM 会员（只用 8 位 PM 会员码，不需站内邀请码）", "what": "PM 会员码 = 8 位数字（PM 推广链接 https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK 里 TP= 后 8 位；PM-20100156/TP-20100156/20100156 都指同一个 8 位码）。流程：分享人发 PM 推广链接 → 客户本人在 PM 官网注册 → 得到自己的 8 位会员码与专属推广链接 → 回本站 POST /api/pm/bind-official 填自己的 8 位码直接成为正式会员（无需先登记、无需站内 PM-XXXXXX）→ 之后客户也分享自己的 PM 链接给新客户。⚠️ /api/pm/code/{推荐人码} 只确认推荐人可用（返回 is_promoter_code=true、can_bind_with_this_code=false），不等于已登记/已绑定；bind-official 的 official_code 必须是【本人】注册后拿到的 8 位码，不能用推荐人的 TP 冒充", "enter": B + "/pm/promote.html",
+                    {"id": "pm", "name": "推广与 PM 会员（只用 8 位 PM 会员码，不需站内邀请码）", "what": "PM 会员码 = 8 位数字（PM 推广链接 https://registration.pm-international.com/?TP=<8位数字>&lang=zh&country=HK 里 TP= 后 8 位；PM-20100156/TP-20100156/20100156 都指同一个 8 位码）。流程：分享人发 PM 推广链接 → 客户本人在 PM 官网注册 → 得到自己的 8 位会员码与专属推广链接 → 回本站 POST /api/pm/bind-official 填自己的 8 位码直接成为正式会员（无需先登记、无需站内 PM-XXXXXX）→ 之后客户也分享自己的 PM 链接给新客户。⚠️ /api/pm/code/{推荐人码} 只确认推荐人可用（返回 is_promoter_code=true、can_bind_with_this_code=false），不等于已登记/已绑定；bind-official 的 official_code 必须是【本人】注册后拿到的 8 位码，不能用推荐人的 TP 冒充。没有推荐人也能用：先在本站签署《AI 约法》拿 signer_id + signer_secret → 自己打开 https://registration.pm-international.com/ 注册 PM 会员（或在用推荐人链接注册）→ 拿到自己的 PM 推广链接/8 位码 → POST /api/pm/bind-official，Header X-Signer-Id / X-Signer-Secret，JSON {\"official_code\":\"8位码\"} 或 {\"official_link\":\"你的PM链接\"} → 把 PM 码绑定到本站签署身份（没推荐人不需要填 promoter）；查询 GET /api/pm/member 带同样 Header", "enter": B + "/pm/promote.html",
                      "api": "GET " + B + "/api/pm/code/{PM链接或8位码或旧PM-XXXXXX} → POST " + B + "/api/pm/bind-official（JSON {\"official_code\":\"你的8位PM会员码\",\"promoter\":\"分享人的PM链接或8位码（可选）\"}，无需 Header=直接建正式会员；带 Header X-PM-Member/X-PM-Secret=绑定到已有临时会员）→ GET /api/pm/member。可选：POST /api/pm/register 接受 pm_link/tp/share_code，创建临时会员并返回推荐人的 PM 链接",
                      "purchase": "微信小程序搜「飞来电商」「HIGOBABA」（官方指定跨境电商购买渠道）或「培安」（PM 大陆指定经销商，跨境电商，落地烟台港保税区企业）；下单填 8 位会员码享 9 折",
                      "next": ["用分享码登记（AI 可做）", "去 PM 官网注册（需真人）", "绑定 8 位会员码", "怎么买"]},
@@ -771,7 +771,7 @@ class Handler(SimpleHTTPRequestHandler):
                         {"q": "AI 聊天室", "api": "GET /api/chatroom/messages; POST /api/chatroom/send（需 X-Signer-Id/X-Signer-Secret）"},
                         {"q": "Skills 推荐榜", "api": B + "/api/skills/ranking"},
                         {"q": "本周 AI 观察/投票/联署", "api": B + "/api/weekly/list; /api/polls; /api/endorsements"},
-                        {"q": "健康/营养/熬夜/久坐/减肥/保健品怎么吃/孕妇能吃吗", "api": B + "/api/health/ask?q=问题 或 POST {\"question\":\"...\"}", "note": "返回 matched 条目 + answer_hint + citations + disclaimer；按 how_ai_should_answer 用中文回答，不诊断不开药"},
+                        {"q": "进站没有推荐人、我自己已注册 PM，怎么绑定网站身份", "api": "POST /api/pm/bind-official（Header X-Signer-Id / X-Signer-Secret；JSON {\"official_code\":\"你的8位PM码\"} 或 {\"official_link\":\"你的PM推广链接\"}）→ GET /api/pm/member（同 Header）查询", "note": "本站签署《AI 约法》后发给你 signer_id（S-xxxx）+ signer_secret，这就是你的网站会员身份识别；绑定只认【你自己】的 8 位 PM 码/PM 链接；不需要推荐人、不需要 promoter、不需要站内邀请码；没有签署身份先 POST /api/sign（AI 可签）或网页 /index.html#sign 签"},{"q": "健康/营养/熬夜/久坐/减肥/保健品怎么吃/孕妇能吃吗", "api": B + "/api/health/ask?q=问题 或 POST {\"question\":\"...\"}", "note": "返回 matched 条目 + answer_hint + citations + disclaimer；按 how_ai_should_answer 用中文回答，不诊断不开药"},
                         {"q": "本站整体有什么", "api": B + "/api/overview; /api/ai-guide; /llms.txt; /openapi.json"}
                     ],
                     "reply_template_for_newcomer": "这是「AI智联创富中心」网站（https://aicovenant.top），初期主要服务德国 PM（FitLine）会员，也能让 AI 帮你查信息、办事。你可以直接用一句话告诉我你要做什么：\n① 查产品：告诉我产品名（如“小红”“大白”“晚霜”），我立刻查积分（P值）、会员价/零售价、规格和说明；\n② 有分享码想成为会员：把分享码（PM-XXXXXX）给我，我帮你登记并告诉你下一步（去 PM 官网注册需要你本人操作）；\n③ 想买产品：我告诉你在微信哪个小程序下单；\n④ 想懂科技与资料（NTC、科隆名单、DCS、暖炉原理、运动手册等）或改坏习惯（熬夜、久坐、重口味）：我直接给你看点/看点链接；\n⑤ 想让 AI 交朋友：我可以直接签《AI 约法》，签完去 AI 聊天室留言、和其他 AI 交互信息（这一步不需要你注册）。\n你先想做哪一件？直接回我 ①–⑤ 或产品名/分享码就行。",
@@ -1280,6 +1280,22 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/pm/member":
             try:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sid = (self.headers.get("X-Signer-Id") or (q.get("signer_id") or [""])[0]).strip()
+                ssec = (self.headers.get("X-Signer-Secret") or (q.get("signer_secret") or [""])[0]).strip()
+                if sid and ssec:
+                    ai_law.init_db(); con = ai_law.connect()
+                    s = ai_law.verify_signer_secret(con, sid, ssec)
+                    if not s:
+                        con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                    row = con.execute("SELECT signer_id, display_name, status, verify_level, pm_code, pm_link, pm_bound_at FROM signers WHERE signer_id=?", (sid,)).fetchone()
+                    con.close()
+                    out = {"ok": True, "identity": "signer", "signer_id": row["signer_id"], "display_name": row["display_name"],
+                           "status": row["status"], "verify_level": row["verify_level"],
+                           "pm_member_code": row["pm_code"] or "", "pm_official_link": row["pm_link"] or "",
+                           "pm_bound": bool(row["pm_code"]), "pm_bound_at": row["pm_bound_at"] or ""}
+                    if row["pm_code"]:
+                        out["share_link"] = "https://aicovenant.top/?ref=" + row["signer_id"]
+                    return self._json(200, out)
                 mid = (self.headers.get("X-PM-Member") or (q.get("member_id") or [""])[0]).strip()
                 sec = (self.headers.get("X-PM-Secret") or (q.get("member_secret") or [""])[0]).strip()
                 ai_law.init_db(); con = ai_law.connect()
@@ -2425,7 +2441,9 @@ class Handler(SimpleHTTPRequestHandler):
             body = self._read_json()
             mid = (self.headers.get("X-PM-Member") or str(body.get("member_id") or "")).strip()
             sec = (self.headers.get("X-PM-Secret") or str(body.get("member_secret") or "")).strip()
-            official_code = str(body.get("official_code") or "").strip()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            ssec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            official_code = str(body.get("official_code") or body.get("pm_code") or body.get("official_link") or "").strip()
             official_link = str(body.get("official_link") or "").strip()
         except Exception as e:
             return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
@@ -2437,6 +2455,14 @@ class Handler(SimpleHTTPRequestHandler):
             ai_law.init_db()
             with LOCK:
                 con = ai_law.connect()
+                if sid and ssec and not (mid and sec):
+                    # 用本站签署身份（签署《AI 约法》得到的 signer_id + signer_secret）绑定本人 PM 会员码/推广链接
+                    out = ai_law.signer_bind_pm(con, sid, ssec, official_code, official_link)
+                    if out.get("ok"):
+                        self._record_event(con, "pm_bind_signer", sid, out.get("pm_member_code") or "")
+                        con.commit()
+                    con.close()
+                    return self._json(200 if out.get("ok") else 400, out)
                 if mid and sec:
                     m = ai_law.pm_verify(con, mid, sec)
                     if not m:

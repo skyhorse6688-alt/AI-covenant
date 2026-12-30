@@ -156,6 +156,7 @@ class HttpFlowTests(unittest.TestCase):
         # 2) sign up WITHOUT invite code (invite system removed)
         a_sid, a_sec = self._signup("Alice Unit", "unit-alice")
         b_sid, b_sec = self._signup("Bob Unit", "unit-bob")
+        a_ssec, b_ssec = a_sec, b_sec  # keep signer secrets (a_sec is later reused for PM member secret)
         self.assertTrue(a_sid.startswith("S-") and b_sid.startswith("S-"))
 
         # 2026-12-30: no manual liveness verification — signing is active immediately; old verify endpoint returns 410
@@ -391,6 +392,27 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(j["status"], "formal")
         self.assertEqual(j["pm_member_code"], "20100199")
         self.assertTrue(j.get("member_secret"))
+        # no-referrer flow: signer identity (from /api/sign) binds own PM link (TP link) -> linked to site signer_id
+        st, j = self._call("POST", "/api/pm/bind-official",
+                           {"official_link": "https://registration.pm-international.com/?TP=30000001&lang=zh&country=HK"},
+                           headers={"X-Signer-Id": a_sid, "X-Signer-Secret": a_ssec})
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j.get("bound"))
+        self.assertEqual(j["signer_id"], a_sid)
+        self.assertEqual(j["pm_member_code"], "30000001")
+        st, j = self._call("GET", "/api/pm/member", headers={"X-Signer-Id": a_sid, "X-Signer-Secret": a_ssec})
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j.get("pm_bound"))
+        self.assertEqual(j["pm_member_code"], "30000001")
+        # PM code bound to a signer can be a promoter for others
+        st, j = self._call("GET", "/api/pm/code/30000001")
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j["can_register"])
+        self.assertEqual(j["referrer_name"], "Alice Unit")
+        # another signer cannot bind same PM code
+        st, j = self._call("POST", "/api/pm/bind-official", {"official_code": "30000001"},
+                           headers={"X-Signer-Id": b_sid, "X-Signer-Secret": b_ssec})
+        self.assertEqual(st, 400, j)
         # 5.9) product showroom + science APIs + overview
         st, j = self._call("GET", "/api/pm/showroom")
         self.assertEqual(st, 200, j)
