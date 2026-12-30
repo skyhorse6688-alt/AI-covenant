@@ -3586,7 +3586,7 @@ def pm_code_info(con, share_code: str) -> dict:
            "pm_official_link": ref["official_link"] if ready else None,
            "pm_official_code": ref["official_code"] if ready else None}
     if not ready:
-        out["reason"] = "该推广人尚未完成 PM 官网注册绑定（临时会员），暂时不能发展新会员"
+        out["reason"] = "该推广人尚未完成 PM 官网注册绑定或未登记 PM 官网推广链接，暂时不能发展新会员"
     return out
 
 

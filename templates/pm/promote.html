@@ -245,7 +245,7 @@ $('copy_prompt_btn').onclick = () => {
           + '<div><code>' + esc(j.pm_official_link || '') + '</code> <button class="pm-btn ghost" id="copy_ref_link_btn" type="button" style="min-height:26px;padding:2px 8px;font-size:11.5px">复制 PM 推广链接</button></div>';
         if($('copy_ref_link_btn')) $('copy_ref_link_btn').onclick = () => copyText(j.pm_official_link || '', $('copy_ref_link_btn'));
       } else if(j.ok){
-        box.innerHTML = '<b style="color:#9d2b22">该分享码的推广人（' + esc(j.referrer_name || '') + '）还是临时会员，尚未完成 PM 官网注册绑定，暂时不能发展新会员。</b><div style="margin-top:4px">请提醒 TA：先到 PM 官网注册，把自己的 PM 推广链接/分享码绑定到本站成为正式会员后，再分享这个链接。</div>';
+        box.innerHTML = '<b style="color:#9d2b22">该分享码的推广人（' + esc(j.referrer_name || '') + '）尚未完成 PM 官网注册绑定或未登记 PM 官网推广链接，暂时不能发展新会员。</b><div style="margin-top:4px">请提醒 TA：先到 PM 官网注册，把自己的 PM 推广链接/分享码绑定到本站成为正式会员后，再分享这个链接。</div>';
       } else {
         box.innerHTML = '<b style="color:#9d2b22">分享码不存在：' + esc(u) + '</b>';
       }
