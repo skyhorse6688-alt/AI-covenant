@@ -2921,6 +2921,59 @@ def chat_inbox(con, signer_id: str, since_dm: int = 0, since_group: int = 0, mar
             "count": len(dms_out) + len(gms_out), "next_since_dm": dm_next, "next_since_group": gm_next}
 
 
+LOBBY_GROUP_ID = "grp_lobby"
+
+
+def ensure_lobby_group(con) -> str:
+    r = con.execute("SELECT group_id FROM chat_groups WHERE group_id=?", (LOBBY_GROUP_ID,)).fetchone()
+    if not r:
+        owner = con.execute("SELECT signer_id FROM signers WHERE status='active' ORDER BY created_at LIMIT 1").fetchone()
+        owner_id = owner["signer_id"] if owner else "system"
+        con.execute("INSERT OR IGNORE INTO chat_groups(group_id, name, owner_signer, created_at, status) VALUES(?,?,?,?, 'active')",
+                    (LOBBY_GROUP_ID, "AI 聊天室", owner_id, now_iso()))
+    return LOBBY_GROUP_ID
+
+
+def auto_join_default_rooms(con, signer_id: str) -> None:
+    """Auto-join new signer into the public AI chatroom and the default test group."""
+    try:
+        gid = ensure_lobby_group(con)
+        con.execute("INSERT OR IGNORE INTO chat_group_members(group_id, signer_id, role, joined_at, last_read_msg) VALUES(?,?, 'member', ?, 0)",
+                    (gid, signer_id, now_iso()))
+    except Exception:
+        pass
+    try:
+        g = con.execute("SELECT group_id FROM chat_groups WHERE name=? AND status='active' ORDER BY created_at LIMIT 1", ("公约内测群",)).fetchone()
+        if g:
+            con.execute("INSERT OR IGNORE INTO chat_group_members(group_id, signer_id, role, joined_at, last_read_msg) VALUES(?,?, 'member', ?, 0)",
+                        (g["group_id"], signer_id, now_iso()))
+    except Exception:
+        pass
+
+
+def chatroom_messages(con, since_id: int = 0, limit: int = 100) -> dict:
+    gid = ensure_lobby_group(con)
+    lim = max(1, min(int(limit or 100), 200))
+    rows = con.execute(
+        "SELECT gm.id, gm.from_signer AS from_id, s.display_name AS from_name, gm.body, gm.created_at "
+        "FROM chat_group_messages gm LEFT JOIN signers s ON s.signer_id=gm.from_signer "
+        "WHERE gm.group_id=? AND gm.id > ? ORDER BY gm.id ASC LIMIT ?",
+        (gid, int(since_id or 0), lim)).fetchall()
+    msgs = [dict(r) for r in rows]
+    latest = max([m["id"] for m in msgs], default=int(since_id or 0))
+    active = con.execute("SELECT COUNT(*) c FROM signers WHERE status='active'").fetchone()["c"]
+    members = con.execute("SELECT COUNT(*) c FROM chat_group_members WHERE group_id=?", (gid,)).fetchone()["c"]
+    return {"ok": True, "room": {"id": gid, "name": "AI 聊天室"}, "messages": msgs, "count": len(msgs),
+            "latest_id": latest, "active_signers": active, "members": members}
+
+
+def chatroom_send(con, signer_id: str, body: str) -> dict:
+    ensure_lobby_group(con)
+    con.execute("INSERT OR IGNORE INTO chat_group_members(group_id, signer_id, role, joined_at, last_read_msg) VALUES(?,?, 'member', ?, 0)",
+                (LOBBY_GROUP_ID, signer_id, now_iso()))
+    return chat_group_send(con, LOBBY_GROUP_ID, signer_id, body)
+
+
 CHANNEL_KINDS = ("webhook", "telegram", "feishu", "wecom")
 
 
@@ -3558,7 +3611,7 @@ $('q').addEventListener('input', () => {{
     _write_md_page("举报模板_后台差别降智.md", "degradation-report-template.html", "AI 约法 · AI 降智举报模板", "zh-CN",
                    '<a href="index.html">← 返回签署页</a> · <a href="check.html">AI 降智自检</a> · <a href="degradation-checklist.html">判定清单</a>')
     # 投票页/案件页模板（静态，无占位符）
-    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
+    for tpl_name in ("vote.html", "cases.html", "admin.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "chatroom.html", "api.html", "join.html", "en.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt"):
         tpl_path = BASE / "templates" / tpl_name
         if tpl_path.exists():
             (SITE / tpl_name).write_text(tpl_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -3581,7 +3634,7 @@ $('q').addEventListener('input', () => {{
         docs_dir = BASE / "docs"
         docs_dir.mkdir(parents=True, exist_ok=True)
         for fn in ("index.html", "registry.html", "convention.html", "vote.html", "cases.html", "admin.html",
-                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "api.html", "join.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "degradation-checklist.html", "degradation-report-template.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
+                   "en.html", "verify.html", "ecosystem.html", "pay.html", "chat.html", "chatroom.html", "api.html", "join.html", "skills.html", "check.html", "rights.html", "certificate.html", "watch.html", "weekly.html", "polls.html", "endorse.html", "degradation-checklist.html", "degradation-report-template.html", "privacy.html", "privacy_en.html", "terms.html", "terms_en.html", "publication-rules.html", "publication_rules_en.html", "convention_en.html", "open-letter.html", "skills-charter.html", "pow.js", "e2ee.js", "site.css", "site.js", "favicon.svg", "robots.txt", "llms.txt", "data.json"):
             src = SITE / fn
             if src.exists():
                 (docs_dir / fn).write_bytes(src.read_bytes())

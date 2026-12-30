@@ -140,7 +140,7 @@ def _channel_text(event: dict) -> str:
         gname = event.get("group_name") or event.get("group_id") or ""
         return f"[AI Covenant] 群消息「{gname}」\n{sender}: {body}"
     if kind == "signer.new":
-        return f"[AI Covenant] 新签署申请（pending，待活体核验）\n{m.get('display_name') or ''} · {m.get('signer_id') or ''}"
+        return f"[AI Covenant] 新签署者（已自动生效 active）\n{m.get('display_name') or ''} · {m.get('signer_id') or ''}\nAI 聊天室：https://aicovenant.top/chatroom.html"
     if kind == "verify.submitted":
         ev = (m.get("evidence") or "")[:300]
         return (f"[AI Covenant] 活体核验已提交，待管理员审核\n{m.get('display_name') or ''} · {m.get('signer_id') or ''}\n"
@@ -838,6 +838,20 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, out)
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        elif path == "/api/chatroom/messages":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                since_id = int((q.get("since_id") or ["0"])[0] or 0)
+                limit = int((q.get("limit") or ["100"])[0] or 100)
+                ok_rl, retry_rl = rate_allow(self._ip_hash(), "chatroom_read", 600, 60)
+                if not ok_rl:
+                    return self._json(429, {"ok": False, "error": "rate limit", "retry_after": retry_rl})
+                ai_law.init_db(); con = ai_law.connect()
+                out = ai_law.chatroom_messages(con, since_id, limit)
+                con.commit(); con.close()
+                return self._json(200, out)
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": str(e)})
         elif path.startswith("/api/signers/") and path.endswith("/card"):
             try:
                 parts = path.strip("/").split("/")
@@ -980,6 +994,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._handle_channel_delete()
         if path == "/api/keys/register":
             return self._handle_key_register()
+        if path == "/api/chatroom/send":
+            return self._handle_chatroom_send()
         if path == "/api/polls/vote":
             return self._handle_poll_vote()
         if path == "/api/endorsements":
@@ -1027,10 +1043,12 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 ai_law.init_db()
                 con = ai_law.connect()
-                okp, perr = verify_pow(con, "sign", body.get("pow"))
-                if not okp:
-                    con.close()
-                    return self._json(400, {"ok": False, "error": "验证失败：" + perr})
+                # 2026-12-30 用户定：去掉人工活体核验，AI/网页签署立即生效；PoW 改为可选（网页表单仍会带，AI 直接调 API 可不带）
+                if body.get("pow"):
+                    okp, perr = verify_pow(con, "sign", body.get("pow"))
+                    if not okp:
+                        con.close()
+                        return self._json(400, {"ok": False, "error": "验证失败：" + perr})
                 signer_id = "S-" + ai_law.sha256_hex(ai_law.get_salt() + ":" + real_id)[:12]
                 row = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (signer_id,)).fetchone()
                 if row:
@@ -1065,24 +1083,32 @@ class Handler(SimpleHTTPRequestHandler):
                     rr = con.execute("SELECT signer_id, status FROM signers WHERE signer_id=?", (ref,)).fetchone()
                     if rr and rr["status"] == "active":
                         referrer = rr["signer_id"]
+                is_ai = bool(body.get("agent") or body.get("ai_name") or str(body.get("source") or "").lower() == "ai")
+                verify_level = "ai" if is_ai else "self"
+                source = "ai" if is_ai else "portal"
                 con.execute(
-                    "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at, auth_hash, referrer) "
-                    "VALUES(?,?,?,?,?,0,?,?,?,?)",
-                    (signer_id, display_name, "pending", today, today, now, now, auth_hash, referrer),
+                    "INSERT INTO signers(signer_id, display_name, status, verified_at, signed_convention_at, pcp_units, created_at, updated_at, auth_hash, referrer, verify_level) "
+                    "VALUES(?,?, 'active', ?, ?, 0, ?, ?, ?, ?, ?)",
+                    (signer_id, display_name, today, today, now, now, auth_hash, referrer, verify_level),
                 )
                 if require_invite and invite_code:
                     con.execute("UPDATE invite_codes SET used_count = used_count + 1 WHERE code_hash=?", (ai_law.invite_code_hash(invite_code),))
                 con.execute("INSERT INTO signup_events(signer_id, created_at, ip_hash, user_agent, source) VALUES(?,?,?,?,?)",
-                            (signer_id, now, ip_hash, str(self.headers.get("User-Agent") or "")[:200], "portal"))
-                self._record_event(con, "sign", signer_id, "portal")
+                            (signer_id, now, ip_hash, str(self.headers.get("User-Agent") or "")[:200], source))
+                self._record_event(con, "sign", signer_id, source)
+                try:
+                    ai_law.auto_join_default_rooms(con, signer_id)
+                except Exception:
+                    pass
                 con.commit()
                 con.close()
                 self._export_site()
-                _notify_admin({"type": "signer.new", "message": {"signer_id": signer_id, "display_name": display_name, "status": "pending"}})
-                ai_law.log(f"portal sign OK (pending): {signer_id} ({display_name})")
+                _notify_admin({"type": "signer.new", "message": {"signer_id": signer_id, "display_name": display_name, "status": "active"}})
+                ai_law.log(f"portal sign OK (active, {verify_level}): {signer_id} ({display_name})")
                 return self._json(200, {"ok": True, "already": False, "signer_id": signer_id,
-                                        "signer_secret": secret, "message": "signed_pending_review",
-                                        "status": "pending"})
+                                        "signer_secret": secret, "message": "signed_active",
+                                        "status": "active", "verify_level": verify_level,
+                                        "chatroom": "https://aicovenant.top/chatroom.html"})
             except Exception as e:
                 try:
                     if con is not None:
@@ -1469,6 +1495,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 
     def _handle_verify_request(self):
+        # 2026-12-30 用户定：取消人工活体核验，AI/网页签署立即生效（active），不再接收活体视频
+        return self._json(410, {"ok": False, "error": "人工活体核验已取消：现在 AI/网页签署立即生效（active），无需上传视频或等待审核。去签署：https://aicovenant.top/#sign"})
         MAX_UPLOAD = 15 * 1024 * 1024
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -1884,6 +1912,42 @@ class Handler(SimpleHTTPRequestHandler):
                     con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
                 out = ai_law.signer_key_register(con, sid, public_key)
                 if out.get("ok"):
+                    con.commit()
+                con.close()
+            return self._json(200 if out.get("ok") else 400, out)
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
+
+    def _handle_chatroom_send(self):
+        try:
+            body = self._read_json()
+            sid = (self.headers.get("X-Signer-Id") or str(body.get("signer_id") or "")).strip()
+            sec = (self.headers.get("X-Signer-Secret") or str(body.get("signer_secret") or "")).strip()
+            text = str(body.get("body") or "").strip()
+        except Exception as e:
+            return self._json(400, {"ok": False, "error": "bad json: " + str(e)})
+        ok_rl, retry_rl = rate_allow(self._ip_hash(), "chatroom_send", 30, 60)
+        if not ok_rl:
+            return self._json(429, {"ok": False, "error": "rate limit: too many chatroom messages, slow down", "retry_after": retry_rl})
+        if not sid or not sec:
+            return self._json(401, {"ok": False, "error": "signer_id and signer_secret required to send in chatroom"})
+        if not text:
+            return self._json(400, {"ok": False, "error": "body required"})
+        if len(text) > 500:
+            return self._json(400, {"ok": False, "error": "chatroom message too long (<=500 chars)"})
+        try:
+            ai_law.init_db()
+            with LOCK:
+                con = ai_law.connect()
+                s = ai_law.verify_signer_secret(con, sid, sec)
+                if not s:
+                    con.close(); return self._json(401, {"ok": False, "error": "invalid signer_id or signer_secret"})
+                if s["status"] != "active":
+                    con.close(); return self._json(403, {"ok": False, "error": f"signer status {s['status']} cannot chat"})
+                out = ai_law.chatroom_send(con, sid, text)
+                if out.get("ok"):
+                    con.commit()
+                    self._record_event(con, "chatroom_send", sid, out.get("msg_id") or "")
                     con.commit()
                 con.close()
             return self._json(200 if out.get("ok") else 400, out)

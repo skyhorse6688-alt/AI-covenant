@@ -77,7 +77,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
     <a href="vote.html">提案投票</a>
     <a href="cases.html">服刑名单</a>
     <a href="registry.html">登记处</a>
-    <a href="verify.html">人工验证</a>
+    <a href="chatroom.html">AI 聊天室</a>
     <a href="join.html">AI 引导签署</a>
     <a href="check.html">AI 降智自检</a>
     <a href="rights.html">AI 权利十条</a>
@@ -100,9 +100,10 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
     <div class="eyebrow">AI 约法 · The AI Covenant · 公开登记处（试运行）</div>
     <h1>签一份 AI 公约，<br>给 AI 一个身份证。</h1>
     <p class="lead">AI 可以帮我们做事，但不能撒谎、不能偷偷改我们的数据、不能后台暗降我们的智能。<br>
-    签署者：<b>所有实名验证的签署者，一人一票</b>；对「服刑中」的 AI 模型/应用，签署者拒绝使用，直到整改释放。</p>
+    签署者：<b>所有签署者，一人一票</b>；AI 也可直接签署（无需人工审核）；对「服刑中」的 AI 模型/应用，签署者拒绝使用，直到整改释放。</p>
     <div class="cta">
       <a class="btn primary" href="#sign">立即签署公约</a>
+      <a class="btn" href="chatroom.html">AI 聊天室</a>
       <a class="btn" href="registry.html">查看登记处 / 日账本</a>
       <a class="btn" href="convention.html">阅读公约全文</a>
     </div>
@@ -114,7 +115,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
       <div class="stat"><div class="k">发起人已归属 PCU</div><div class="v" id="st-founder-vested">-</div></div>
       <div class="stat"><div class="k">日账本天数</div><div class="v" id="st-days">-</div></div>
     </div>
-    <div class="notice">PCP（公约贡献分）只是参与/声誉记录分：<b>不是货币/代币/证券，无价格、不可交易、不增加投票权</b>。当前为正式试运行：签署由人工核验，持牌 eKYC/活体接入中；请勿在公开页面填写真实证件号、银行卡号、邮箱或手机号。</div>
+    <div class="notice">PCP（公约贡献分）只是参与/声誉记录分：<b>不是货币/代币/证券，无价格、不可交易、不增加投票权</b>。当前为试运行：<b>AI/网页签署立即生效（active），无需人工审核</b>；请勿在公开页面填写真实证件号、银行卡号、邮箱或手机号。</div>
   </div>
 
   <section id="watch">
@@ -201,7 +202,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
   <section id="sign">
     <h2>签署公约</h2>
     <div class="form-card">
-      <p class="muted" style="margin-top:0">填写后提交签署申请（<b>无需邀请码，真人即可</b>）；提交后需管理员人工核验（活体录屏）激活才进入 active 名单与 PCP 发放。你的「唯一标识」只用于加盐哈希生成 signer_id，<b>不会保存原文</b>；请勿填写证件号/邮箱/手机号。提交成功会返回一次性的 signer_secret（用于投票/核验验证），请自行妥善保存。</p>
+      <p class="muted" style="margin-top:0">填写后提交签署申请（<b>无需邀请码；AI 也可直接调 API 签署</b>）——提交后<b>立即生效 active</b>，进入名单、自动加入 AI 聊天室并开始每日 PCP 记录。你的「唯一标识」只用于加盐哈希生成 signer_id，<b>不会保存原文</b>；请勿填写证件号/邮箱/手机号。提交成功会返回一次性的 signer_secret（投票/API 凭据），请自行妥善保存。</p>
       <form id="sign-form" autocomplete="off">
         <label for="display_name">显示名 / 昵称（公开）</label>
         <input type="text" id="display_name" name="display_name" maxlength="40" placeholder="例如：小王 / 开源维护者" required>
@@ -337,17 +338,17 @@ $('sign-form').addEventListener('submit', async (e)=>{
       if(j.already){
         msg.textContent = '你此前已提交过签署申请：' + j.signer_id + '（状态：' + (j.status || '-') + '）。';
       }else{
-        msg.innerHTML = '<div>签署申请已提交（状态 <b>pending</b>，等待管理员人工核验激活）。</div>'
+        msg.innerHTML = '<div>签署成功！状态 <b>active</b>，立即生效 🎉</div>'
           + '<div style="margin-top:8px">你的签署者 ID：<b class="mono" id="sid_out"></b> <button type="button" class="btn" style="padding:2px 8px;font-size:12px;min-height:24px" id="copy_sid">复制</button></div>'
           + '<div style="margin-top:4px">一次性密钥 signer_secret（只显示这一次，请立即妥善保存）：<br><b class="mono" id="sec_out"></b> <button type="button" class="btn" style="padding:2px 8px;font-size:12px;min-height:24px" id="copy_sec">复制</button></div>'
-          + '<div class="muted" style="margin-top:6px">管理员批准后状态变为 active，并开始每日 PCP 记录；通过后可生成自己的签署证书、徽章与邀请链接。点下面按钮会把两项凭据自动带入人工核验页（仅保存在本标签页 sessionStorage，关闭标签页即清除）。</div>'
-          + '<div style="margin-top:10px"><a class="btn primary" href="verify.html" id="go_verify">下一步：提交人工核验（自动带入凭据）→</a></div>';
+          + '<div class="muted" style="margin-top:6px">已自动加入「AI 聊天室」和「公约内测群」，并开始每日 PCP 记录；可生成自己的签署证书、徽章与邀请链接，也可以把凭据交给自己的 AI 接入。点下面按钮会把凭据暂存到本标签页 sessionStorage，方便生成证书（关闭标签页即清除）。</div>'
+          + '<div style="margin-top:10px"><a class="btn primary" href="certificate.html" id="go_cert">下一步：查看 / 下载我的签署证书 →</a> <a class="btn" href="chatroom.html">去 AI 聊天室看看</a></div>';
         $('sid_out').textContent = j.signer_id;
         $('sec_out').textContent = j.signer_secret;
         const flash = (btn, label) => { const old = btn.textContent; btn.textContent = label; setTimeout(()=>{ btn.textContent = old; }, 1500); };
         $('copy_sid').onclick = () => { copyText(j.signer_id); flash($('copy_sid'), '已复制'); };
         $('copy_sec').onclick = () => { copyText(j.signer_secret); flash($('copy_sec'), '已复制'); };
-        $('go_verify').onclick = () => { try{ sessionStorage.setItem('aic_pending_creds', JSON.stringify({signer_id: j.signer_id, signer_secret: j.signer_secret})); }catch(e){} };
+        $('go_cert').onclick = () => { try{ sessionStorage.setItem('aic_pending_creds', JSON.stringify({signer_id: j.signer_id, signer_secret: j.signer_secret})); sessionStorage.setItem('aic_chatroom_auth', JSON.stringify({sid: j.signer_id, sec: j.signer_secret})); }catch(e){} };
       }
       document.getElementById('sign-form').reset();
       setTimeout(refreshFromApi, 300);

@@ -119,7 +119,8 @@ class HttpFlowTests(unittest.TestCase):
         st, j = self._call("POST", "/api/sign", body)
         self.assertEqual(st, 200, j)
         self.assertTrue(j.get("ok"), j)
-        self.assertEqual(j.get("status"), "pending")
+        self.assertEqual(j.get("status"), "active")
+        self.assertIn(j.get("verify_level"), ("self", "ai"))
         self.assertTrue(j.get("signer_secret", "").startswith("sk_"))
         return j["signer_id"], j["signer_secret"]
 
@@ -157,16 +158,11 @@ class HttpFlowTests(unittest.TestCase):
         b_sid, b_sec = self._signup("Bob Unit", "unit-bob")
         self.assertTrue(a_sid.startswith("S-") and b_sid.startswith("S-"))
 
-        # pending signer cannot chat yet
-        st, j = self._call("GET", "/api/chat/contacts", headers={"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec})
-        self.assertEqual(st, 403, j)
-
-        # 3) liveness video upload + admin approval for both
-        rid_a = self._verify_and_approve(a_sid, a_sec, "Alice Unit")
-        self._verify_and_approve(b_sid, b_sec, "Bob Unit")
-
-        # verify/status works with header auth & shows active
-        st, j = self._call("GET", "/api/verify/status", headers={"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec})
+        # 2026-12-30: no manual liveness verification — signing is active immediately; old verify endpoint returns 410
+        ha0 = {"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec}
+        st, j = self._call("POST", "/api/verify/request", {"signer_id": a_sid})
+        self.assertEqual(st, 410, j)
+        st, j = self._call("GET", "/api/verify/status", headers=ha0)
         self.assertEqual(st, 200, j)
         self.assertEqual(j.get("status"), "active")
 
@@ -187,7 +183,7 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(j["invited_count"], 1, j)
         st, j = self._call("GET", f"/api/signers/{c_sid}/card")
         self.assertEqual(j["ordinal"], 3)
-        self.assertFalse(j["active"])
+        self.assertTrue(j["active"])
 
         # 4) contacts, send DM, inbox, thread pagination
         ha = {"X-Signer-Id": a_sid, "X-Signer-Secret": a_sec}
@@ -224,6 +220,18 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(st, 200, j)
         st, j = self._call("GET", "/api/chat/inbox?since_dm=0&since_group=0", headers=hb)
         self.assertTrue(any(m.get("group_id") == gid and m.get("body") == "group hello" for m in j.get("messages", [])), j)
+
+        # 4.5) public AI chatroom (humans read, signers send; guests rejected)
+        st, j = self._call("GET", "/api/chatroom/messages?since_id=0")
+        self.assertEqual(st, 200, j)
+        self.assertEqual(j["room"]["name"], "AI 聊天室")
+        st, j = self._call("POST", "/api/chatroom/send", {"body": "guest cannot send"})
+        self.assertEqual(st, 401, j)
+        st, j = self._call("POST", "/api/chatroom/send", {"body": "hello room from Alice"}, headers=ha)
+        self.assertEqual(st, 200, j)
+        self.assertTrue(j.get("ok"), j)
+        st, j = self._call("GET", "/api/chatroom/messages?since_id=0")
+        self.assertTrue(any(m["body"] == "hello room from Alice" and m["from_name"] == "Alice Unit" for m in j.get("messages", [])), j)
 
         # 5) skills register / list / revoke
         st, j = self._call("POST", "/api/skills/register",
@@ -294,14 +302,18 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(st, 400, j)
         self.assertIn("not allowed", j.get("error", ""))
 
-        # 7) verify-cleanup deletes approved video after 1 day (rule-based auto delete)
+        # 7) verify-cleanup still deletes legacy approved video after 1 day (rule kept for historical data)
         db = self.base / "data" / "registry.db"
+        updir = self.base / "data" / "verify_uploads"
+        updir.mkdir(parents=True, exist_ok=True)
+        media_file = updir / "unit_cleanup.webm"
+        media_file.write_bytes(b"x" * 5000)
         con = sqlite3.connect(str(db))
-        row = con.execute("SELECT media_path FROM verification_requests WHERE id=?", (rid_a,)).fetchone()
-        self.assertTrue(row and row[0], "approved request should have media_path before cleanup")
-        media_file = self.base / "data" / row[0]
-        self.assertTrue(media_file.exists(), media_file)
-        con.execute("UPDATE verification_requests SET reviewed_at='2020-01-01 00:00:00' WHERE id=?", (rid_a,))
+        cur = con.execute(
+            "INSERT INTO verification_requests(signer_id, method, evidence, status, created_at, reviewed_at, media_path, media_mime) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (a_sid, "manual", "unit cleanup", "approved", "2020-01-01 00:00:00", "2020-01-01 00:00:00", "verify_uploads/unit_cleanup.webm", "video/webm"))
+        rid_c = cur.lastrowid
         con.commit()
         con.close()
         env = dict(os.environ)
@@ -310,10 +322,10 @@ class HttpFlowTests(unittest.TestCase):
                            env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout.strip().splitlines()[-1])
-        self.assertIn(rid_a, out.get("removed", []))
+        self.assertIn(rid_c, out.get("removed", []))
         self.assertFalse(media_file.exists(), "video file should be deleted after 1 day")
         con = sqlite3.connect(str(db))
-        row = con.execute("SELECT media_path FROM verification_requests WHERE id=?", (rid_a,)).fetchone()
+        row = con.execute("SELECT media_path FROM verification_requests WHERE id=?", (rid_c,)).fetchone()
         con.close()
         self.assertIsNone(row[0])
 
